@@ -1799,6 +1799,24 @@ it, and copy it to the card. WAVE and PHASE use the same two slots.
     `CeFileIo::rename`]; a power cut part way [analysis and the host and rig cases above]; a card
     that refuses renames [host and rig only; CE's FAT rename fails only on a card error].
 
+### 3.18 templates (Project Templates)
+
+New for CE, not a 1.2.0 mod. Planned and built 2026-11-28/29; the plan, tests, memory and device
+results are in [TEMPLATES_PLAN.md](TEMPLATES_PLAN.md), the user page is
+[docs/mods/templates.md](../mods/templates.md).
+
+- **What it does:** a Templates button on the File screen's free button. Save as Template writes a
+  copy of the open project to `/Templates/<name>` and keeps you in your project; Notes (Leave out or
+  Include) chooses whether the patterns go with it. New from Template opens a template as an
+  unnamed New Project.
+- **Switch:** one for the whole unit (`mods::Mod::templates`, id 16, read from `mods.cfg`'s
+  defaults), in Config → Mods only; the only mod with no Project Settings line.
+- **Layers:** the CE part (ProjectSave's copy mode, `openProjectAsNew`, the bar and both browsers,
+  `confirmButtonLabel2`, `InputProcessor::isButtonSet`) has no `core/mods` includes and went to CE
+  as polyend/tracker-ce#152. The MT+ part is the switch and `mods.bin` in the copy, trimmed for Leave
+  out (`core/mods/templates.{h,cpp}`).
+- **Memory:** flash +4,520 B, DTCM +328 B, SDRAM +10,496 B (`copyBuffer`).
+
 ## 4. Order and why
 
 | # | Mod | Proves | Effort |
@@ -1820,6 +1838,7 @@ it, and copy it to the card. WAVE and PHASE use the same two slots.
 | 13 | masterfx | audio graph | M |
 | 14 | resample | recorder routing | M–L |
 | 15 | synths | SDK engines | L |
+| 16 | templates | a device-wide switch, File screen, copy save; plan in TEMPLATES_PLAN.md | M |
 
 One mod at a time: branch, port, host and emulator tests, golden test still
 passing, your hardware check, merge into `modular`. Each merge is a release

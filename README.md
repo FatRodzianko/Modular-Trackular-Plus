@@ -40,6 +40,8 @@ the pad visualizer, slice Loop and live resampling. The plan is in [`docs/mt/CE_
 - **Config → Mods** sets which mods are on in new projects.
 - **Project Settings → Mods** sets which are on in the open project. The choice is saved
   with the project, so each project can have its own set.
+- **Project Templates** is the exception: one switch for the whole unit, in Config → Mods.
+  It has no line in Project Settings → Mods.
 - With a mod Off, its code doesn't run and that part of the firmware is CE's. One thing
   differs in every MT+ build, whichever mods are on: the mods get 1 MiB of sample memory,
   so the longest stereo recording is 5:50 instead of 5:56.

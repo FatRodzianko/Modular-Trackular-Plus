@@ -278,6 +278,11 @@ Made for the Resample port (`docs/mt/RESAMPLE_PORT_PLAN.md` section 12).
 Mods use 31,616 bytes of SDRAM so far: `projectBuffer` 10,496, `configBuffer` 512, Color Song
 12,144, Variable Track Length 8,443 and alignment.
 
+**Project Templates (2026-11-29, `mem_budget.py` against `fbdb41f`):** flash +4,520, DTCM +328
+(the copy's `destPath` and `destName` in CE's file manager, which lives in DTCM; Mods free 6,616),
+SDRAM +10,496 (`copyBuffer`, so mods use 42,112), ITCM and OCRAM 0. Recorder build on the unit,
+saving templates while playing: free heap about 100 KB, max stack 7,525.
+
 **DTCM layout** (mods, an older reading): `.data` 6,120, `.bss` about 123 KB, `.noinit` 32,768 (reverb), heap
 138,752 fixed (`_HeapSize`; 137,728 in mods builds since the trim), free gap 15,480, stack 20,480 at 0x20053000–0x20058000. The
 `.heap2stackfill` reservation of 20,480 is a linker check, not memory in use. About 1.8 KB

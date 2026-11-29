@@ -141,6 +141,7 @@ Pass a `GlobalFileBrowserConfig` struct to `GlobalFileBrowser::open(cfg)` (or `o
 * `mode`: One of `GlobalFileBrowserConfig::Mode::kLoadWav`, `kSaveWav`, `kLoadGenericFile`, `kSaveGenericFile`, `kLoadFolderPackage`, or `kSaveFolderPackage`.
 * `title`: Top header text shown in the browser UI.
 * `confirmButtonLabel`: Optional label override for the primary confirm action button (defaults to context-appropriate `Load` / `Save` / etc.).
+* `confirmButtonLabel2`: Optional second line under `confirmButtonLabel`, for a label too long for one line (New from Template uses `Load from` / `Template`). Empty (the default) keeps the label on one line; it is ignored when `confirmButtonLabel` is empty.
 * `initialDirectory`: Starting SD path (overridden when a saved directory exists for `contextKey`).
 * `initialSelectedName`: Optional leaf filename or item name to highlight initially on open.
 * `notifyHighlightOnOpen`: Controls whether opening immediately triggers `onHighlightChange` for the initial selection.
