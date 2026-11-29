@@ -169,6 +169,13 @@ void cProjectEditor::showDefaultScreen()
     display.setControlValue(label[7], 1);
     display.refreshControl(label[7]);
 
+    if (templatesSlot >= 0)
+    {
+        display.setControlText(label[templatesSlot], "Templates");
+        display.setControlText2(label[templatesSlot], "");
+        display.refreshControl(label[templatesSlot]);
+    }
+
     display.setControlHide(browserLabelControl);
     display.setControlHide(recentLabelControl);
 
@@ -711,6 +718,49 @@ void cProjectEditor::showExportWindow()
     display.setControlHide(frameControl);
 
     hideProjectCover();
+
+    mtPopups.hideInfoPopup();
+    display.synchronizeRefresh();
+}
+
+// The Templates bar on the File screen's buttons: New from Template, Save as Template, the Notes
+// choice, and Cancel on the button that opened it.
+void cProjectEditor::showTemplatesBar()
+{
+    titleBar->setTitle("File");
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlText(label[i], "");
+        display.setControlText2(label[i], "");
+    }
+
+    display.setControlText(label[templateBarSlots[0]], "New from");
+    display.setControlText2(label[templateBarSlots[0]], "Template");
+    display.setControlText(label[templateBarSlots[1]], "Save as");
+    display.setControlText2(label[templateBarSlots[1]], "Template");
+    display.setControlText(label[templateBarSlots[2]], "Notes");
+    display.setControlText2(label[templateBarSlots[2]], templateWithNotes ? "Include" : "Leave out");
+    if (templatesSlot >= 0)
+    {
+        display.setControlText(label[templatesSlot], "Cancel");
+    }
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        const bool twoLines =
+          (i == templateBarSlots[0] || i == templateBarSlots[1] || i == templateBarSlots[2]);
+        display.setControlStyle(label[i],
+                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 |
+                                  controlStyleShow);
+        display.setControlValue(label[i], twoLines ? 1 : 0);
+        display.refreshControl(label[i]);
+    }
+
+    display.setControlValue(bgLabel, 255);
+    display.refreshControl(bgLabel);
+
+    display.setControlHide(frameControl);
 
     mtPopups.hideInfoPopup();
     display.synchronizeRefresh();

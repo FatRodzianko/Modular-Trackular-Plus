@@ -11,6 +11,9 @@ class PatternsMetadata
     void init(FileSystem* fileSystem);
     void loadPatternsMetadata();
     bool copyPatternsMetadata(const char* src, const char* dest);
+    // The same with every pattern's metadata but pattern 1's cleared in dest (a template saved
+    // without notes). The loaded metadata is src's again afterwards.
+    bool copyFirstPatternMetadata(const char* src, const char* dest);
 
     char* getPatternName(int idx);
     void setPatternName(int idx, char* name);

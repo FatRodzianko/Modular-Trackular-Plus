@@ -268,9 +268,13 @@ bool ProjectOpen::copyInstruments(int idx, uint8_t& copyState)
         copyState = 1;
     }
 
+    // The Workspace normally keeps only the header and reads the sample from the project's own
+    // file (resolveProjectInstrumentPtiPath). A project opened as new has no project folder, so
+    // it gets the whole file, sample included.
     uint8_t loadStatus =
-      isNewPtiInstrument ? fileTransfer.copyInstrumentHeader(srcInstrFilePath, destInstrFilePath)
-                         : fileTransfer.copyFile(srcInstrFilePath, destInstrFilePath);
+      (isNewPtiInstrument && !openAsNew)
+        ? fileTransfer.copyInstrumentHeader(srcInstrFilePath, destInstrFilePath)
+        : fileTransfer.copyFile(srcInstrFilePath, destInstrFilePath);
 
     if (loadStatus == fileTransferEnd)
     {
@@ -360,6 +364,17 @@ void ProjectOpen::openProjectFinish()
 
     //-----------------------------------
 
+    if (openAsNew)
+    {
+        // From here the Workspace is a new project: no name, no folder, never saved. The
+        // Workspace load below takes the name from this file, also after a restart.
+        openAsNew = false;
+        strcpy(newFileManager.getCurrentProjectName(), cNewProjectName);
+        newFileManager.getCurrentProjectPath()[0] = 0;
+        mtProject.values.projectNotSavedFlag = 2;
+        newFileManager.saveProjectFileToWorkspace();
+    }
+
     newFileManager.setStatus(fmIdle);
     newFileManager.setCurrentOperation(fmNoOperation);
 
@@ -374,7 +389,7 @@ void ProjectOpen::openProjectFinish()
 
 //=================================================================================================
 //=================================================================================================
-bool ProjectOpen::openProject(char* path, char* name)
+bool ProjectOpen::openProject(char* path, char* name, bool asNew)
 {
     if (newFileManager.getStatus() != fmIdle)
         return false;
@@ -399,6 +414,7 @@ bool ProjectOpen::openProject(char* path, char* name)
     newFileManager.getCurrentProjectName()[PROJECT_NAME_SIZE - 1] = 0;
     newFileManager.getCurrentProjectPath()[PATCH_SIZE - 1] = 0;
 
+    openAsNew = asNew;
     newFileManager.setStatus(fmLoadingProjectFromProjects);
     newFileManager.setCurrentOperation(fmOpenProject);
     operationStep = ProjectOpenStep::initStep;
@@ -458,6 +474,7 @@ void ProjectOpen::clearInstrumentList()
 
 void ProjectOpen::operationError()
 {
+    openAsNew = false;
     clearInstrumentList();
     stopOperationWithError(fmLoadError);
 }

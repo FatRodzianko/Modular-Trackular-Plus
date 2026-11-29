@@ -165,7 +165,10 @@ bool WorkspaceProjectSave::saveProjectToWorkspace(bool forceSaveAll)
         }
     }
 
-    if (newFileManager.getStatus() == fmSavingProjectToProjects)
+    // A copy (ProjectSave::saveProjectCopy) saves the open project somewhere else: for the
+    // open project this is an ordinary autosave.
+    if (newFileManager.getStatus() == fmSavingProjectToProjects &&
+        !newFileManager.isSavingProjectCopy())
     {
         // jezeli zapis przed zapisaniem do Projects to finalnie wszsytko bedzie aktualne
         mtProject.values.projectNotSavedFlag = 0;

@@ -121,6 +121,33 @@ bool PatternsMetadata::copyPatternsMetadata(const char* src, const char* dest)
     return correct;
 }
 
+bool PatternsMetadata::copyFirstPatternMetadata(const char* src, const char* dest)
+{
+    bool correct = true;
+
+    if (readPatternsMetadata(src) == false)
+    {
+        correct = false;
+        memset(externalRamPattensMetadata.pattern, 0, sizeof(externalRamPattensMetadata.pattern));
+    }
+    for (int i = 0; i <= PATTERN_INDEX_MAX; i++)
+    {
+        if (i != 1)
+        {
+            memset(&externalRamPattensMetadata.pattern[i], 0, sizeof(externalRamPattensMetadata.pattern[i]));
+        }
+    }
+    writePatternsMetadata(dest);
+
+    // The open project's metadata back, as it was before the copy.
+    if (!correct || readPatternsMetadata(src) == false)
+    {
+        memset(externalRamPattensMetadata.pattern, 0, sizeof(externalRamPattensMetadata.pattern));
+    }
+
+    return correct;
+}
+
 bool PatternsMetadata::validatePatternsMetadata()
 {
     if (successfulRead == false)

@@ -127,6 +127,9 @@ class InputProcessor
 
     void setPowerButtonObj(void (*funct)(uint8_t));
 
+    // Whether a button has a function now: a screen can put an extra one on a free button.
+    bool isButtonSet(uint8_t button) const;
+
     void setPadsGlobal(void (*funct)(uint8_t, uint8_t, int16_t));
 
     //----------------------

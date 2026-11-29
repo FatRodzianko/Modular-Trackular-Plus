@@ -10,9 +10,21 @@
 #endif
 
 #include "log.h"
+#include "mtSequencer.h"
 
 #include <algorithm>
 #include <cstring>
+
+extern uint8_t externalRamScratchBuff[];
+
+namespace
+{
+// A copy without notes builds its one pattern here: the modal part of the shared scratch that
+// CE's File Manager and Sample Loader use too ([328 KB .. 744 KB], docs/memory_map.md). The File
+// screen is modal, and the file browser's own [744 .. 768 KB] is left alone.
+constexpr uint32_t kCopyPatternScratchOffset = 328 * 1024;
+static_assert(kCopyPatternScratchOffset + sizeof(Sequencer::strPattern) <= 744 * 1024);
+} // namespace
 
 void ProjectSave::update()
 {
@@ -34,6 +46,12 @@ void ProjectSave::update()
         }
         case ProjectSaveStep::copyPatternFiles:
         {
+            if (copyMode && !copyWithNotes)
+            {
+                writeEmptyFirstPattern();
+                nextStep = ProjectSaveStep::copyInstrumentFiles;
+                break;
+            }
             if (copyPaterns(currentPattern))
             {
                 currentPattern++;
@@ -115,29 +133,36 @@ float ProjectSave::getProgress()
 //=================================================================================================
 void ProjectSave::saveProjectInit()
 {
-    if (!newFileManager.createCurrentProjectFolderTree())
+    char projectSavePath[PATCH_SIZE];
+    volatile int pathSize = sizeof(projectSavePath);
+
+    snprintf(projectSavePath, pathSize, cProjectsPathFormat, destPath, destName);
+    if (!newFileManager.createProjectFolderTree(projectSavePath))
     {
         operationError();
         return;
     }
 
-    char projectSavePath[PATCH_SIZE];
-    volatile int pathSize = sizeof(projectSavePath);
     snprintf(projectSavePath,
              pathSize,
              cProjectsPatternsPathFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
     if (!fileSystem->exists(projectSavePath))
     {
         fileSystem->mkdir(0, projectSavePath);
+    }
+    else if (copyMode)
+    {
+        // A copy is exactly the open project: patterns of an earlier copy there don't stay.
+        fileSystem->removeOnlyDirFiles(projectSavePath);
     }
 
     snprintf(projectSavePath,
              pathSize,
              cProjectsInstrumentsPathFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
     clearExistingInstrumentList();
     if (!fileSystem->exists(projectSavePath))
     {
@@ -156,8 +181,8 @@ void ProjectSave::saveProjectInit()
     snprintf(projectSavePath,
              pathSize,
              cProjectsSamplesPathFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
     if (fileSystem->exists(projectSavePath))
     {
         fileSystem->removeDirWithFiles(projectSavePath);
@@ -178,8 +203,18 @@ void ProjectSave::copyProject()
     snprintf(destProjectFilePath,
              pathSize,
              cProjectFileInProjectsFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
+
+    if (copyMode)
+    {
+        // Workspace/project.mt names the open project; the copy's file names the copy.
+        if (!newFileManager.saveProjectFileCopy(destProjectFilePath, destName, destPath, copyWithNotes))
+        {
+            operationError();
+        }
+        return;
+    }
 
     uint8_t loadStatus = fileTransfer.copyFile(cProjectFileNameInWorkspace, destProjectFilePath);
 
@@ -204,8 +239,8 @@ bool ProjectSave::copyPaterns(int& idx)
         snprintf(destPatternFilePath,
                  pathSize,
                  cProjectsPatternFileFormat,
-                 newFileManager.getCurrentProjectPath(),
-                 newFileManager.getCurrentProjectName(),
+                 destPath,
+                 destName,
                  idx);
 
         loadStatus = fileTransfer.copyFile(srcPatternFilePath, destPatternFilePath);
@@ -232,6 +267,35 @@ bool ProjectSave::copyPaterns(int& idx)
     return false;
 }
 
+void ProjectSave::writeEmptyFirstPattern()
+{
+    char srcPatternFilePath[PATCH_SIZE];
+    char destPatternFilePath[PATCH_SIZE];
+    volatile int pathSize = sizeof(srcPatternFilePath);
+
+    snprintf(srcPatternFilePath, pathSize, cWorkspacePatternFileFormat, 1);
+    snprintf(destPatternFilePath, pathSize, cProjectsPatternFileFormat, destPath, destName, 1);
+
+    auto* pattern =
+      reinterpret_cast<Sequencer::strPattern*>(externalRamScratchBuff + kCopyPatternScratchOffset);
+
+    // Pattern 1 keeps its track lengths; without a readable pattern 1, CE's empty pattern.
+    if (!fileSystem->exists(srcPatternFilePath) ||
+        !newFileManager.readPatternFile(srcPatternFilePath, pattern))
+    {
+        sequencer.clearPattern(pattern);
+    }
+    for (auto& track : pattern->track)
+    {
+        sequencer.clearSingleTrack(&track);
+    }
+
+    if (!newFileManager.writePatternFile(destPatternFilePath, pattern))
+    {
+        operationError();
+    }
+}
+
 bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
 {
     static char srcInstrFilePath[PATCH_SIZE];
@@ -248,8 +312,8 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
             snprintf(existingInstrFilePath,
                      pathSize,
                      cProjectsInstrumentFileFormatNew,
-                     newFileManager.getCurrentProjectPath(),
-                     newFileManager.getCurrentProjectName(),
+                     destPath,
+                     destName,
                      idx + 1,
                      existingInstrumentsList[idx]);
 
@@ -258,8 +322,8 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
                 snprintf(existingInstrFilePath,
                          pathSize,
                          cProjectsInstrumentFileFormatNewAlt,
-                         newFileManager.getCurrentProjectPath(),
-                         newFileManager.getCurrentProjectName(),
+                         destPath,
+                         destName,
                          idx + 1,
                          existingInstrumentsList[idx]);
             }
@@ -271,8 +335,8 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
             snprintf(oldMtiPath,
                      pathSize,
                      cProjectsInstrumentFileFormatOld,
-                     newFileManager.getCurrentProjectPath(),
-                     newFileManager.getCurrentProjectName(),
+                     destPath,
+                     destName,
                      idx + 1);
             if (fileSystem->exists(oldMtiPath))
             {
@@ -293,8 +357,8 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
         snprintf(destInstrFilePath,
                  pathSize,
                  cProjectsInstrumentFileFormatNew,
-                 newFileManager.getCurrentProjectPath(),
-                 newFileManager.getCurrentProjectName(),
+                 destPath,
+                 destName,
                  idx + 1,
                  mtProject.instrument[idx].sample.file_name);
 
@@ -485,11 +549,16 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
                     }
                     fileSystem->closeFile(srcHandle);
 
-                    voiceStreamManager.setupInstrumentStream(idx,
-                                                             destInstrFilePath,
-                                                             sizeof(strInstrumentFile),
-                                                             mtProject.instrument[idx].sample.length,
-                                                             newFileManager.isInstrumentStereo(idx));
+                    // The project now streams from its own saved file; a copy leaves it alone.
+                    if (!copyMode)
+                    {
+                        voiceStreamManager.setupInstrumentStream(
+                          idx,
+                          destInstrFilePath,
+                          sizeof(strInstrumentFile),
+                          mtProject.instrument[idx].sample.length,
+                          newFileManager.isInstrumentStereo(idx));
+                    }
                 }
             }
             instrumentsSizeCopied += dataSizeBytes;
@@ -525,26 +594,38 @@ void ProjectSave::saveProjectFinish()
     snprintf(destFilePath,
              pathSize,
              cProjectsPatternsMetadataFileFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
 
-    newFileManager.getPatternsMetadata()->copyPatternsMetadata(cWorkspacePatternsMetadataFilePath,
-                                                               destFilePath);
+    if (copyMode && !copyWithNotes)
+    {
+        newFileManager.getPatternsMetadata()->copyFirstPatternMetadata(
+          cWorkspacePatternsMetadataFilePath, destFilePath);
+    }
+    else
+    {
+        newFileManager.getPatternsMetadata()->copyPatternsMetadata(cWorkspacePatternsMetadataFilePath,
+                                                                   destFilePath);
+    }
     //------------ synth patches
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
     snprintf(destFilePath,
              pathSize,
              cProjectsPathFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
 
     newFileManager.getSynth()->copyWorkspacePatches(cWorkspacePath, destFilePath);
 #endif
 
     //-----------------------------------
 
-    mtProject.values.projectNotSavedFlag = 0;
+    // A copy leaves the open project as it was, unsaved changes included.
+    if (!copyMode)
+    {
+        mtProject.values.projectNotSavedFlag = 0;
+    }
 
     newFileManager.setStatus(fmSaveEnd);
     newFileManager.setCurrentOperation(fmNoOperation);
@@ -603,6 +684,50 @@ bool ProjectSave::saveProject(char* projectPathToSave, char* projectNameToSave)
         return false;
     }
 
+    copyMode = false;
+    copyWithNotes = true;
+    strncpy(destPath, newFileManager.getCurrentProjectPath(), sizeof(destPath) - 1);
+    destPath[sizeof(destPath) - 1] = 0;
+    strncpy(destName, newFileManager.getCurrentProjectName(), sizeof(destName) - 1);
+    destName[sizeof(destName) - 1] = 0;
+
+    return startSave();
+}
+
+bool ProjectSave::saveProjectCopy(const char* path, const char* name, bool withNotes)
+{
+    if (newFileManager.getStatus() != fmIdle)
+    {
+        return false;
+    }
+    if (newFileManager.getCurrentOperation() != fmNoOperation)
+    {
+        return false;
+    }
+    if (path == nullptr || name == nullptr || name[0] == 0 || strlen(name) >= sizeof(destName) ||
+        strlen(path) >= sizeof(destPath))
+    {
+        return false;
+    }
+
+    // Never the open project's own folder: that is Save.
+    if (strcmp(path, newFileManager.getCurrentProjectPath()) == 0 &&
+        strcmp(name, newFileManager.getCurrentProjectName()) == 0)
+    {
+        return false;
+    }
+
+    copyMode = true;
+    copyWithNotes = withNotes;
+    isIncrementalSave = false;
+    strcpy(destPath, path);
+    strcpy(destName, name);
+
+    return startSave();
+}
+
+bool ProjectSave::startSave()
+{
     newFileManager.setStatus(fmSavingProjectToProjects);
     operationStep = ProjectSaveStep::initStep;
 
@@ -638,8 +763,8 @@ void ProjectSave::listProjectExistingInstruments()
     snprintf(projectInstrumentPath,
              pathSize,
              cProjectsInstrumentsPathFormat,
-             newFileManager.getCurrentProjectPath(),
-             newFileManager.getCurrentProjectName());
+             destPath,
+             destName);
 
     int instrumentsFound = fileSystem->createInstrumentsList(projectInstrumentPath,
                                                              existingInstrumentsList,

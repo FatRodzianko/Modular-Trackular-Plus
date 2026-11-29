@@ -59,7 +59,8 @@ class cProjectEditor : public ModuleBase
         kNone = 0,
         kOpenProject,
         kOpenRecent,
-        kImportMod
+        kImportMod,
+        kNewFromTemplate
     };
     PendingBrowserAction pendingBrowserAction = PendingBrowserAction::kNone;
     char pendingBrowserDir[kMaxFilePathLen + 1]{};
@@ -90,11 +91,23 @@ class cProjectEditor : public ModuleBase
         kOpenProject,
         kOpenMod,
         kSaveAsProject,
+        kNewFromTemplate,
+        kSaveAsTemplate,
     };
 
     BrowserMode currentBrowserMode;
 
     void openBrowser(BrowserMode mode);
+
+    //-------------------------------------------------------------
+    // Project templates: ordinary project folders in /Templates. Save as Template saves a copy
+    // and keeps the open project; New from Template opens one as a new, unnamed project.
+    void placeTemplatesButton();
+    void showTemplatesBar();
+    void setTemplatesBarFunct();
+    int8_t templatesSlot = -1;       // the File bar's free button, found when the bar is set
+    bool templateWithNotes = false;  // Notes: Leave out (false) or Include; Leave out at power-on
+    uint8_t templateBarSlots[3] = {}; // New from Template, Save as Template, Notes
 
     //-------------------------------------------------------------
     strLabelData labelArrow;
@@ -144,6 +157,7 @@ class cProjectEditor : public ModuleBase
         openRecentAfterSave,
         importModAfterSave,
         exportModAfterSave,
+        newFromTemplateAfterSave,
     };
 
     AfterSaveOperation afterSaveOperation = noOperationAfterSave;

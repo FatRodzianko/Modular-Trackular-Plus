@@ -202,6 +202,45 @@ bool cFileManager::writeProjectFileToFileStruct(strMtProject* project, strProjec
     return true;
 }
 
+bool cFileManager::saveProjectFileCopy(const char* destFilePath,
+                                       const char* name,
+                                       const char* path,
+                                       bool withNotes)
+{
+    strProjectFile fileManagerProjectBuffer;
+    writeProjectFileToFileStruct(&mtProject, &fileManagerProjectBuffer);
+
+    strMtProjectRemote& project = fileManagerProjectBuffer.projectDataAndHeader.project;
+    memset(project.projectName, 0, sizeof(project.projectName));
+    memset(project.projectPath, 0, sizeof(project.projectPath));
+    strncpy(project.projectName, name, sizeof(project.projectName) - 1);
+    strncpy(project.projectPath, path, sizeof(project.projectPath) - 1);
+    project.values.projectNotSavedFlag = 0;
+
+    if (!withNotes)
+    {
+        // One empty pattern, pattern 1, and a song of that pattern only.
+        project.song = strSong{};
+        project.values.actualPattern = 1;
+        memset(project.values.allPatternsBitmask, 0, sizeof(project.values.allPatternsBitmask));
+        memset(project.values.allPatternsBitmaskMidi,
+               0,
+               sizeof(project.values.allPatternsBitmaskMidi));
+        for (auto& pattern : project.values.perfTracksPatterns)
+        {
+            pattern = 1;
+        }
+    }
+
+    fileManagerProjectBuffer.crc =
+      crcCalculator->calculate32bitCrc((uint8_t*)&fileManagerProjectBuffer.projectDataAndHeader,
+                                       sizeof(fileManagerProjectBuffer.projectDataAndHeader));
+
+    return fileTransfer.saveMemoryToFile(
+             (uint8_t*)&fileManagerProjectBuffer, destFilePath, sizeof(strProjectFile)) ==
+           fileTransferEnd;
+}
+
 bool cFileManager::updateProjectFileMetadata(const char* projectDirPath)
 {
     if (fileSystem == nullptr || projectDirPath == nullptr)
@@ -562,6 +601,11 @@ bool cFileManager::createCurrentProjectFolderTree()
 {
     char fullProjectPath[PATCH_SIZE];
     getCurrentProjectPathWithName(fullProjectPath, PATCH_SIZE);
+    return createProjectFolderTree(fullProjectPath);
+}
+
+bool cFileManager::createProjectFolderTree(const char* fullProjectPath)
+{
     char tempPath[PATCH_SIZE];
 
     // A pass creates the next missing folder of the path, so one pass per character is
