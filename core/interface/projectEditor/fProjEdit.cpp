@@ -1018,7 +1018,8 @@ void cProjectEditor::openBrowser(BrowserMode mode)
         cfg.mode = GlobalFileBrowserConfig::Mode::kLoadFolderPackage;
         cfg.packageMarkerFile = "project.mt";
         cfg.title = "New from Template";
-        cfg.confirmButtonLabel = "New";
+        cfg.confirmButtonLabel = "Load from";
+        cfg.confirmButtonLabel2 = "Template";
         cfg.initialDirectory = std::string("/") + cTemplatesPath;
         cfg.contextKey = "pe_templates";
 

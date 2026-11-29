@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
-<title>Templates: New from Template</title><desc>Browser in /Templates with New as the confirm button</desc>
+<title>Templates: New from Template</title><desc>Browser in /Templates with Load from Template as the confirm button</desc>
 <defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient></defs>
 <rect x="0" y="0" width="800" height="480" fill="#000000"/>
 <rect x="0" y="0" width="800" height="28" fill="#080808"/>
@@ -24,12 +24,14 @@
 <text class="demo" x="314" y="80" font-size="14" font-weight="300" fill="#CCCCCC" text-anchor="start" dominant-baseline="central" xml:space="preserve">Drum Kit</text>
 <rect x="601" y="29" width="197" height="394" fill="#080808"/>
 <rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
-<text class="lbl" x="50" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">New</text>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Load from</text>
+<text class="lbl" x="50" y="461" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Template</text>
 <text class="lbl" x="150" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Delete</text>
 <text class="lbl" x="250" y="451" font-size="14" font-weight="400" fill="#3A3A3A" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Preview</text>
 <text class="lbl" x="350" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">New Folder</text>
 <text class="lbl" x="550" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
-<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">New</text>
+<text class="lbl" x="750" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Load from</text>
+<text class="lbl" x="750" y="461" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Template</text>
 <rect x="1" y="426" width="98" height="52" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
 <rect x="701" y="426" width="98" height="52" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
 </svg>

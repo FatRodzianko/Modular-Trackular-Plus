@@ -133,7 +133,7 @@ the new labels are proposals):
 2. Templates bar: **New from Template**, **Save as Template**, **Notes** (shows **Leave out** or
    **Include**; each press switches), and **Cancel** on the slot Templates was on.
 3. New from Template: CE's global file browser, `kLoadFolderPackage`, title "New from Template",
-   rooted at `/Templates`, confirm label "New". Playing and unsaved changes go through CE's own
+   rooted at `/Templates`, confirm label "Load from" / "Template" on two lines (`confirmButtonLabel2`, a small addition to CE's browser config; empty keeps one line). Playing and unsaved changes go through CE's own
    stop and "save changes?" popups first (the `executePendingBrowserOpen` path).
 4. Save as Template: the same browser, `kSaveFolderPackage`, title "Save as Template", rooted at
    `/Templates`, CE's Save Here and keyboard. Afterwards the File screen is back with your project
@@ -341,7 +341,8 @@ OCRAM 0. Every region is above its floor (DTCM 6,616 B free).
 On the unit, 2026-11-29, recorder build: section 7's checks 1–6 all passed (the user's
 templates were named differently; the steps were the same). New from Template's browser shows
 **New** on button 1 and button 8: that is CE's browser, which puts the confirm label on button 1 as
-File → Open does; either works. `/mfx_log.txt`: three runs, 0 audio blocks over time, slowest block
+File → Open does; either works. At the user's request the label became **Load from** / **Template**
+afterwards (two lines); that change has not been on the unit yet. `/mfx_log.txt`: three runs, 0 audio blocks over time, slowest block
 29 %, synth never over its limit, free heap about 100 KB, max stack 7,525 B. The longest main-loop gap
 was 592 ms in the 62 s run that held Save as Template while playing; audio carried on.
 

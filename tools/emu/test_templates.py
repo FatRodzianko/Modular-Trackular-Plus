@@ -327,6 +327,12 @@ def main() -> int:
     check("Leave out" in [t for k, _, t in got if k == "text2"], "Notes: a second press shows Leave out")
     got = press(6)
     check(shown(got, label6)[-1:] == ["Templates"], f"Cancel: the File bar again, with Templates ({shown(got, label6)[-2:]})")
+    press(6)                                    # Templates
+    got = press(0)                              # New from Template: the browser in /Templates
+    line1 = {l for k, l, t in got if k == "text" and t == "Load from"}
+    line2 = {l for k, l, t in got if k == "text2" and t == "Template"}
+    check(len(line1 & line2) >= 1, f"New from Template: the confirm button says Load from / Template "
+          f"(labels {sorted(line1)} and {sorted(line2)})")
     check(not r.failures, f"no rig failures after the File screen ({r.failures[:1]})")
 
     print(f"{len(failures)} failures")

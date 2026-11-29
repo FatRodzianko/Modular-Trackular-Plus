@@ -61,13 +61,13 @@ You can save a template while the pattern plays.
 ## Start a project from a template
 
 1. Press **File**, **Templates**, then **New from Template**.
-2. Pick a template and press **New**. Either **New** works: the browser shows it on the first and
-   last buttons, as Open does. If the project you're in has unsaved changes, the unit asks first, as
+2. Pick a template and press **Load from Template**. The browser shows it on the first and last
+   buttons, as Open does; either works. If the project you're in has unsaved changes, the unit asks first, as
    for Open.
 
 ![New from Template browser in /Templates](img/templates-new.svg)
 
-*New from Template. Marked: the title, the `/Templates` folder and New.*
+*New from Template. Marked: the title, the `/Templates` folder and Load from Template.*
 
 The new project has everything from the template and no name yet. The top right says
 **New Project**, and the first Save asks for a name. The template itself is never changed.
