@@ -342,7 +342,8 @@ On the unit, 2026-11-29, recorder build: section 7's checks 1–6 all passed (th
 templates were named differently; the steps were the same). New from Template's browser shows
 **New** on button 1 and button 8: that is CE's browser, which puts the confirm label on button 1 as
 File → Open does; either works. At the user's request the label became **Load from** / **Template**
-afterwards (two lines); that change has not been on the unit yet. `/mfx_log.txt`: three runs, 0 audio blocks over time, slowest block
+afterwards (two lines). Checked on the unit the same day: both lines fit on both buttons, the
+last one opens the template as New Project, and File → Open still shows Open on one line. `/mfx_log.txt`: three runs, 0 audio blocks over time, slowest block
 29 %, synth never over its limit, free heap about 100 KB, max stack 7,525 B. The longest main-loop gap
 was 592 ms in the 62 s run that held Save as Template while playing; audio carried on.
 
