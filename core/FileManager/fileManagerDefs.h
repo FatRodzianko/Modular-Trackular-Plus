@@ -65,6 +65,7 @@ const char cWorkspaceSamplesFilesFormat[] = "Workspace/samples/instr%02d.wav";
 const char cWorkspacePatternsMetadataFilePath[] = "Workspace/patterns/patternsMetadata";
 
 const char cDefaultProjectsPath[] = "Projects";
+const char cTemplatesPath[] = "Templates"; // project templates: ordinary project folders
 const char cProjectsPathFormat[] = "%s/%s";
 const char cProjectFileInProjectsFormat[] = "%s/%s/project.mt";
 const char cProjectsPatternsPathFormat[] = "%s/%s/patterns";

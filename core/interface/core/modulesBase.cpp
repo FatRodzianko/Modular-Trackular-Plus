@@ -75,6 +75,16 @@ void InputProcessor::clearButtonsRange(uint8_t from, uint8_t to)
     memset((uint8_t*)(buttons + from), 0, (sizeof(strButtonObject) * ((to + 1) - from)));
 }
 
+bool InputProcessor::isButtonSet(uint8_t button) const
+{
+    if (buttonsCleared || button >= buttonsCount)
+    {
+        return false;
+    }
+    const strButtonObject& object = buttons[button];
+    return object.funct1 != nullptr || object.funct2 != nullptr || object.funct3 != nullptr;
+}
+
 void InputProcessor::clearButton(uint8_t button)
 {
     if (buttonsCleared)

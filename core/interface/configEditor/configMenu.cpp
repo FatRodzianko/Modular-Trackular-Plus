@@ -530,6 +530,14 @@ const strItemTypeListTextWithAction modsSynthsSetup{
 cMenuItem melModsSynths(menuMods, "Synths", modsSynthsDesc, menuTypeItemListTextWithAction, &modsSynthsSetup);
 #endif
 
+#if MT_HAS_TEMPLATES
+const char modsTemplatesDesc[] = { "Templates on the File screen for every project: New from Template and "
+                                   "Save as Template. Templates are kept in /Templates on the card. " };
+const strItemTypeListTextWithAction modsTemplatesSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::templates)], 2, onOffStateTexts, mods::defaultsChanged };
+cMenuItem melModsTemplates(menuMods, "Templates", modsTemplatesDesc, menuTypeItemListTextWithAction, &modsTemplatesSetup);
+#endif
+
 #if MT_HAS_TRACKLEN
 const char modsTracklenDesc[] = { "Whether new projects start with Variable Track Length on. Each project "
                                   "has its own switch in Project Settings > Mods. Variable Track Length: "

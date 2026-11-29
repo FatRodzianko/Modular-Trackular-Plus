@@ -39,6 +39,7 @@ enum class Mod : uint8_t
     songloop = 13,
     chords = 14, // retired: CE has these chords; the id stays unused
     synthfx = 15,
+    templates = 16, // device-wide: only its Config -> Mods switch counts
     kCount
 };
 
@@ -74,6 +75,9 @@ constexpr size_t kBuiltModCount = 0
                                   + 1
 #endif
 #if MT_HAS_RESAMPLE
+                                  + 1
+#endif
+#if MT_HAS_TEMPLATES
                                   + 1
 #endif
   ;
@@ -199,6 +203,14 @@ void onProjectOpenCopy();  // ProjectOpen, after the Workspace is filled from th
 void onWorkspaceLoaded();  // WorkspaceProjectLoad finish (boot, Open, New Project)
 void onWorkspaceSaved();   // WorkspaceProjectSave finish
 void onProjectSaved();     // ProjectSave finish (Save and Save As)
+
+// Project Templates. The File screen shows its button while this is true: the Config -> Mods
+// switch, one for the unit (a project's own switch for it is never read).
+bool templatesOn();
+// ProjectSave finish for a copy (Save as Template): the open project's mods.bin into the copy's
+// folder. Without notes the records that follow patterns or the song go as the copy's do:
+// Track Length keeps pattern 1 only, Color Song's record is left out.
+void onProjectCopySaved(const char* folder, bool withNotes);
 
 } // namespace mods
 

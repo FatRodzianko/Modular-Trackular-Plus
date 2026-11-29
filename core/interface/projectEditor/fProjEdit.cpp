@@ -28,6 +28,11 @@
 #include "util_math.h"
 #include "util_string.h"
 
+#include "fileManagerDefs.h"
+#if MT_MODS
+#include "mods.h" // MT:
+#endif
+
 #ifdef GUI_HANDLE_SYNTH
 #include "Synth.h"
 #endif
@@ -54,6 +59,13 @@ static void functSaveProject();
 static void functSaveAsProject();
 static void functExport();
 static void functOpenFileManager();
+//****************************************************
+// Templates
+static void functTemplates();
+static void functTemplateNew();
+static void functTemplateSave();
+static void functTemplateNotes();
+static void functTemplatesCancel();
 //****************************************************
 // New project
 static void functSaveChangesCancelNewProject();
@@ -179,6 +191,17 @@ void cProjectEditor::update()
         {
             functExportToMOD();
         }
+        else if (operation == newFromTemplateAfterSave)
+        {
+            if (newFileManager.openProjectAsNew(afterSavePath, afterSaveName))
+            {
+                PE->ip->blockAllInputs();
+            }
+        }
+        else if (newFileManager.wasLastSaveACopy())
+        {
+            mtPopups.show(0, "Template saved");
+        }
 
         cleanupAfterSaveData();
     }
@@ -299,6 +322,99 @@ void cProjectEditor::setDefaultScreenFunct()
     ip->setButtonObj(interfaceButtonMiniMiddle, functMiniMiddle);
 
     ip->setPadsGlobal(functPads);
+
+    placeTemplatesButton();
+}
+
+//----------------------------------------------------------------------------------------
+// Project templates
+
+bool cProjectEditor::templatesAvailable()
+{
+#if MT_MODS // MT: Templates is a mod in MT+, switched in Config > Mods
+    return mods::templatesOn();
+#else
+    return true;
+#endif
+}
+
+// Templates goes on the first of the bar's buttons that has no function once the bar is set.
+void cProjectEditor::placeTemplatesButton()
+{
+    templatesSlot = -1;
+    if (!templatesAvailable())
+    {
+        return;
+    }
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        if (!ip->isButtonSet(interfaceButton0 + i))
+        {
+            templatesSlot = i;
+            break;
+        }
+    }
+    if (templatesSlot < 0)
+    {
+        return;
+    }
+
+    ip->setButtonObj(interfaceButton0 + templatesSlot, buttonPress, functTemplates);
+    display.setControlText(label[templatesSlot], "Templates");
+    display.setControlText2(label[templatesSlot], "");
+    display.setControlValue(label[templatesSlot], 0);
+    display.refreshControl(label[templatesSlot]);
+}
+
+void cProjectEditor::setTemplatesBarFunct()
+{
+    ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+
+    // Cancel where Templates was, the three actions on the first other buttons.
+    uint8_t next = 0;
+    for (uint8_t i = 0; i < 8 && next < 3; i++)
+    {
+        if (i != templatesSlot)
+        {
+            templateBarSlots[next++] = i;
+        }
+    }
+    ip->setButtonObj(interfaceButton0 + templateBarSlots[0], buttonPress, functTemplateNew);
+    ip->setButtonObj(interfaceButton0 + templateBarSlots[1], buttonPress, functTemplateSave);
+    ip->setButtonObj(interfaceButton0 + templateBarSlots[2], buttonPress, functTemplateNotes);
+    ip->setButtonObj(interfaceButton0 + templatesSlot, buttonPress, functTemplatesCancel);
+}
+
+static void functTemplates()
+{
+    if (PE->templatesSlot < 0)
+    {
+        return;
+    }
+    PE->setTemplatesBarFunct();
+    PE->showTemplatesBar();
+}
+
+static void functTemplatesCancel()
+{
+    PE->showDefaultScreen();
+    PE->setDefaultScreenFunct();
+}
+
+static void functTemplateNotes()
+{
+    PE->templateWithNotes = !PE->templateWithNotes;
+    PE->showTemplatesBar();
+}
+
+static void functTemplateNew()
+{
+    PE->openBrowser(cProjectEditor::kNewFromTemplate);
+}
+
+static void functTemplateSave()
+{
+    PE->openBrowser(cProjectEditor::kSaveAsTemplate);
 }
 
 void cProjectEditor::setExportWindowFuncts()
@@ -593,9 +709,15 @@ static void functStopPatternNo()
     switch (PE->stopAction)
     {
         case cProjectEditor::stopActionOpenProject:
+        {
+            auto mode =
+              (PE->pendingBrowserAction == cProjectEditor::PendingBrowserAction::kNewFromTemplate)
+                ? cProjectEditor::kNewFromTemplate
+                : cProjectEditor::kOpenProject;
             PE->pendingBrowserAction = cProjectEditor::PendingBrowserAction::kNone;
-            PE->openBrowser(cProjectEditor::kOpenProject);
+            PE->openBrowser(mode);
             break;
+        }
         // case cProjectEditor::stopActionExport:
         case cProjectEditor::stopActionExportIt:
             PE->showExportWindow();
@@ -721,6 +843,14 @@ void cProjectEditor::executePendingBrowserOpen()
             display.processDisplayUpdateImmediate();
         }
     }
+    else if (act == PendingBrowserAction::kNewFromTemplate)
+    {
+        if (newFileManager.openProjectAsNew(pendingBrowserDir, pendingBrowserName))
+        {
+            ip->blockAllInputs();
+            display.processDisplayUpdateImmediate();
+        }
+    }
     else if (act == PendingBrowserAction::kImportMod)
     {
         newFileManager.createNewProjectInWorkspace();
@@ -736,22 +866,28 @@ void cProjectEditor::executePendingBrowserOpen()
 //----------------------------------------------------------------------------------------
 void cProjectEditor::openBrowser(BrowserMode mode)
 {
-    if (mode != kOpenProject && mode != kSaveAsProject && mode != kOpenMod)
+    if (mode != kOpenProject && mode != kSaveAsProject && mode != kOpenMod &&
+        mode != kNewFromTemplate && mode != kSaveAsTemplate)
     {
         return;
     }
+    const bool templateMode = (mode == kNewFromTemplate || mode == kSaveAsTemplate);
 
     cleanupListsData();
     currentBrowserMode = mode;
 
     newFileManager.createProjectsAndModFolders();
+    if (templateMode && !platform->getFileSystem()->exists(cTemplatesPath))
+    {
+        platform->getFileSystem()->mkdir(0, cTemplatesPath);
+    }
     engine.getSdPlayer()->stop();
 
     GlobalFileBrowserConfig cfg;
     cfg.returnModule = PE;
     cfg.returnModuleOptions = 0;
 
-    if (mode == kOpenProject || mode == kSaveAsProject)
+    if (mode == kOpenProject || mode == kSaveAsProject || templateMode)
     {
         cfg.canDelete = [](const std::string& fullPath,
                            bool,
@@ -875,6 +1011,62 @@ void cProjectEditor::openBrowser(BrowserMode mode)
             PE->currentBrowserMode = cProjectEditor::kNone;
             PE->cleanupAfterSaveData();
             PE->afterSaveOperation = cProjectEditor::AfterSaveOperation::noOperationAfterSave;
+        };
+    }
+    else if (mode == kNewFromTemplate)
+    {
+        cfg.mode = GlobalFileBrowserConfig::Mode::kLoadFolderPackage;
+        cfg.packageMarkerFile = "project.mt";
+        cfg.title = "New from Template";
+        cfg.confirmButtonLabel = "New";
+        cfg.initialDirectory = std::string("/") + cTemplatesPath;
+        cfg.contextKey = "pe_templates";
+
+        cfg.onConfirm = [](const std::string& fullPath)
+        {
+            PE->currentBrowserMode = cProjectEditor::kNewFromTemplate;
+            PE->pendingBrowserAction = PendingBrowserAction::kNewFromTemplate;
+            splitSdFullPath(fullPath,
+                            PE->pendingBrowserDir,
+                            sizeof(PE->pendingBrowserDir),
+                            PE->pendingBrowserName,
+                            sizeof(PE->pendingBrowserName));
+            PE->executePendingBrowserOpen();
+        };
+        cfg.onCancel = []()
+        {
+            PE->currentBrowserMode = cProjectEditor::kNone;
+        };
+    }
+    else if (mode == kSaveAsTemplate)
+    {
+        cfg.mode = GlobalFileBrowserConfig::Mode::kSaveFolderPackage;
+        cfg.packageMarkerFile = "project.mt";
+        cfg.title = "Save as Template";
+        cfg.initialDirectory = std::string("/") + cTemplatesPath;
+        cfg.defaultFileName = newFileManager.getCurrentProjectName();
+        cfg.maxNameLength = PROJECT_NAME_SIZE - 1;
+        cfg.contextKey = "pe_templates";
+
+        cfg.onConfirm = [](const std::string& fullPath)
+        {
+            PE->currentBrowserMode = cProjectEditor::kNone;
+            char dirBuf[kMaxFilePathLen + 1]{};
+            char nameBuf[kMaxFileNameLen + 1]{};
+            splitSdFullPath(fullPath, dirBuf, sizeof(dirBuf), nameBuf, sizeof(nameBuf));
+            if (newFileManager.saveProjectCopy(dirBuf, nameBuf, PE->templateWithNotes))
+            {
+                PE->ip->blockAllInputs();
+                display.processDisplayUpdateImmediate();
+            }
+            else
+            {
+                mtPopups.show(0, "Template not saved");
+            }
+        };
+        cfg.onCancel = []()
+        {
+            PE->currentBrowserMode = cProjectEditor::kNone;
         };
     }
     else if (mode == kOpenMod)
@@ -1499,7 +1691,9 @@ static void functSaveChangesCancelOpen()
     auto mode =
       (PE->pendingBrowserAction == cProjectEditor::PendingBrowserAction::kImportMod)
         ? cProjectEditor::kOpenMod
-        : cProjectEditor::kOpenProject;
+        : (PE->pendingBrowserAction == cProjectEditor::PendingBrowserAction::kNewFromTemplate)
+            ? cProjectEditor::kNewFromTemplate
+            : cProjectEditor::kOpenProject;
     PE->pendingBrowserAction = cProjectEditor::PendingBrowserAction::kNone;
     PE->openBrowser(mode);
 }
@@ -1541,6 +1735,13 @@ static void functSaveChangesSaveOpen()
             polystrncpy(PE->afterSavePath, PE->pendingBrowserDir, PATCH_SIZE);
             polystrncpy(PE->afterSaveName, PE->pendingBrowserName, kMaxFileNameLen);
             PE->afterSaveOperation = cProjectEditor::AfterSaveOperation::importModAfterSave;
+            break;
+        case cProjectEditor::PendingBrowserAction::kNewFromTemplate:
+            PE->afterSavePath = new char[PATCH_SIZE];
+            PE->afterSaveName = new char[kMaxFileNameLen];
+            polystrncpy(PE->afterSavePath, PE->pendingBrowserDir, PATCH_SIZE);
+            polystrncpy(PE->afterSaveName, PE->pendingBrowserName, kMaxFileNameLen);
+            PE->afterSaveOperation = cProjectEditor::AfterSaveOperation::newFromTemplateAfterSave;
             break;
         default: break;
     }

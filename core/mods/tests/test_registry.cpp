@@ -18,6 +18,7 @@
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
 #include "synths/synthsMod.h"
+#include "templates.h"
 #include "tracklen.h"
 
 #include <cstdio>
@@ -137,6 +138,10 @@ const std::vector<Expected> kExpected = {
     { Mod::resample, resample::kRecord, resample::kRecordVersion, nullptr, resample::load, nullptr, nullptr,
       nullptr, nullptr },
 #endif
+#if MT_HAS_TEMPLATES
+    { Mod::templates, templates::kRecord, templates::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
+      nullptr },
+#endif
 };
 
 bool built(Mod id)
@@ -153,6 +158,7 @@ bool built(Mod id)
     case Mod::synths: return MT_HAS_SYNTHS != 0;
     case Mod::synthfx: return MT_HAS_SYNTHFX != 0;
     case Mod::resample: return MT_HAS_RESAMPLE != 0;
+    case Mod::templates: return MT_HAS_TEMPLATES != 0;
     default: return false; // not ported, or retired
     }
 }
