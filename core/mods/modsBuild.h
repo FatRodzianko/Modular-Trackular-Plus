@@ -87,4 +87,11 @@
 #define MT_HAS_RESAMPLE 0
 #endif
 
+#ifndef MT_HAS_TEMPLATES
+#define MT_HAS_TEMPLATES MT_MODS
+#elif !MT_MODS
+#undef MT_HAS_TEMPLATES
+#define MT_HAS_TEMPLATES 0
+#endif
+
 #endif /* MODS_MODSBUILD_H_ */

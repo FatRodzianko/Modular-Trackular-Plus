@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>Templates: File screen</title><desc>File screen with the Templates button in the free slot</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="28" fill="#080808"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="lbl" x="9" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">File</text>
+<text class="demo" x="790" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">Song 01</text>
+<rect x="1" y="29" width="797" height="394" fill="#080808"/>
+<rect x="300" y="140" width="200" height="160" fill="#101010" stroke="#222222"/>
+<text class="demo" x="400" y="220" font-size="14" font-weight="300" fill="#444444" text-anchor="middle" dominant-baseline="central" xml:space="preserve">project cover</text>
+<rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">New</text>
+<text class="lbl" x="50" y="461" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Project</text>
+<text class="lbl" x="150" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Open</text>
+<text class="lbl" x="250" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Import Mod</text>
+<text class="lbl" x="350" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Save</text>
+<text class="lbl" x="450" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Save As</text>
+<text class="lbl" x="550" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Export</text>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Templates</text>
+<text class="lbl" x="750" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">File</text>
+<text class="lbl" x="750" y="461" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Manager</text>
+<rect x="601" y="426" width="98" height="52" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+</svg>

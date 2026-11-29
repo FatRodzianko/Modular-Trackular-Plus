@@ -23,6 +23,7 @@
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
 #include "synthfx/synthfxPlugins.h"
+#include "templates.h"
 #include "tracklen.h"
 
 #include "Platform.h"
@@ -166,6 +167,8 @@ constexpr size_t kProjectBufferSize = 10496;
 
 __NOINIT(EXTERNAL_RAM) uint8_t configBuffer[kConfigBufferSize];
 __NOINIT(EXTERNAL_RAM) uint8_t projectBuffer[kProjectBufferSize];
+// Save as Template without notes: the trimmed copy of the project's mods.bin (main loop).
+__NOINIT(EXTERNAL_RAM) uint8_t copyBuffer[kProjectBufferSize];
 
 CeFileIo fileIo;
 Store configStore(configBuffer, kConfigBufferSize, config::kMagic);
@@ -446,6 +449,39 @@ void onProjectSaved()
     {
         project::saveToProject(fileIo, projectStore, folder);
     }
+}
+
+bool templatesOn()
+{
+#if MT_HAS_TEMPLATES
+    return defaults[static_cast<size_t>(Mod::templates)] != 0;
+#else
+    return false;
+#endif
+}
+
+void onProjectCopySaved(const char* folder, bool withNotes)
+{
+    if (folder == nullptr)
+    {
+        return;
+    }
+    if (withNotes)
+    {
+        project::saveToProject(fileIo, projectStore, folder);
+        return;
+    }
+
+    // The open project's records stay as they are: the copy is trimmed in its own buffer.
+    Store copy(copyBuffer, sizeof(copyBuffer), project::kMagic);
+    const size_t size = projectStore.finalize();
+    memcpy(copyBuffer, projectStore.image(), size);
+    if (!copy.validate(size))
+    {
+        copy.clear();
+    }
+    templates::trimWithoutNotes(copy);
+    project::saveToProject(fileIo, copy, folder);
 }
 
 } // namespace mods

@@ -39,6 +39,8 @@ struct GlobalFileBrowserConfig
     bool allowDelete = true;
     std::string packageMarkerFile = "project.mt";
     std::string confirmButtonLabel = "";
+    // A second line under confirmButtonLabel, for a label too long for one line. Empty: one line.
+    std::string confirmButtonLabel2 = "";
     uint8_t maxNameLength = 30;
 
     std::function<void(const std::string& fullPath)> onPreviewStart;

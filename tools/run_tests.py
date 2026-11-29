@@ -214,6 +214,10 @@ def jobs_for(args, projects):
         synths = ROOT / "build" / "Synths"
         jobs.append(Job("project patches", e / "test_project_patches.py", mods, args.project, synths,
                         inputs=[mods, Path(args.project), synths]))
+        # Project Templates: Save as Template (Leave out, Include) and New from Template through CE's
+        # file manager on the fake card
+        jobs.append(Job("templates", e / "test_templates.py", mods, args.project, synths,
+                        inputs=[mods, Path(args.project), synths]))
         # The simulator (docs/mt/SIMULATOR_STAGE1.md): the whole firmware on a virtual clock, booting as
         # the unit boots with the audio interrupt on; then an 800 BPM song of 48 patterns that must play
         # through its pattern loads, with the card mods at work. Placeholder card timing: this compares

@@ -11,7 +11,10 @@ class ProjectOpen : public FileManagerOperation
     virtual void update() override;
     virtual float getProgress() override;
 
-    bool openProject(char* path, char* name);
+    // asNew: the project becomes a new, unnamed project once it is in the Workspace (a project
+    // template): Save asks for a name, and the project it came from is never written.
+    bool openProject(char* path, char* name, bool asNew = false);
+    bool isOpeningAsNew() const { return openAsNew; }
 
   private:
     enum ProjectOpenStep
@@ -35,6 +38,8 @@ class ProjectOpen : public FileManagerOperation
 
     char** instrumentsList;
     uint32_t instrumentsSizeOut;
+
+    bool openAsNew = false;
 
     uint32_t memoryToCopyTotal;
     uint32_t memoryToCopyDone;

@@ -19,6 +19,7 @@
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
 #include "synths/synthsMod.h"
+#include "templates.h"
 #include "tracklen.h"
 
 namespace mods
@@ -161,6 +162,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .recordVersion = resample::kRecordVersion,
     .init = nullptr,
     .load = resample::load,      // the recorder's buttons store the record themselves
+    .apply = nullptr,
+    .reset = nullptr,
+    .storeIfEdited = nullptr,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_TEMPLATES
+  {
+    .id = Mod::templates,
+    .name = "Templates",
+    .record = templates::kRecord,
+    .recordVersion = templates::kRecordVersion,
+    .init = nullptr,
+    .load = nullptr,
     .apply = nullptr,
     .reset = nullptr,
     .storeIfEdited = nullptr,

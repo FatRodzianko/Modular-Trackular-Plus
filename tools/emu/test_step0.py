@@ -102,9 +102,14 @@ def test_menu(m: Machine) -> None:
     check(m.r32(project_mods) == MENU_TYPE_GROUP and m.r32(project_mods + 4) == project,
           "a group inside Project Settings")
     pm_children = group_children(m, project_mods)
-    check(len(pm_children) == built + 1 and len(group_names(m, project_mods)) == built + 1,
-          "Project Settings -> Mods holds one item per mod and Defaults", f"{len(pm_children)} items")
-    item = pm_children[built]
+    # Templates is one switch for the whole unit (docs/mt/TEMPLATES_PLAN.md), so it has a line in
+    # Config -> Mods and none in Project Settings -> Mods.
+    device_wide = sum(1 for i in mods_children if m.cstr(m.r32(i + 4)) == "Templates")
+    per_project = built - device_wide
+    check(len(pm_children) == per_project + 1 and len(group_names(m, project_mods)) == per_project + 1,
+          "Project Settings -> Mods holds one item per project mod and Defaults",
+          f"{len(pm_children)} items, {device_wide} device-wide")
+    item = pm_children[per_project]
     check(m.cstr(m.r32(item + 4)) == "Defaults", "last item: Defaults")
     check(m.r32(item + 12) == MENU_TYPE_ITEM_LABEL, "item is a label")
     check(m.cstr(m.r32(m.r32(item + 16))) == "Config > Mods", "label points at Config -> Mods")

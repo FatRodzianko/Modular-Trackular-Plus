@@ -209,6 +209,13 @@ bool cFileManager::openProject(char* path, char* name)
     return projectOpen.openProject(path, name);
 }
 
+bool cFileManager::openProjectAsNew(char* path, char* name)
+{
+    stopAutosave();
+
+    return projectOpen.openProject(path, name, true);
+}
+
 bool cFileManager::importSamplesToProject(const char* sourceDirPath,
                                           char* const* sourceFileList,
                                           uint16_t fileFrom,
@@ -299,6 +306,18 @@ bool cFileManager::saveProject(char* projectPathToSave, char* projectNameToSave)
     stopAutosave();
 
     return projectSave.saveProject(projectPathToSave, projectNameToSave);
+}
+
+bool cFileManager::saveProjectCopy(const char* path, const char* name, bool withNotes)
+{
+    stopAutosave();
+
+    return projectSave.saveProjectCopy(path, name, withNotes);
+}
+
+bool cFileManager::isSavingProjectCopy()
+{
+    return status == fmSavingProjectToProjects && projectSave.isSavingCopy();
 }
 
 // narazie kopiowanie dziala tylko na 1 instrument

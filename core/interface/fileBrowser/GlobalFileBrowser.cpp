@@ -1343,6 +1343,15 @@ void cGlobalFileBrowser::refreshBrowserScreen()
       saveMode ? "Save Here" : (isPackageMode() ? "Open" : "Load");
     const char* confirmText =
       !config.confirmButtonLabel.empty() ? config.confirmButtonLabel.c_str() : defaultConfirmText;
+    auto setConfirmLabel = [&](uint8_t i)
+    {
+        display.setControlText(label[i], confirmText);
+        if (!config.confirmButtonLabel.empty() && !config.confirmButtonLabel2.empty())
+        {
+            display.setControlText2(label[i], config.confirmButtonLabel2.c_str());
+            display.setControlValue(label[i], 1);
+        }
+    };
 
     if (focusedPane == FocusPane::kExplorer && fileBrowserData.browserListLength > 0)
     {
@@ -1352,7 +1361,7 @@ void cGlobalFileBrowser::refreshBrowserScreen()
         }
         else if (!saveMode && selectable)
         {
-            display.setControlText(label[0], confirmText);
+            setConfirmLabel(0);
         }
         else
         {
@@ -1361,7 +1370,7 @@ void cGlobalFileBrowser::refreshBrowserScreen()
     }
     else if (focusedPane == FocusPane::kSecondaryList && secondaryList.length > 0)
     {
-        display.setControlText(label[0], confirmText);
+        setConfirmLabel(0);
     }
     else
     {
@@ -1406,7 +1415,7 @@ void cGlobalFileBrowser::refreshBrowserScreen()
         display.setControlColors(label[6], display.getTheme().inactiveLabelsColors);
     }
 
-    display.setControlText(label[7], confirmText);
+    setConfirmLabel(7);
     if (!saveMode && !selectable)
     {
         display.setControlColors(label[7], display.getTheme().inactiveLabelsColors);

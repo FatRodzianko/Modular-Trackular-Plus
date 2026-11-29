@@ -215,6 +215,8 @@ class cFileManager
     bool openProjectFromWorkspace();
 
     bool openProject(char* path, char* name);
+    // Opens a project as a new, unnamed one (a project template): ProjectOpen.
+    bool openProjectAsNew(char* path, char* name);
     bool importModAfterLoadNewProject(char* path, char* name);
     bool openRecentProject(int indexOnRecentList);
 
@@ -229,6 +231,11 @@ class cFileManager
     void setWorkspaceSaveSuspended(bool suspended);
 
     bool saveProject(char* projectPathToSave = nullptr, char* projectNameToSave = nullptr);
+    // A copy of the open project in path/name, which stays open as it was (ProjectSave).
+    bool saveProjectCopy(const char* path, const char* name, bool withNotes);
+    bool isSavingProjectCopy();
+    // After fmSaveEnd: whether the save that ended was a copy.
+    bool wasLastSaveACopy() { return projectSave.isSavingCopy(); }
 
     bool importSamplesToProject(
       const char* sourceDirPath,
@@ -387,6 +394,9 @@ class cFileManager
 
     bool loadProjectFileFormFileStruct(strMtProject* project, strProjectFile* pFile);
     bool writeProjectFileToFileStruct(strMtProject* project, strProjectFile* pFile);
+    // The open project's file, saved elsewhere as another project: name and path set, marked
+    // saved, and without notes reduced to a song of pattern 1.
+    bool saveProjectFileCopy(const char* destFilePath, const char* name, const char* path, bool withNotes);
     bool updateProjectFileMetadata(const char* projectDirPath);
     bool updatePtiInstrumentName(const char* ptiFilePath);
 
@@ -399,6 +409,7 @@ class cFileManager
     bool createWorkspaceDirs();
 
     bool createCurrentProjectFolderTree();
+    bool createProjectFolderTree(const char* fullProjectPath);
 
     bool isInstrumentStereo(int idx);
     void setInstrumentSampleAddress(int idx, uint16_t channelCount, uint32_t samplesCount);
@@ -439,6 +450,7 @@ class cFileManager
 
   private:
     friend FileManagerOperation;
+    friend class ProjectSave;
     FileSystem* fileSystem = nullptr;
     Synth* synth;
 
