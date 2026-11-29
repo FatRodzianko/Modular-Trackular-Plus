@@ -1,7 +1,7 @@
 # Draft: CE Discussion for Project Templates
 
 For the user to post in polyend/tracker-ce's Discussions (Ideas), as `CONTRIBUTING.md` asks before a
-major feature's PR. Edit freely; nothing here is posted by Claude.
+major feature's PR. Posted as https://github.com/polyend/tracker-ce/discussions/153 on 2026-11-29.
 
 ---
 
@@ -9,8 +9,7 @@ major feature's PR. Edit freely; nothing here is posted by Claude.
 
 **Body:**
 
-I'd like to propose project templates for CE, and I have a working version to turn into a PR if
-there's interest.
+I'd like to propose project templates for CE. There's a working version in a PR: <link to the PR>
 
 **What it does**
 
@@ -47,18 +46,20 @@ delete one with Delete in either browser.
 - `InputProcessor::isButtonSet`, so the Templates button goes on the first button the File screen
   leaves free rather than a fixed one.
 - Nothing runs in the audio interrupt; it's all main-loop File screen and file manager work.
-- Memory: about 4.5 KB flash and 328 B DTCM (the destination path and name in the file manager).
+- Memory: about 4.4 KB flash and about 320 B of DTC/RAM (the copy's destination path and name in
+  the file manager). No new SDRAM: the empty pattern is built in the existing scratch buffer.
 
 **Tested**
 
-On a Tracker+ only: saving templates both ways (one while playing), New from Template from each,
-a power cycle in between, and the patterns playing as in the source project. The Tracker Mini and
-Original builds compile and use the same File screen code, but I can't test them on hardware, so
-I'd need help from someone with those units.
+On a Tracker+, with the PR's own build: saving templates both ways (one while playing), New from
+Template from each, a power cycle in between, the patterns playing as in the source project, and
+deleting a template. Not tested yet: writing over an existing template. The Tracker Mini and Original
+build and use the same File screen code, but I can't test them on hardware, so I'd need help from
+someone with those units. The PR's Checks tab has `.ptf` files for all three.
 
 **Questions**
 
-1. Is this something you'd take as a PR?
+1. Does this fit CE?
 2. Is `/Templates` at the card's root the right place, or would you prefer it somewhere else?
 3. Is the Templates button on the File screen's free slot OK, or is there a better place for it?
 4. Is the Notes choice wanted, or would you rather a template always kept (or always dropped) the

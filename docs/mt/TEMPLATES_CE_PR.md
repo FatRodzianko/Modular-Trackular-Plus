@@ -1,8 +1,8 @@
 # Draft: CE pull request for Project Templates
 
 Branch `feat/project-templates` (worktree `.claude/worktrees/ce-pr-templates`), one commit (7ff5e9b)
-on CE's `main` at 17c4b3a, authored by the user with no AI trailer. For the user to push to their fork and open against
-polyend/tracker-ce. The body follows CE's `PULL_REQUEST_TEMPLATE.md`. Link the Discussion where
+on CE's `main` at 17c4b3a, authored by the user with no AI trailer. Opened as https://github.com/polyend/tracker-ce/pull/152
+on 2026-11-29. The body follows CE's `PULL_REQUEST_TEMPLATE.md`. Link the Discussion where
 marked. Edit freely.
 
 ---

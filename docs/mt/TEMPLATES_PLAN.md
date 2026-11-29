@@ -349,3 +349,9 @@ was 592 ms in the 62 s run that held Save as Template while playing; audio carri
 
 Not run on the unit: Delete in the browsers, writing over an existing template, the Mini and the
 Original.
+
+CE pull request, 2026-11-29: polyend/tracker-ce#152 (https://github.com/polyend/tracker-ce/pull/152),
+branch `feat/project-templates` (7ff5e9b on CE `main` 17c4b3a), with Discussion #153
+(https://github.com/polyend/tracker-ce/discussions/153). Its own Tracker+ build passed every How to
+Test step on the unit, Delete included (`docs/mt/TEMPLATES_CE_PR.md`). Not on hardware: writing over
+a template, the Original and the Mini.
