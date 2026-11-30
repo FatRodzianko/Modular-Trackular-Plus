@@ -35,7 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "emu"))
-from machine import Machine  # noqa: E402
+from machine import Machine, after_hooked_store  # noqa: E402
 from masterfx_runtime import STATUS, Runtime, has_plugins  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_S0, UC_ARM_REG_SP  # noqa: E402
@@ -242,6 +242,7 @@ class Checker:
         self.stray: list[int] = []
 
         def on_write(uc, access, addr, size, value, user):
+            after_hooked_store(uc)
             pc = uc.reg_read(UC_ARM_REG_PC)
             if not self.code_range[0] <= pc < self.code_range[1]:
                 return
