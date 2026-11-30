@@ -29,6 +29,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_runtime as rt  # noqa: E402
+from machine import after_hooked_store  # noqa: E402
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_S0  # noqa: E402
 
@@ -165,6 +166,7 @@ class Checker:
         stray: list[int] = []
 
         def on_write(uc, access, addr, size, value, user):
+            after_hooked_store(uc)
             if not any(a <= addr < b for a, b in allowed) and len(stray) < 4:
                 stray.append(addr)
         wh = m.uc.hook_add(UC_HOOK_MEM_WRITE, on_write)
