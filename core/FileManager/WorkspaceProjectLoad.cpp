@@ -6,6 +6,7 @@
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
 #include "Synth.h"
+#include "fx/SynthFx.h"
 #endif
 
 #include "log.h"
@@ -183,6 +184,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
                                                                  mtProject.values.synthPart[part]);
         }
     }
+    synthfx::loadFromWorkspace(); // the parts' Synth FX slots, made by synthfx::update()
 #endif
 
     newFileManager.loadProjectValues();

@@ -13,6 +13,10 @@
 #include "util_math.h"
 #include "util_string.h"
 
+#include "fx/SynthFx.h"
+
+#include <cr_section_macros.h>
+
 #include "mtAudioEngine.h"
 
 #include <cmath>
@@ -63,6 +67,183 @@ static inline bool isEncodedSampleSlotId(int encodedId)
 static inline int decodeSampleSlotId(int encodedId)
 {
     return kSampleSlotIdOffset - encodedId;
+}
+
+static void functSynthFx();
+static void functSynthButton3();
+
+static bool synthFxView = false; // the parameter list shows Synth FX's rows
+
+namespace
+{
+// The rows' texts and the value list, in SDRAM (main loop only; CE's own lists are on the heap)
+__NOINIT(EXTERNAL_RAM)
+char synthFxText[synthfx::kMaxRows * 2][cInstrumentEditor::kMaxSynthListStringLen];
+__NOINIT(EXTERNAL_RAM) char* synthFxNames[synthfx::kMaxRows];
+__NOINIT(EXTERNAL_RAM) char* synthFxValues[synthfx::kMaxRows];
+__NOINIT(EXTERNAL_RAM)
+char synthFxItemText[synthfx::kMaxChoices][cInstrumentEditor::kMaxSynthListStringLen];
+__NOINIT(EXTERNAL_RAM) char* synthFxItems[synthfx::kMaxChoices];
+} // namespace
+
+static int synthFxPart()
+{
+    return mtProject.values.lastUsedInstrument - SYNTH_INSTRUMENTS_START_IDX;
+}
+
+static bool synthFxAvailable()
+{
+    const int part = synthFxPart();
+    return part >= 0 && part < synthfx::kParts;
+}
+
+static int synthFxRow()
+{
+    const int rows = synthfx::rowCount(synthFxPart());
+    return clamp(IE->paramListPos, 0, rows > 0 ? rows - 1 : 0);
+}
+
+static void synthFxShowList(bool refreshList)
+{
+    const int part = synthFxPart();
+    if (refreshList)
+    {
+        const int rows = synthfx::rowCount(part);
+        for (int row = 0; row < rows; row++)
+        {
+            synthFxNames[row] = synthFxText[2 * row];
+            synthFxValues[row] = synthFxText[2 * row + 1];
+            synthfx::rowName(
+              part, row, synthFxNames[row], cInstrumentEditor::kMaxSynthListStringLen);
+            synthfx::rowText(
+              part, row, synthFxValues[row], cInstrumentEditor::kMaxSynthListStringLen);
+        }
+        IE->paramListPos = synthFxRow();
+        IE->paramsListData.start = IE->paramListPos;
+        IE->paramsListData.length = rows;
+        IE->paramsListData.linesCount = std::min(rows, 14); // as CE's sections
+        IE->paramsListData.params = synthFxNames;
+        IE->paramsListData.values = synthFxValues;
+        display.setControlData(IE->paramsListControl, &IE->paramsListData);
+    }
+
+    display.setControlValue(IE->paramsListControl, IE->paramListPos);
+    display.refreshControl(IE->paramsListControl);
+
+    display.setControlText(IE->label[5], "Synth FX");
+    display.refreshControl(IE->label[5]);
+    display.setControlText(IE->label[3], "Synth FX"); // CE's Load WAV is for a sample slot's row
+    display.setControlColors(IE->label[3], display.getTheme().activeButtonLabelsColors);
+    display.refreshControl(IE->label[3]);
+}
+
+static void synthFxShowValue(bool refreshList)
+{
+    const int part = synthFxPart();
+    const int row = synthFxRow();
+    const int step = synthfx::rowStep(part, row);
+    const int count = synthfx::rowSteps(part, row);
+
+    if (refreshList)
+    {
+        if (synthfx::rowIsList(part, row))
+        {
+            const int length = std::min(count, synthfx::kMaxChoices);
+            for (int i = 0; i < length; i++)
+            {
+                synthFxItems[i] = synthFxItemText[i];
+                synthfx::rowItemText(
+                  part, row, i, synthFxItems[i], cInstrumentEditor::kMaxSynthListStringLen);
+            }
+            IE->modelListData.rowHeight = 0;
+            IE->modelListData.scrollText = true;
+            IE->modelListData.start = step;
+            IE->modelListData.length = length;
+            IE->modelListData.linesCount = std::min(length, 14); // as CE's lists
+            IE->modelListData.params = synthFxItems;
+            IE->modelListData.imageIds = nullptr;
+            display.setControlData(IE->modelListControl, &IE->modelListData);
+            IE->paramValueMode = cInstrumentEditor::kList;
+        }
+        else
+        {
+            IE->paramValueMode = cInstrumentEditor::kValue;
+        }
+    }
+
+    if (IE->paramValueMode == cInstrumentEditor::kList)
+    {
+        IE->paramValueListPos = step;
+        display.setControlHide(IE->barControl[7]);
+        display.setControlShow(IE->modelListControl);
+        display.setControlValue(IE->modelListControl, step);
+        display.refreshControl(IE->modelListControl);
+    }
+    else
+    {
+        int barValue = 0;
+        if (synthfx::rowBipolar(part, row))
+        {
+            const int middle = (count - 1) / 2;
+            barValue = middle > 0 ? (step - middle) * 100 / middle : 0;
+            display.setAddControlStyle(IE->barControl[7], controlStyleValueLeftRight_100_100);
+            display.setRemoveControlStyle(IE->barControl[7], controlStyleValue_0_100);
+        }
+        else
+        {
+            barValue =
+              count > 1 ? static_cast<int>(static_cast<int64_t>(step) * 100 / (count - 1)) : 0;
+            display.setAddControlStyle(IE->barControl[7], controlStyleValue_0_100);
+            display.setRemoveControlStyle(IE->barControl[7], controlStyleValueLeftRight_100_100);
+        }
+        display.setControlValue(IE->barControl[7], barValue);
+        display.setControlShow(IE->barControl[7]);
+        display.refreshControl(IE->barControl[7]);
+        display.setControlHide(IE->modelListControl);
+    }
+    display.setControlHide(IE->blankSpaceCover[1]); // CE's, over a row without a value
+    display.synchronizeRefresh();
+
+    if (row < synthfx::rowCount(part))
+    {
+        synthfx::rowText(
+          part, row, synthFxText[2 * row + 1], cInstrumentEditor::kMaxSynthListStringLen);
+    }
+}
+
+// After an edit: the project's slots marked, then the rows (the value list too if a slot's plugin
+// changed, and with it the knob rows)
+static void synthFxEdited(bool rowsChanged)
+{
+    synthfx::markEdited();
+    synthFxShowList(true);
+    synthFxShowValue(rowsChanged);
+}
+
+static void synthFxChange(int16_t value)
+{
+    const int part = synthFxPart();
+    const int row = synthFxRow();
+    synthFxEdited(synthfx::setRowStep(
+      part, row, synthfx::rowStep(part, row) + synthfx::rowEncoderSteps(part, row, value)));
+}
+
+static void synthFxDefault()
+{
+    synthFxEdited(synthfx::defaultRow(synthFxPart(), synthFxRow()));
+}
+
+// Main loop (cInstrumentEditor::update): a slot's plugin made, let go or stopped since: redraw.
+// Returns whether the rows are shown, so the editor keeps its update coming (moduleRefresh).
+bool cInstrumentEditor::pollSynthFx()
+{
+    const bool shown = synthFxView && IE->mode == mtInstEditModeSynthPatchEdit;
+    if (synthfx::takeSlotsChanged() && shown && !IE->keyboardManager.getState())
+    {
+        synthFxShowList(true);
+        synthFxShowValue(true);
+    }
+    return shown;
 }
 
 void cInstrumentEditor::cleanPatchEditorResources()
@@ -149,7 +330,7 @@ void cInstrumentEditor::setSynthPatchEditorScreenFunct()
     ip->setButtonObj(interfaceButton0, buttonPress, functSynthSave);
     ip->setButtonObj(interfaceButton1, buttonPress, functSynthSaveAs);
     ip->setButtonObj(interfaceButton2, buttonPress, functSynthInit);
-    ip->setButtonObj(interfaceButton3, buttonPress, functSynthLoadSampleSlot);
+    ip->setButtonObj(interfaceButton3, buttonPress, functSynthButton3);
     ip->setButtonObj(interfaceButton7, buttonPress, functSynthBack);
 
     ip->setPotObj(interfacePot0, functSynthPatchEditEncoder);
@@ -360,6 +541,10 @@ static void functSynthPatchEditInsert()
 
 static void functSynthLoadSampleSlot()
 {
+    if (synthFxView)
+    {
+        return;
+    }
     if (IE->isMacroSelected() || IE->sectionParamsIds == nullptr)
     {
         return;
@@ -706,6 +891,46 @@ static void functSynthInitCancel()
     IE->setSynthPatchEditorScreenFunct();
 }
 
+static void functSynthFx()
+{
+    if (IE->mode != mtInstEditModeSynthPatchEdit || IE->keyboardManager.getState())
+    {
+        return;
+    }
+    if (!synthFxView && !synthFxAvailable())
+    {
+        return;
+    }
+    synthFxView = !synthFxView;
+    if (synthFxView)
+    {
+        synthfx::pageOpened();
+        IE->moduleRefresh = 1; // CE calls the editor's update only while this is set: pollSynthFx
+    }
+    IE->paramListPos = 0;
+    IE->selectedPlace[mtInstEditModeSynthPatchEdit] = 1;
+    IE->imgGridData.showSelection = false;
+    display.refreshControl(IE->imgGridControl);
+    IE->activateLabelsBorder();
+    IE->showSynthPatchSectionParam(true);
+    IE->showSynthPatchSectionParamValue(true);
+    IE->showSynthPatchMacroParam(true);
+    IE->showSynthPatchMacroParamValue(true);
+    display.synchronizeRefresh();
+}
+
+// Button 3: CE's Load WAV on a sample slot's row, Synth FX's rows elsewhere (the label says which)
+static void functSynthButton3()
+{
+    if (!synthFxView && !IE->isMacroSelected() && IE->sectionParamsIds != nullptr &&
+        isEncodedSampleSlotId(IE->sectionParamsIds[IE->paramListPos]))
+    {
+        functSynthLoadSampleSlot();
+        return;
+    }
+    functSynthFx();
+}
+
 static void functSynthBack()
 {
     sequencer.stopManualNotes();
@@ -758,6 +983,7 @@ void cInstrumentEditor::changeSynthPatchSection(int16_t value)
 
     if (previousValue != sectionListPos)
     {
+        synthFxView = false;
         showSynthPatchSection();
         showSynthPatchSectionParam(true);
         showSynthPatchSectionParamValue(true);
@@ -784,6 +1010,11 @@ void cInstrumentEditor::changeSynthPatchParam(int16_t value)
 
 void cInstrumentEditor::setSynthPatchParamDefault()
 {
+    if (synthFxView)
+    {
+        synthFxDefault();
+        return;
+    }
     int syntPartIdx = mtProject.values.lastUsedInstrument - SYNTH_INSTRUMENTS_START_IDX;
 
     auto& patch = getSynth()->getPatch(syntPartIdx);
@@ -909,6 +1140,11 @@ void cInstrumentEditor::setSynthPatchParamDefault()
 
 void cInstrumentEditor::changeSynthPatchParamValue(int16_t value)
 {
+    if (synthFxView)
+    {
+        synthFxChange(value);
+        return;
+    }
     bool refreshParamList = false;
     int syntPartIdx = mtProject.values.lastUsedInstrument - SYNTH_INSTRUMENTS_START_IDX;
 
@@ -1159,7 +1395,9 @@ void cInstrumentEditor::setSection(int sectionIdx)
     sectionListPos = sectionIdx;
     sectionListPos = clamp<int8_t>(sectionListPos, 0, sectionListLen ? sectionListLen - 1 : 0);
 
-    if (previousValue != sectionListPos)
+    const bool synthFxLeft = synthFxView;
+    synthFxView = false;
+    if (previousValue != sectionListPos || synthFxLeft)
     {
         showSynthPatchSection();
         showSynthPatchSectionParam(true);
@@ -1185,6 +1423,8 @@ void cInstrumentEditor::setSection(int sectionIdx)
 void cInstrumentEditor::showSynthPatchEditorScreen()
 {
     assert(mtProject.values.lastUsedInstrument >= SYNTH_INSTRUMENTS_START_IDX);
+
+    synthFxView = false;
 
     showTitleBar();
 
@@ -1235,7 +1475,7 @@ void cInstrumentEditor::showSynthPatchEditorScreen()
                              getSynth()->supportsRandomizePatch(initPartIdx);
         display.setControlText(label[2], showRandomize ? "Randomize" : "Init");
     }
-    display.setControlText(label[3], "");
+    display.setControlText(label[3], synthFxAvailable() ? "Synth FX" : "");
     display.setControlText(label[4], "");
     display.setControlText(label[5], "Parameter");
     display.setControlText(label[6], "");
@@ -1606,6 +1846,11 @@ void cInstrumentEditor::showSynthPatchSection(bool refreshList)
 
 void cInstrumentEditor::showSynthPatchSectionParam(bool refreshList)
 {
+    if (synthFxView)
+    {
+        synthFxShowList(refreshList);
+        return;
+    }
     if (isMacroSelected())
     {
         return;
@@ -1725,6 +1970,10 @@ void cInstrumentEditor::showSynthPatchSectionParam(bool refreshList)
 
 void cInstrumentEditor::showSynthPatchMacroParam(bool refreshList)
 {
+    if (synthFxView)
+    {
+        return;
+    }
     if (!isMacroSelected())
     {
         return;
@@ -1843,6 +2092,11 @@ void cInstrumentEditor::showSynthPatchMacroParam(bool refreshList)
 
 void cInstrumentEditor::showSynthPatchSectionParamValue(bool refreshList)
 {
+    if (synthFxView)
+    {
+        synthFxShowValue(refreshList);
+        return;
+    }
     if (isMacroSelected())
     {
         return;
@@ -1927,7 +2181,7 @@ void cInstrumentEditor::showSynthPatchSectionParamValue(bool refreshList)
         return;
     }
 
-    display.setControlText(label[3], "");
+    display.setControlText(label[3], synthFxAvailable() ? "Synth FX" : "");
     display.refreshControl(label[3]);
 
     if (paramIdx < 0 || paramIdx >= std::ssize(metadata.params))
@@ -2061,12 +2315,16 @@ void cInstrumentEditor::showSynthPatchSectionParamValue(bool refreshList)
 
 void cInstrumentEditor::showSynthPatchMacroParamValue(bool refreshList)
 {
+    if (synthFxView)
+    {
+        return;
+    }
     if (!isMacroSelected())
     {
         return;
     }
 
-    display.setControlText(label[3], "");
+    display.setControlText(label[3], synthFxAvailable() ? "Synth FX" : "");
     display.refreshControl(label[3]);
 
     int syntPartIdx = mtProject.values.lastUsedInstrument - SYNTH_INSTRUMENTS_START_IDX;

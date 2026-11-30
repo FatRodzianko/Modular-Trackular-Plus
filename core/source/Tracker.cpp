@@ -5,6 +5,9 @@
 #include "core/interface.h"
 #include "elapsedMillis.h"
 #include "fileManager.h"
+#ifdef FEATURE_SYNTH
+#include "fx/SynthFx.h"
+#endif
 #include "mtAudioEngine.h"
 #include "mtAudioExport.h"
 #include "mtConfig.h"
@@ -173,6 +176,9 @@ void TrackerImpl::update()
     exporter.update();
     sliceDetector.update();
     newFileManager.update();
+#ifdef FEATURE_SYNTH
+    synthfx::update();
+#endif
     mtInterface.update();
     engine.updateSdStream();
     sequencer.update();

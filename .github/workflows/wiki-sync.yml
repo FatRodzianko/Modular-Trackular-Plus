@@ -32,10 +32,12 @@ jobs:
           fi
 
           git clone "$WIKI_URL" wiki_repo
-          rm -rf wiki_repo/*.md
+          rm -rf wiki_repo/*.md wiki_repo/img
 
           cp docs/*.md wiki_repo/
           cp CHANGELOG.md wiki_repo/CHANGELOG.md
+          # The pages' pictures (docs/img/), linked as img/<file> from the pages
+          if [ -d docs/img ]; then cp -r docs/img wiki_repo/img; fi
 
           python3 - << 'EOF'
           import glob, os, re

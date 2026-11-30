@@ -67,6 +67,9 @@ Full details in [`docs/custom_synth_sdk.md`](custom_synth_sdk.md), [`synth-plugi
 * **Keep Voice State & Arena Usage Compact (`CustomSynthVoice` / `ParamHelper`)**:
   * Inherit from `polysynth::sdk::CustomSynthVoice<VoiceClass, ParamIdEnum>` ([`synth/include/PolySynth/sdk/SynthVoiceSDK.h`](../synth/include/PolySynth/sdk/SynthVoiceSDK.h)) bridged via `PSYN_REGISTER_CPP_VOICE` ([`synth-plugin-sdk/include/psyn/psyn_cpp_bridge.h`](../synth-plugin-sdk/include/psyn/psyn_cpp_bridge.h)) or write a Pure C `psyn_plugin_entry` plugin ([`synth-plugin-sdk/include/psyn/psyn_plugin.h`](../synth-plugin-sdk/include/psyn/psyn_plugin.h)).
   * Never perform blocking `PsynHostApi` SD/WAV calls (`read_file`, `write_file`, `load_wav_file`, `free_wav_file`) or heap allocations inside real-time audio callbacks (`renderVoiceAudio` / `voice_render_audio`).
+* **Synth FX Slots on Every Engine's Output (`.ptsfx` Plugins)**:
+  * [`core/synth/fx/`](../core/synth/fx/) runs each synth part's two `.ptsfx` effect slots inside `PolySynth::update` ([`core/libs/Audio/synth_PolySynth.cpp`](../core/libs/Audio/synth_PolySynth.cpp)), after `renderAudioBuffer` and before the synth time check, sends and fader, so it never needs an engine's sources. Plugins load from `/System/SynthFX/` into Synth FX's own SDRAM pools; each part's slots are saved in the project's `synth_fx.bin` by CE's project open, save and Workspace steps. See [`docs/synth_fx_sdk.md`](synth_fx_sdk.md).
+  * `core/synth/` is compiled on every platform, so Synth FX's files are wrapped in `#ifdef FEATURE_SYNTH`.
 
 ---
 

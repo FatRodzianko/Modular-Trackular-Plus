@@ -7,6 +7,7 @@
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
 #include "Synth.h"
+#include "fx/SynthFx.h"
 #endif
 
 #include <cstring>
@@ -120,6 +121,7 @@ void WorkspaceProjectSave::saveProjectToWorkspaceFinish()
 {
 #if FILEMANAGER_HANDLE_SYNTH == 1
     newFileManager.getSynth()->saveDirtyWorkspacePatches();
+    synthfx::saveToWorkspace();
 #endif
 
     if (newFileManager.getStatus() == fmSavingProjectToProjects) // przejdz do kopiowania projektu
@@ -154,7 +156,7 @@ bool WorkspaceProjectSave::saveProjectToWorkspace(bool forceSaveAll)
     {
         bool saveSynthPatchesToWorkspace = false;
 #if FILEMANAGER_HANDLE_SYNTH == 1
-        if (newFileManager.getSynth()->isAnyPatchDirty())
+        if (newFileManager.getSynth()->isAnyPatchDirty() || synthfx::settingsEdited())
         {
             saveSynthPatchesToWorkspace = true;
         }

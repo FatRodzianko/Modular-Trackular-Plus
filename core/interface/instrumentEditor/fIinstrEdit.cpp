@@ -79,6 +79,10 @@ void cInstrumentEditor::update()
     moduleRefresh = 0;
 #if GUI_HANDLE_SYNTH
     updatePendingSynthModel();
+    if (pollSynthFx())
+    {
+        moduleRefresh = 1; // polled every main loop while Synth FX's rows are shown
+    }
 #endif
 }
 

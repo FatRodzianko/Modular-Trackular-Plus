@@ -1,0 +1,776 @@
+// SPDX-License-Identifier: MIT
+//
+// The Synth FX plugins' runtime (SynthFxPlugins.h). Platform-free: the firmware's folder,
+// memory, cache sync, clock and host table come in Env (SynthFxPlatform.cpp), so a host test
+// can give its own. No C library beyond memset and memcpy.
+
+#ifdef FEATURE_SYNTH
+
+#include "SynthFxPlugins.h"
+
+#include "pluginkit/PluginKit.h"
+#include "pluginkit/PluginPool.h"
+
+#include <cstring>
+
+#if __has_include(<cr_section_macros.h>)
+#include "config.h"
+#include <cr_section_macros.h>
+#define SYNTHFX_SDRAM __NOINIT(EXTERNAL_RAM)
+#define SYNTHFX_ISR   AUDIO_CORE_RAM
+#else // a host test
+#define SYNTHFX_SDRAM
+#define SYNTHFX_ISR
+#endif
+
+namespace synthfx
+{
+namespace plugins
+{
+
+namespace
+{
+
+// A plugin whose code is in the code pool. Read by the interrupt while users > 0.
+struct Plugin
+{
+    uint32_t users;            // its instances
+    uint32_t block;            // its code pool block: the file at block + 4, the code 32-aligned
+    const PtsfxHeader* header; // the copy in the pool
+    PtsfxInit init;
+    PtsfxSetParam setParam;
+    PtsfxProcess process;
+    PtsfxReset reset;
+    PtsfxFormat format; // or nullptr
+    uint32_t knobs;
+    char file[kFileNameSize];
+};
+
+struct Instance
+{
+    volatile uint8_t active; // set last when made, cleared first when it goes
+    volatile uint8_t resetWanted;
+    volatile uint8_t bypassed; // by the time guard (the interrupt)
+    uint8_t reported;          // takeBypassed has told the page
+    uint8_t plugin;            // in plugins
+    uint8_t over;              // blocks over budget in a row (the interrupt's)
+    volatile uint8_t dirty[PTSFX_MAX_PARAMS];
+    volatile float value[PTSFX_MAX_PARAMS];
+    uint32_t stateBlock;
+    void* state;
+};
+
+using pluginkit::Pool;
+
+// The pools' bookkeeping, the catalog and the tables: SDRAM (main loop, except an instance
+// and its plugin, read once per block). Startup doesn't zero it: forget() does.
+SYNTHFX_SDRAM Pool<kLoadedSize> codePool;
+SYNTHFX_SDRAM Pool<kInstanceCount> statePool;
+SYNTHFX_SDRAM Plugin plugins[kLoadedSize];
+SYNTHFX_SDRAM Instance instanceTable[kInstanceCount];
+SYNTHFX_SDRAM CatalogEntry catalog[kCatalogSize];
+SYNTHFX_SDRAM char listed[kCatalogSize][kFileNameSize];
+
+// Zeroed at startup
+char folder[kDirSize] = {};
+char marker[kDirSize + sizeof(kMarkerName)] = {};
+FileIo* io = nullptr;
+Env env = {};
+bool isStarted = false;
+bool inSafeMode = false;
+bool markerUp = false; // written by this run, and its clock running
+uint32_t markerSince = 0;
+size_t catalogLength = 0;
+
+inline void barrier()
+{
+    __asm__ volatile("" ::: "memory");
+}
+
+// The shared helpers (pluginkit/PluginKit.h)
+using pluginkit::appendText;
+using pluginkit::copyText;
+using pluginkit::entryAt;
+using pluginkit::finite;
+using pluginkit::lastStep;
+using pluginkit::sameText;
+using pluginkit::stepNearest;
+using pluginkit::textLength;
+using pluginkit::valueAt;
+
+// folder/file, or false if it doesn't fit
+bool pathOf(const char* file, char* out, size_t size)
+{
+    return pluginkit::joinPath(folder, file, kFileNameSize, out, size);
+}
+
+// ---- the tables ------------------------------------------------------------------------
+
+Instance* instanceOf(int id)
+{
+    if (id < 0 || static_cast<size_t>(id) >= kInstanceCount || !instanceTable[id].state)
+    {
+        return nullptr;
+    }
+    return &instanceTable[id];
+}
+
+const PtsfxParam* paramOf(int id, uint32_t knob)
+{
+    const Instance* in = instanceOf(id);
+    if (in == nullptr)
+    {
+        return nullptr;
+    }
+    const Plugin& p = plugins[in->plugin];
+    return knob < p.knobs ? &p.header->params[knob] : nullptr;
+}
+
+// The plugin in file loaded (or already), or -1 with *status set
+int load(const char* file, Status* status)
+{
+    for (size_t i = 0; i < kLoadedSize; i++)
+    {
+        if (plugins[i].users > 0 && sameText(plugins[i].file, file))
+        {
+            return static_cast<int>(i);
+        }
+    }
+    size_t slot = 0;
+    while (slot < kLoadedSize && plugins[slot].users > 0)
+    {
+        slot++;
+    }
+    if (slot == kLoadedSize)
+    {
+        *status = Status::tooMany;
+        return -1;
+    }
+
+    const int at = catalogFind(file);
+    if (at < 0 || catalog[at].status != Status::ok)
+    {
+        *status = at < 0 ? Status::missing : catalog[at].status;
+        return -1;
+    }
+    const uint32_t size = catalog[at].size;
+    char path[kDirSize + kFileNameSize];
+    if (!pathOf(file, path, sizeof(path)))
+    {
+        *status = Status::missing;
+        return -1;
+    }
+    const uint32_t block = codePool.alloc(size + 4u);
+    if (block == codePool.kNone)
+    {
+        *status = Status::noCodeRoom;
+        return -1;
+    }
+    uint8_t* const at4 =
+      codePool.at(block) + 4; // the header at +4 puts the code (476 on) 32-aligned
+    const size_t got = io->read(path, at4, size);
+    const PtsfxHeader* const h = reinterpret_cast<const PtsfxHeader*>(at4);
+    const char* why = nullptr;
+    if (got == FileIo::kReadFailed || got != size || !checkHeader(*h, size, &why))
+    {
+        codePool.free(block);
+        *status = got == FileIo::kReadFailed ? Status::readFailed
+                                             : Status::badFile; // changed since the scan
+        return -1;
+    }
+    const uint8_t* const code = at4 + h->code_offset;
+    env.syncCode(const_cast<uint8_t*>(code), h->code_size);
+
+    Plugin& p = plugins[slot];
+    p.block = block;
+    p.header = h;
+    p.init = entryAt<PtsfxInit>(code, h->init_offset);
+    p.setParam = entryAt<PtsfxSetParam>(code, h->set_param_offset);
+    p.process = entryAt<PtsfxProcess>(code, h->process_offset);
+    p.reset = entryAt<PtsfxReset>(code, h->reset_offset);
+    p.format =
+      h->format_offset == PTSFX_NO_ENTRY ? nullptr : entryAt<PtsfxFormat>(code, h->format_offset);
+    p.knobs = h->num_params;
+    copyText(p.file, sizeof(p.file), file);
+    p.users = 0; // create counts the instance
+    return static_cast<int>(slot);
+}
+
+void unload(size_t slot)
+{
+    Plugin& p = plugins[slot];
+    if (p.users > 0 && --p.users == 0)
+    {
+        codePool.free(p.block);
+        p.header = nullptr;
+    }
+}
+
+void listInto(size_t* length, const char* file)
+{
+    if (*length >= kCatalogSize)
+    {
+        return;
+    }
+    CatalogEntry& e = catalog[*length];
+    memset(&e, 0, sizeof(e));
+    copyText(e.file, sizeof(e.file), file);
+    char path[kDirSize + kFileNameSize];
+    PtsfxHeader h;
+    const size_t size = pathOf(file, path, sizeof(path))
+                          ? io->read(path, reinterpret_cast<uint8_t*>(&h), sizeof(h))
+                          : FileIo::kReadFailed;
+    const char* why = nullptr;
+    if (size == FileIo::kReadFailed)
+    {
+        e.status = Status::readFailed;
+    }
+    else if (size < sizeof(h) || !checkHeader(h, static_cast<uint32_t>(size), &why))
+    {
+        e.status = size >= sizeof(h) && h.magic == PTSFX_MAGIC &&
+                       (h.code_size > kMaxCode || h.state_size > kMaxState)
+                     ? Status::tooBig
+                     : Status::badFile;
+    }
+    else
+    {
+        e.status = Status::ok;
+        e.size = static_cast<uint32_t>(size);
+        e.flags = h.flags;
+        e.knobs = h.num_params;
+        copyText(e.name, sizeof(e.name), h.name);
+    }
+    if (e.status != Status::ok)
+    {
+        copyText(e.name, sizeof(e.name), file); // the file's name, for the list's "can't use"
+    }
+    (*length)++;
+}
+
+// ---- the interrupt's ----------------------------------------------------------------------
+
+// The output guard (pluginKit.h): only a block that needs it goes through fixBlock
+SYNTHFX_ISR bool guard(float* b)
+{
+    if (pluginkit::blockFine(b, PTSFX_BLOCK, kOutputLimit))
+    {
+        return false;
+    }
+    return pluginkit::fixBlock(b, PTSFX_BLOCK, kOutputLimit);
+}
+
+} // namespace
+
+// ---- the header ---------------------------------------------------------------------------
+
+bool checkHeader(const PtsfxHeader& h, uint32_t fileSize, const char** why)
+{
+    const char* dummy = nullptr;
+    const char*& w = why != nullptr ? *why : dummy;
+    w = nullptr;
+    if (h.magic != PTSFX_MAGIC)
+    {
+        w = "not a .ptsfx";
+    }
+    else if (h.format_version != PTSFX_VERSION)
+    {
+        w = "another format version";
+    }
+    else if ((h.flags & ~PTSFX_FLAG_WIDENS) != 0)
+    {
+        w = "unknown flags";
+    }
+    else if (h.name[0] == 0 || textLength(h.name, sizeof(h.name)) == sizeof(h.name) ||
+             textLength(h.author, sizeof(h.author)) == sizeof(h.author))
+    {
+        w = "name or author";
+    }
+    else if (h.num_params > PTSFX_MAX_PARAMS || h.reserved[0] != 0 || h.reserved[1] != 0 ||
+             h.reserved[2] != 0)
+    {
+        w = "knob count";
+    }
+    else if (h.state_size == 0 || h.state_size > kMaxState || h.code_size == 0 ||
+             h.code_size > kMaxCode)
+    {
+        w = "too big";
+    }
+    else if (h.code_offset != sizeof(PtsfxHeader) || h.code_offset + h.code_size != fileSize)
+    {
+        w = "file size";
+    }
+    else
+    {
+        const uint32_t entries[] = {
+            h.init_offset, h.set_param_offset, h.process_offset, h.reset_offset
+        };
+        for (uint32_t e : entries)
+        {
+            if (e >= h.code_size || (e & 1u) != 0)
+            {
+                w = "entry";
+            }
+        }
+        if (h.format_offset != PTSFX_NO_ENTRY &&
+            (h.format_offset >= h.code_size || (h.format_offset & 1u) != 0))
+        {
+            w = "entry";
+        }
+    }
+    static_assert(PTSFX_PARAM_FLOAT == pluginkit::kKnobFloat &&
+                    PTSFX_PARAM_INT == pluginkit::kKnobInt &&
+                    PTSFX_PARAM_LIST == pluginkit::kKnobList,
+                  "the kit checks ptsfx.h's display types");
+    for (uint32_t k = 0; w == nullptr && k < h.num_params; k++)
+    {
+        w = pluginkit::checkKnob(h.params[k], kMaxKnobSteps);
+    }
+    return w == nullptr;
+}
+
+// ---- the catalog --------------------------------------------------------------------------
+
+void forget()
+{
+    memset(plugins, 0, sizeof(plugins));
+    memset(static_cast<void*>(instanceTable), 0, sizeof(instanceTable));
+    memset(catalog, 0, sizeof(catalog));
+    memset(listed, 0, sizeof(listed));
+    codePool.init(nullptr, 0);
+    statePool.init(nullptr, 0);
+    folder[0] = 0;
+    marker[0] = 0;
+    io = nullptr;
+    env = Env{};
+    isStarted = false;
+    inSafeMode = false;
+    markerUp = false;
+    markerSince = 0;
+    catalogLength = 0;
+}
+
+void start(FileIo& fileIo, const Env& platform)
+{
+    if (isStarted)
+    {
+        scan();
+        return;
+    }
+    forget();
+    if (platform.dir == nullptr || textLength(platform.dir, kDirSize) == kDirSize)
+    {
+        return; // no folder, or a path too long for the buffers
+    }
+    io = &fileIo;
+    env = platform;
+    copyText(folder, sizeof(folder), platform.dir);
+    env.dir = folder;
+    copyText(marker, sizeof(marker), folder);
+    appendText(marker, sizeof(marker), "/");
+    appendText(marker, sizeof(marker), kMarkerName);
+    codePool.init(env.codePool, kCodePoolSize);
+    statePool.init(env.statePool, kStatePoolSize);
+
+    io->makeDir(folder);
+    inSafeMode = io->exists(marker); // the last run stopped while a new plugin ran
+    isStarted = true;
+    scan();
+}
+
+bool started()
+{
+    return isStarted;
+}
+
+bool safeMode()
+{
+    return inSafeMode;
+}
+
+void scan()
+{
+    if (!isStarted)
+    {
+        return;
+    }
+    const size_t found = io->list(folder, kSuffix, &listed[0][0], kCatalogSize, kFileNameSize);
+    size_t length = 0;
+    for (size_t j = 0; j < found; j++) // as listed (sorted)
+    {
+        listInto(&length, listed[j]);
+    }
+    catalogLength = length;
+}
+
+size_t catalogCount()
+{
+    return catalogLength;
+}
+
+const CatalogEntry* catalogAt(size_t index)
+{
+    return index < catalogLength ? &catalog[index] : nullptr;
+}
+
+int catalogFind(const char* file)
+{
+    for (size_t i = 0; i < catalogLength; i++)
+    {
+        if (sameText(catalog[i].file, file))
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+void update()
+{
+    if (markerUp && env.millis() - markerSince >= kSettleMs)
+    {
+        io->remove(marker);
+        markerUp = false;
+        inSafeMode = false;
+    }
+}
+
+// ---- instances ----------------------------------------------------------------------------
+
+int create(const char* file, bool fromProject, Status* status)
+{
+    Status dummy = Status::ok;
+    Status& s = status != nullptr ? *status : dummy;
+    s = Status::ok;
+    if (!isStarted)
+    {
+        s = Status::missing;
+        return -1;
+    }
+    if (fromProject && inSafeMode)
+    {
+        s = Status::skipped;
+        return -1;
+    }
+    size_t id = 0;
+    while (id < kInstanceCount && instanceTable[id].state != nullptr)
+    {
+        id++;
+    }
+    if (id == kInstanceCount)
+    {
+        s = Status::tooMany;
+        return -1;
+    }
+    const int slot = load(file, &s);
+    if (slot < 0)
+    {
+        return -1;
+    }
+    Plugin& p = plugins[slot];
+    const uint32_t block = statePool.alloc(p.header->state_size);
+    if (block == statePool.kNone)
+    {
+        p.users++;
+        unload(static_cast<size_t>(slot)); // frees the code if no other instance has it
+        s = Status::noStateRoom;
+        return -1;
+    }
+    p.users++;
+
+    // The marker first: init is the plugin's code too
+    if (!markerUp)
+    {
+        const uint8_t one = '1';
+        io->write(marker, &one, 1);
+        markerUp = true;
+    }
+    markerSince = env.millis();
+
+    Instance& in = instanceTable[id];
+    in.active = 0;
+    in.plugin = static_cast<uint8_t>(slot);
+    in.stateBlock = block;
+    in.state = statePool.at(block);
+    in.over = 0;
+    in.bypassed = 0;
+    in.reported = 0;
+    in.resetWanted = 0;
+    memset(in.state, 0, p.header->state_size);
+    p.init(in.state, env.host);
+    for (uint32_t k = 0; k < PTSFX_MAX_PARAMS; k++)
+    {
+        const PtsfxParam& param = p.header->params[k];
+        in.value[k] =
+          k < p.knobs ? valueAt(param, stepNearest(param, param.default_val)) : 0.0f; // on its grid
+        in.dirty[k] = k < p.knobs ? 1 : 0;
+    }
+    barrier();
+    in.active = 1;
+    return static_cast<int>(id);
+}
+
+void destroy(int id)
+{
+    Instance* in = instanceOf(id);
+    if (in == nullptr)
+    {
+        return;
+    }
+    in->active = 0; // the interrupt can't be running it now (single core), and won't again
+    barrier();
+    statePool.free(in->stateBlock);
+    unload(in->plugin);
+    in->state = nullptr;
+}
+
+bool valid(int id)
+{
+    return instanceOf(id) != nullptr;
+}
+
+const PtsfxHeader* header(int id)
+{
+    const Instance* in = instanceOf(id);
+    return in != nullptr ? plugins[in->plugin].header : nullptr;
+}
+
+size_t instances()
+{
+    size_t n = 0;
+    for (const Instance& in : instanceTable)
+    {
+        n += in.state != nullptr ? 1 : 0;
+    }
+    return n;
+}
+
+size_t loaded()
+{
+    size_t n = 0;
+    for (const Plugin& p : plugins)
+    {
+        n += p.users > 0 ? 1 : 0;
+    }
+    return n;
+}
+
+void setKnob(int id, uint32_t knob, float value)
+{
+    const PtsfxParam* p = paramOf(id, knob);
+    if (p == nullptr)
+    {
+        return;
+    }
+    Instance& in = instanceTable[id];
+    in.value[knob] = valueAt(*p, stepNearest(*p, value));
+    in.dirty[knob] = 1; // after the value: the interrupt clears this, then reads the value
+}
+
+float knob(int id, uint32_t knob)
+{
+    return paramOf(id, knob) != nullptr ? instanceTable[id].value[knob] : 0.0f;
+}
+
+void stepKnob(int id, uint32_t knob, int steps)
+{
+    const PtsfxParam* p = paramOf(id, knob);
+    if (p == nullptr)
+    {
+        return;
+    }
+    const int64_t now = stepNearest(*p, instanceTable[id].value[knob]);
+    int64_t to = now + steps; // 64 bits: no overflow for any steps
+    const int64_t last = lastStep(*p);
+    to = to < 0 ? 0 : (to > last ? last : to);
+    setKnob(id, knob, valueAt(*p, static_cast<uint32_t>(to)));
+}
+
+uint32_t knobSteps(int id, uint32_t knob)
+{
+    const PtsfxParam* p = paramOf(id, knob);
+    return p != nullptr ? lastStep(*p) + 1u : 0u;
+}
+
+uint32_t knobStep(int id, uint32_t knob)
+{
+    const PtsfxParam* p = paramOf(id, knob);
+    return p != nullptr ? stepNearest(*p, instanceTable[id].value[knob]) : 0u;
+}
+
+void setKnobStep(int id, uint32_t knob, uint32_t step)
+{
+    const PtsfxParam* p = paramOf(id, knob);
+    if (p != nullptr)
+    {
+        const uint32_t last = lastStep(*p);
+        setKnob(id, knob, valueAt(*p, step > last ? last : step));
+    }
+}
+
+void knobText(int id, uint32_t knob, char* out, uint32_t size)
+{
+    const PtsfxParam* p = paramOf(id, knob);
+    knobTextAt(
+      id, knob, p != nullptr ? stepNearest(*p, instanceTable[id].value[knob]) : 0u, out, size);
+}
+
+void knobTextAt(int id, uint32_t knob, uint32_t step, char* out, uint32_t size)
+{
+    if (size == 0)
+    {
+        return;
+    }
+    out[0] = 0;
+    const PtsfxParam* p = paramOf(id, knob);
+    if (p == nullptr)
+    {
+        return;
+    }
+    const Plugin& plugin = plugins[instanceTable[id].plugin];
+    const uint32_t last = lastStep(*p);
+    const float v = valueAt(*p, step > last ? last : step);
+    if (plugin.format != nullptr)
+    {
+        plugin.format(env.host, knob, v, out, size);
+        out[size - 1] = 0;
+        if (out[0] != 0)
+        {
+            return;
+        }
+    }
+    if (env.host == nullptr || env.host->print == nullptr)
+    {
+        return;
+    }
+    env.host->print(out, size, p->display_type == PTSFX_PARAM_FLOAT ? "%.1f" : "%.0f", v);
+    out[size - 1] = 0;
+    if (p->unit[0] != 0)
+    {
+        appendText(out, size, " ");
+        appendText(out, size, p->unit);
+    }
+}
+
+uint32_t now()
+{
+    return env.millis != nullptr ? env.millis() : 0u;
+}
+
+void resetSoon(int id)
+{
+    Instance* in = instanceOf(id);
+    if (in != nullptr)
+    {
+        in->resetWanted = 1;
+    }
+}
+
+int takeBypassed()
+{
+    for (size_t i = 0; i < kInstanceCount; i++)
+    {
+        Instance& in = instanceTable[i];
+        if (in.state != nullptr && in.bypassed && !in.reported)
+        {
+            in.reported = 1;
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+bool bypassed(int id)
+{
+    const Instance* in = instanceOf(id);
+    return in != nullptr && in->bypassed;
+}
+
+// ---- the interrupt ------------------------------------------------------------------------
+
+SYNTHFX_ISR bool process(int id, float* L, float* R, uint32_t inChannels)
+{
+    if (static_cast<uint32_t>(id) >= kInstanceCount)
+    {
+        return false;
+    }
+    Instance& in = instanceTable[id];
+    if (!in.active)
+    {
+        return false;
+    }
+    const Plugin& p = plugins[in.plugin];
+    void* const st = in.state;
+    if (in.resetWanted)
+    {
+        in.resetWanted = 0;
+        p.reset(st);
+    }
+    for (uint32_t k = 0; k < p.knobs; k++)
+    {
+        if (in.dirty[k])
+        {
+            in.dirty[k] = 0;
+            p.setParam(st, k, in.value[k]);
+        }
+    }
+    const uint32_t t0 = env.cycles();
+    p.process(st, L, R, PTSFX_BLOCK, inChannels);
+    const uint32_t spent = env.cycles() - t0;
+    if (spent > env.budgetCycles)
+    {
+        if (++in.over >= kOverBlocks)
+        {
+            in.active = 0;
+            in.bypassed = 1;
+        }
+    }
+    else
+    {
+        in.over = 0;
+    }
+    bool bad = guard(L);
+    if (R != nullptr)
+    {
+        bad = guard(R) || bad;
+    }
+    if (bad)
+    {
+        in.resetWanted = 1;
+    }
+    return true;
+}
+
+SYNTHFX_ISR bool bypassIfOver(int id)
+{
+    if (static_cast<uint32_t>(id) >= kInstanceCount)
+    {
+        return false;
+    }
+    Instance& in = instanceTable[id];
+    if (!in.active || in.over == 0) // over: blocks over budget in a row, the last one included
+    {
+        return false;
+    }
+    in.active = 0;
+    in.bypassed = 1;
+    return true;
+}
+
+SYNTHFX_ISR void reset(int id)
+{
+    if (static_cast<uint32_t>(id) >= kInstanceCount)
+    {
+        return;
+    }
+    Instance& in = instanceTable[id];
+    if (in.active)
+    {
+        in.resetWanted = 0;
+        plugins[in.plugin].reset(in.state);
+    }
+}
+
+} // namespace plugins
+} // namespace synthfx
+
+#endif // FEATURE_SYNTH

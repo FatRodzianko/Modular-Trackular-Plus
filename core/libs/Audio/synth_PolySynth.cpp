@@ -9,6 +9,7 @@
 #include "Platform.h"
 #include "Tracker.h"
 #include "config.h"
+#include "fx/SynthFx.h"
 #include "synth_part_clip.h"
 #include <span>
 //#include "Audio.h"
@@ -75,8 +76,9 @@ AUDIO_CORE_RAM void PolySynth::update(void)
         }
 
 #ifdef AUDIO_NULL_IS_SILENCE
+        // A part with a Synth FX slot running renders on: the plugin's tail plays out
         if (!AudioStream::renderMode && trackerSynth->synth != nullptr &&
-            trackerSynth->synth->prepareSilentInstrument(partIdx))
+            !synthfx::holdsPart(partIdx) && trackerSynth->synth->prepareSilentInstrument(partIdx))
         {
             continue;
         }
@@ -91,6 +93,12 @@ AUDIO_CORE_RAM void PolySynth::update(void)
         bool isStereo =
           part.patch != nullptr && part.patch->getMetadata().outputChannels ==
                                      polysynth::Patch::Metadata::OutputChannels::kStereo;
+
+        // Synth FX: a mono part goes out as stereo while a slot's plugin widens it
+        static_assert(synthfx::kParts == kSynthParts);
+        const bool engineStereo = isStereo;
+        const synthfx::Insert fx = synthfx::begin(partIdx, engineStereo);
+        isStereo = fx.stereo;
 
         bool hasSends = part.patch != nullptr && part.patch->getMetadata().rendersAuxSends;
         const bool reuseUnmodifiedMono = (!hasSends && !isStereo && gainDB[partIdx] == 0.0f);
@@ -134,11 +142,17 @@ AUDIO_CORE_RAM void PolySynth::update(void)
           std::span<polysynth::AudioBufferRef>(tempSendsBufArray),
           partIdx);
 
+        // Synth FX's slots, before the sends and the fader, so both get them, and before the
+        // budget check, so their time counts
+        synthfx::run(
+          fx, partIdx, tempBufSendsCommonLeft.data(), tempBufSendsCommonRight.data(), engineStereo);
+
         bool budgetExceeded =
           (timer != nullptr && (timer->clockCycles() - startCycles) > maxCycles);
         if (budgetExceeded)
         {
             overloadCooldownBlocks = kOverloadCooldownBlocks;
+            synthfx::overSynthLimit(partIdx); // a slot's plugin over its own budget stops now
         }
 
         if (!hasSends && !isStereo)

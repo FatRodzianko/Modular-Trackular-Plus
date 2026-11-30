@@ -8,6 +8,7 @@
 * **[Wavetable Envelopes & LFOs](wavetable_envelopes)**
 * **[File Manager & File Viewer](info_viewer)**
 * **[Modular Effects (.ptfx)](modular_effects_system)**
+* **[Synth FX (.ptsfx)](synth_fx)**
 
 #### Developer & SDK Guides
 * **[Memory Map & Resource Limits](memory_map)**
@@ -15,6 +16,7 @@
 * **[Global File Browser](global_file_browser)**
 * **[Custom Synth Engine SDK (.psyn)](custom_synth_sdk)**
 * **[Modular Effects & PTFX SDK](modular_effects_system)**
+* **[Synth FX SDK (.ptsfx)](synth_fx_sdk)**
 
 #### Ecosystem
 * **[Web Theme & Font Editor](https://polyend.github.io/tracker-theme-editor/)**

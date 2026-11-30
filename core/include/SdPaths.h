@@ -41,6 +41,7 @@ std::string snapshotsDir(FileSystem* fs);
 std::string synthsDir(FileSystem* fs);
 std::string synthPatchesDir(FileSystem* fs);
 std::string synthSamplesDir(FileSystem* fs);
+std::string synthFxDir(FileSystem* fs);
 std::string themesDir(FileSystem* fs);
 std::string textDir(FileSystem* fs);
 std::string configFilePath(FileSystem* fs);

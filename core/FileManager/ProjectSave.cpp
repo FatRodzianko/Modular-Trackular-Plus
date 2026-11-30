@@ -7,6 +7,7 @@
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
 #include "Synth.h"
+#include "fx/SynthFx.h"
 #endif
 
 #include "log.h"
@@ -540,6 +541,7 @@ void ProjectSave::saveProjectFinish()
              newFileManager.getCurrentProjectName());
 
     newFileManager.getSynth()->copyWorkspacePatches(cWorkspacePath, destFilePath);
+    synthfx::copySettings(cWorkspacePath, destFilePath);
 #endif
 
     //-----------------------------------

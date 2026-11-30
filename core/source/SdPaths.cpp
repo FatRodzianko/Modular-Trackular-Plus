@@ -163,6 +163,11 @@ std::string synthSamplesDir(FileSystem* fs)
     return std::string(systemRoot(fs)) + "/Synths/Samples";
 }
 
+std::string synthFxDir(FileSystem* fs)
+{
+    return std::string(systemRoot(fs)) + "/SynthFX";
+}
+
 std::string themesDir(FileSystem* fs)
 {
     return std::string(systemRoot(fs)) + "/Themes";

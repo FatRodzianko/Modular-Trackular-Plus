@@ -66,6 +66,10 @@ jobs:
           make ptfx
           printf "Copy the System/ folder to the root directory of your Polyend Tracker microSD card.\n" > editor-fx-sdk/build/README.txt
 
+      - name: Build .ptsfx Synth FX plugins
+        run: |
+          make ptsfx
+
       - name: Bundle .psyn Synth plugins
         run: |
           make psyn
@@ -92,6 +96,11 @@ jobs:
             echo "### Generated \`.ptfx\` Sample Editor Effects (\`/System/Effects\`)"
             echo "\`\`\`text"
             ls -lh editor-fx-sdk/build/System/Effects/*.ptfx || true
+            echo "\`\`\`"
+            echo ""
+            echo "### Generated \`.ptsfx\` Synth FX Plugins (\`/System/SynthFX\`)"
+            echo "\`\`\`text"
+            ls -lh synth-fx-sdk/build/System/SynthFX/*.ptsfx || true
             echo "\`\`\`"
             echo ""
             echo "### Linker Memory Usage (All 3 Devices)"
@@ -124,6 +133,8 @@ jobs:
           cp -r editor-fx-sdk/build/System/Effects/* build/sd-card/System/Effects/
           cp -r synth-plugin-sdk/build/package/System/Synths/* build/sd-card/System/Synths/
           cp synth-plugin-sdk/build/package/LICENSE-PROPRIETARY.txt build/sd-card/System/Synths/
+          mkdir -p build/sd-card/System/SynthFX
+          cp synth-fx-sdk/build/System/SynthFX/*.ptsfx build/sd-card/System/SynthFX/
 
       - name: Upload Firmware Artifacts (.ptf)
         uses: actions/upload-artifact@v4

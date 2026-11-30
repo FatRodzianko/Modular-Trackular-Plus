@@ -14,6 +14,8 @@ Welcome to the official documentation for **Polyend Tracker Community Edition (C
   * Complete guide to the 256-shape `WT Env` and `WT LFO` instrument modulators, dual-axis `Warp X/Y` shaping, `w` / `y` pattern step FX, and loading custom `.wav` contours from `/System/Envelopes/`.
 * **[Modular Sample Editor Effects - User & Architecture Guide (`docs/modular_effects_system.md`)](modular_effects_system.md)**
   * Overview of hot-loadable `.ptfx` Sample Editor effects and generators (`/System/Effects/*.ptfx`), bundled reference plugins, and hardware memory/cache architecture.
+* **[Synth FX - User Guide (`docs/synth_fx.md`)](synth_fx.md)**
+  * Two real-time effect slots (`FX1`, `FX2`) on each synth part for every engine (`IMX`), loaded from `/System/SynthFX/*.ptsfx`, saved with the project, and the six plugins of the pack: Bit Crusher, Chorus, Distortion, Flanger, Overdrive and Phaser.
 * **[File Manager & Built-In File Viewer (`docs/info_viewer.md`)](info_viewer.md)**
   * Commander-style 2-pane SD card File Manager (`File → File Manager`) with copy/move/rename/delete/mkdir/WAV preview, configurable confirmation modes (`Config → General → File Manager`), integrated Baseline JPEG (`800 × 390` px) & scrollable text viewer (up to `128 KB`), and inline `Config → Info` (`/System/info.txt`).
 
@@ -31,6 +33,8 @@ Welcome to the official documentation for **Polyend Tracker Community Edition (C
   * Complete developer guide (`synth-plugin-sdk/` + `synth/include/PolySynth/sdk/`) for building cross-device loadable `.psyn` synth engines (`/System/Synths/*.psyn`), sample-based `SampleSlot` engines (`/System/Synths/Samples/<CODE_NAME>/`), `PsynHostApi` direct SD/WAV I/O, and `GlobalFileBrowser` patch/sample workflows.
 * **[Modular Sample Editor Effects & `.ptfx` Developer SDK (`docs/modular_effects_system.md`)](modular_effects_system.md)**
   * Complete C/C++ developer guide (`editor-fx-sdk/`), `PTFX_PARAM_FILE` / `PTFX_PARAM_SAVE_FILE`, `PtfxHostApi` SD & secondary WAV I/O, 472-byte `PtfxHeader` binary spec, and automatic `.ptp` effect presets across all 3 Tracker devices.
+* **[Synth FX Plugins & `.ptsfx` Developer SDK (`docs/synth_fx_sdk.md`)](synth_fx_sdk.md)**
+  * C/C++ developer guide (`synth-fx-sdk/`) for position-independent real-time synth-part effects: `PtsfxHost`, the 476-byte `PtsfxHeader` binary spec, `ptsfx_builder.py`, the code/state pools, time/output/start guards, and the project's `synth_fx.bin`.
 * **[Repository README - Build Instructions & PR Guidelines (`README.md`)](../README.md)**
   * Top-level build instructions, `.ptfx`/`.psyn` build commands, flashing steps, project philosophy, and contribution rules.
 

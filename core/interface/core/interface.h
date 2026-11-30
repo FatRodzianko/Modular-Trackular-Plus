@@ -66,6 +66,8 @@ class Interface
     void handleFileTransferMode(uint8_t state);
     // Enters or leaves USB storage mode without the UI; returns the resulting state.
     bool setFileTransferMode(bool enable);
+    // The card is in and the Tracker has it (not lent to a computer over USB)
+    bool isSdCardUsable() const { return specialScreenMode == specialScreenModeDisabled; }
 
     void refreshInterfaceControlsColors();
 

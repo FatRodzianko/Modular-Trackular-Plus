@@ -398,6 +398,8 @@ class cInstrumentEditor : public ModuleBase
     void changeSynthModel(int16_t value, bool deferCommit = false);
     void commitPendingSynthModel();
     void updatePendingSynthModel();
+    // Synth FX's rows redrawn when a slot's plugin changes; whether they are shown
+    bool pollSynthFx();
     bool pendingSynthModelCommit = false;
     int8_t pendingSynthModelPart = -1;
     uint32_t pendingSynthModelTimestampMs = 0;
