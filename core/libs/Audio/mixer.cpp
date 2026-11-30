@@ -26,6 +26,7 @@
 
 #include "mixer.h"
 #include "dspApplyGain.h"
+#include "masterfx/MasterFxDsp.h"
 
 #ifdef AUDIO_NULL_IS_SILENCE
 AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
@@ -119,6 +120,14 @@ AUDIO_CORE_RAM void AudioMixerBase::mix(int size,
 template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
+    if constexpr (mixerSize == masterfx::kBusInputs) // Master FX: a bus plugin on chosen tracks
+    {
+        if (masterfx::busLive != 0 && this == masterfx::busMixers[0])
+        {
+            masterFxBusUpdate();
+            return; // the right object's blocks are taken and sent here; it finds none
+        }
+    }
     static_assert(mixerSize <= 21, "AudioMixerBase::mix has room for 21 inputs");
     this->mix(mixerSize, multiplier, previousMultiplier, saturationType);
 }
@@ -126,6 +135,14 @@ AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 template<int mixerSize>
 AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
 {
+    if constexpr (mixerSize == masterfx::kBusInputs) // Master FX: a bus plugin on chosen tracks
+    {
+        if (masterfx::busLive != 0 && this == masterfx::busMixers[0])
+        {
+            masterFxBusUpdate();
+            return; // the right object's blocks are taken and sent here; it finds none
+        }
+    }
 
     audio_block_t *in = nullptr, *out = nullptr;
 
@@ -162,6 +179,102 @@ AUDIO_CORE_RAM void AudioMixer<mixerSize>::update(void)
     }
 }
 #endif
+
+// As update(), for both sides from the left object (CE builds it first, after the tracks): the
+// chosen inputs are summed into the bus (floats, in the plugins' scratch) and the rest into the
+// mix, the plugin works on the bus, and the mix + the bus goes through CE's saturation. The
+// mixer's gains apply as in update(), through the same functions. The blocks are held until the
+// mix is made; the mix is on the stack, a side at a time, as update()'s is. A silent input sends
+// no block (none is summed), and with no block on a side nothing is sent, as mix() does; the
+// plugin still runs on the silent bus.
+template<int mixerSize>
+template<int N>
+AUDIO_CORE_RAM void AudioMixer<mixerSize>::masterFxBusUpdate()
+{
+    AudioMixer* const pair[2] = { this, static_cast<AudioMixer*>(masterfx::busMixers[1]) };
+    const uint32_t mask = masterfx::busMask;
+    constexpr float kScale = 1.0f / 32768.0f; // a power of two: the sums stay exact
+    audio_block_t* blocks[2][mixerSize];
+    audio_block_t* out[2] = { nullptr, nullptr };
+    int32_t mix[AUDIO_BLOCK_SAMPLES];
+    for (uint32_t side = 0; side < 2; side++)
+    {
+        AudioMixer* const m = pair[side];
+        float* const bus = masterfx::busFloats + side * AUDIO_BLOCK_SAMPLES;
+        for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            bus[i] = 0.0f;
+        }
+        for (int channel = 0; channel < mixerSize; channel++)
+        {
+            audio_block_t* in;
+            if (out[side] == nullptr)
+            {
+                in = m->receiveWritable(channel);
+                out[side] = in; // the first block carries the result, as in update()
+            }
+            else
+            {
+                in = m->receiveReadOnly(channel);
+            }
+            blocks[side][channel] = in;
+#ifdef AUDIO_NULL_IS_SILENCE
+            if (in == nullptr)
+            {
+                m->previousMultiplier[channel] = m->multiplier[channel]; // as mix()
+            }
+#endif
+            if (in != nullptr && ((mask >> channel) & 1u) != 0)
+            {
+                applyGainAndCopy(
+                  mix, in->data, m->multiplier[channel], m->previousMultiplier[channel]);
+                for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+                {
+                    bus[i] += static_cast<float>(mix[i]) * kScale;
+                }
+            }
+        }
+    }
+    masterfx::busRun(); // a silent bus too, so the plugin's envelope moves on
+    for (uint32_t side = 0; side < 2; side++)
+    {
+        AudioMixer* const m = pair[side];
+        const float* const bus = masterfx::busFloats + side * AUDIO_BLOCK_SAMPLES;
+        for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            mix[i] = 0;
+        }
+        for (int channel = 0; channel < mixerSize; channel++)
+        {
+            audio_block_t* const in = blocks[side][channel];
+            if (in == nullptr)
+            {
+                continue;
+            }
+            if (((mask >> channel) & 1u) == 0)
+            {
+                applyGainThenAdd(
+                  mix, in->data, m->multiplier[channel], m->previousMultiplier[channel]);
+            }
+            if (in != out[side])
+            {
+                release(in);
+            }
+        }
+        if (out[side] == nullptr)
+        {
+            continue; // nothing came on this side
+        }
+        for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            const float v = bus[i] * 32768.0f; // held within +-11.0 by the runtime
+            mix[i] += static_cast<int32_t>(v >= 0.0f ? v + 0.5f : v - 0.5f);
+        }
+        saturate(out[side]->data, mix, m->saturationType);
+        m->transmit(out[side]);
+        release(out[side]);
+    }
+}
 
 // if you use this template with other value you should add it in this place to force compilation
 // for every class in one .cpp file (to avoid symbol visibility issues)

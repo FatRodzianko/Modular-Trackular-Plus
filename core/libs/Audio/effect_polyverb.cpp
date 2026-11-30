@@ -7,10 +7,13 @@
 extern uint16_t externalRamReverbBuff[];
 #ifdef PLATFORM_IMX
 // Place buffer E (8 of 12 reads and 8 of 11 writes per reverb sample) in internal SRAM on i.MX.
-static uint16_t internalRamReverbBuff[16384] __attribute__((section(".noinit")));
+// Aligned for the Master FX plugins that keep floats in it (the pack's Spring)
+static uint16_t internalRamReverbBuff[16384] __attribute__((section(".noinit"), aligned(4)));
 #else
 // On MK66 keep buffer E in external SDRAM to preserve internal heap/stack headroom.
-static __NOINIT(EXTERNAL_RAM) uint16_t internalRamReverbBuff[16384];
+// Aligned as on i.MX: a Master FX plugin may keep floats in it (the Cortex-M4 faults on an
+// unaligned float load)
+static __NOINIT(EXTERNAL_RAM) uint16_t internalRamReverbBuff[16384] __attribute__((aligned(4)));
 #endif
 
 AudioEffectPolyverb::AudioEffectPolyverb()
@@ -121,7 +124,13 @@ AUDIO_CORE_RAM void AudioEffectPolyverb::update(void)
     }
 #endif
 
-    reverb.Process(block_left->data, block_right->data, AUDIO_BLOCK_SAMPLES);
+    if (masterfx::activeReverb != 0) // Master FX: the reverb slot's plugin instead of CE's reverb
+    {
+        const masterfx::ReverbKnobs knobs = reverb.masterFxKnobs();
+        masterfx::reverbProcess(knobs, buffer, buffer2, block_left->data, block_right->data);
+    }
+    else
+        reverb.Process(block_left->data, block_right->data, AUDIO_BLOCK_SAMPLES);
 #ifdef AUDIO_NULL_IS_SILENCE
     if (!silentIn)
         reverb.ClearQuiet();
@@ -138,6 +147,7 @@ AUDIO_CORE_FLASH void AudioEffectPolyverb::reset(void)
 {
     blockUpdate();
     reverb.Reset();
+    masterfx::reverbCleared(); // Master FX: the slot's plugin starts over in the cleared buffers
     unblockUpdate();
 }
 

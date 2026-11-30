@@ -168,6 +168,11 @@ std::string synthFxDir(FileSystem* fs)
     return std::string(systemRoot(fs)) + "/SynthFX";
 }
 
+std::string masterFxDir(FileSystem* fs)
+{
+    return std::string(systemRoot(fs)) + "/MasterFX";
+}
+
 std::string themesDir(FileSystem* fs)
 {
     return std::string(systemRoot(fs)) + "/Themes";

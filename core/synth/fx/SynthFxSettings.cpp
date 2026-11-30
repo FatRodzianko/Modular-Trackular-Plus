@@ -15,7 +15,7 @@
 #ifdef FEATURE_SYNTH
 
 #include "SynthFx.h"
-#include "SynthFxFileIo.h"
+#include "SynthFxPlugins.h"
 
 #include "config.h"
 #include "fileManagerDefs.h"
@@ -202,7 +202,7 @@ bool pathIn(const char* folder, char* out)
 
 void copySettings(const char* fromFolder, const char* toFolder)
 {
-    FileIo& io = cardIo();
+    FileIo& io = pluginkit::cardIo();
     if (fromFolder == nullptr || toFolder == nullptr || !pathIn(fromFolder, pathA) ||
         !pathIn(toFolder, pathB))
     {
@@ -219,7 +219,7 @@ void copySettings(const char* fromFolder, const char* toFolder)
 
 void loadFromWorkspace()
 {
-    FileIo& io = cardIo();
+    FileIo& io = pluginkit::cardIo();
     size_t size = FileIo::kReadFailed;
     if (pathIn(cWorkspacePath, pathA))
     {
@@ -255,7 +255,7 @@ void saveToWorkspace()
         return;
     }
     toBytes(bytes);
-    cardIo().write(pathA, bytes, sizeof bytes);
+    pluginkit::cardIo().write(pathA, bytes, sizeof bytes);
 }
 
 bool settingsEdited()

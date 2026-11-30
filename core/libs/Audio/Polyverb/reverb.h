@@ -34,6 +34,7 @@
 #define POLYVERB_REVERB_H_
 
 #include "fx_engine.h"
+#include "masterfx/MasterFxDsp.h"
 #include "util.h"
 #ifdef AUDIO_NULL_IS_SILENCE
 #include <algorithm>
@@ -245,6 +246,12 @@ class Reverb
     inline bool IsActive() { return last_update_delta_ > sound_delta_threshold_; }
 
     inline void SetActiveThreshold(float threshold) { sound_delta_threshold_ = threshold; }
+
+    // Master FX: the Reverb page's knobs as the setters left them, for a plugin in the reverb slot
+    inline masterfx::ReverbKnobs masterFxKnobs() const
+    {
+        return { amount_, input_gain_, reverb_time_, diffusion_, lp_, predelay_length_ };
+    }
 
   private:
     typedef FxEngine<16384, FORMAT_16_BIT> E;

@@ -52,10 +52,16 @@ class AudioAmplifier : public AudioStream
         multiplier = gain * kUnityGain;
     }
 
+    // Master FX: a ducking plugin in the dynamics slot multiplies this track's side by its gain
+    static constexpr uint8_t kNoMasterFxDuck = 0xFF;
+    void setMasterFxDuck(uint8_t destination) { masterFxDuck = destination; } // or kNoMasterFxDuck
+
   private:
     int32_t multiplier;
     int32_t previousMultiplier;
     audio_block_t* inputQueueArray[1];
+    uint8_t masterFxDuck = kNoMasterFxDuck;
+    void masterFxDuckUpdate();
 };
 
 #endif

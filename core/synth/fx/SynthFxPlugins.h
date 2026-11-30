@@ -31,7 +31,7 @@
 #ifndef SYNTH_FX_SYNTHFXPLUGINS_H_
 #define SYNTH_FX_SYNTHFXPLUGINS_H_
 
-#include "SynthFxFileIo.h"
+#include "pluginkit/FileIo.h"
 #include "ptsfx.h"
 
 #include <cstddef>
@@ -39,6 +39,9 @@
 
 namespace synthfx
 {
+
+using pluginkit::FileIo;
+
 namespace plugins
 {
 
@@ -46,7 +49,7 @@ constexpr char kSuffix[] = ".ptsfx";
 constexpr char kMarkerName[] = ".starting";
 
 constexpr size_t kDirSize = 40;      // the folder's path with its 0 ("/System/SynthFX")
-constexpr size_t kCatalogSize = 64;  // files listed
+constexpr size_t kCatalogSize = pluginkit::kCardListMax; // files listed (64)
 constexpr size_t kFileNameSize = 48; // a file's name with its 0 (longer ones aren't listed)
 constexpr size_t kLoadedSize = 8;    // different plugins loaded at once
 constexpr size_t kInstanceCount = 6; // 3 parts x 2 slots

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 //
-// The firmware's side of Synth FX: the card (CE's FileSystem behind FileIo), the plugins' memory
-// in SDRAM (which the MPU lets run code), CE's cache sync from the .ptfx loader, the cycle
-// counter, the host table plugins call, and the main loop's update. Main loop only.
+// The firmware's side of Synth FX: the plugins' memory in SDRAM (which the MPU lets run code),
+// CE's cache sync from the .ptfx loader, the cycle counter, the host table plugins call, and
+// the main loop's update. The card is pluginkit's (PluginCardIo.cpp). Main loop only.
 
 #ifdef FEATURE_SYNTH
 
 #include "SynthFx.h"
-#include "SynthFxFileIo.h"
 #include "SynthFxPlugins.h"
 
 #include "Platform.h"
@@ -16,12 +15,10 @@
 #include "core/interface.h"
 #include "ptfx_loader.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cr_section_macros.h>
 #include <cstdio>
 #include <cstring>
-#include <strings.h>
 
 namespace synthfx
 {
@@ -38,126 +35,6 @@ Timer* timer()
 {
     return platform()->getTimer();
 }
-
-// ---- the card --------------------------------------------------------------------------------
-
-class CardIo : public FileIo
-{
-  public:
-    size_t read(const char* path, uint8_t* buffer, size_t capacity) override
-    {
-        FileSystem* fs = usable();
-        if (fs == nullptr || !fs->exists(path))
-        {
-            return kReadFailed;
-        }
-        auto [isOpen, file] = fs->openFile(path);
-        if (!isOpen)
-        {
-            return kReadFailed;
-        }
-        const size_t size = fs->getFileSize(file);
-        const size_t wanted = std::min(size, capacity);
-        const int32_t got = fs->readFile(buffer, wanted, file); // < 0: an error
-        fs->closeFile(file);
-        return got >= 0 && static_cast<size_t>(got) == wanted ? size : kReadFailed;
-    }
-
-    bool write(const char* path, const uint8_t* data, size_t length) override
-    {
-        FileSystem* fs = usable();
-        if (fs == nullptr)
-        {
-            return false;
-        }
-        auto [isOpen, file] = fs->openFile(path, FileSystem::FileOpenMode::kWriteCreateNew);
-        if (!isOpen)
-        {
-            return false;
-        }
-        const int32_t written = fs->writeFile(data, length, file); // < 0: an error
-        fs->closeFile(file);
-        return written >= 0 && static_cast<size_t>(written) == length;
-    }
-
-    void remove(const char* path) override
-    {
-        FileSystem* fs = usable();
-        if (fs != nullptr && fs->exists(path))
-        {
-            fs->remove(path);
-        }
-    }
-
-    void makeDir(const char* path) override
-    {
-        FileSystem* fs = usable();
-        if (fs != nullptr)
-        {
-            SdPaths::ensureDir(fs, path);
-        }
-    }
-
-    bool exists(const char* path) override
-    {
-        FileSystem* fs = usable();
-        return fs != nullptr && fs->exists(path);
-    }
-
-    size_t list(const char* dir,
-                const char* suffix,
-                char* names,
-                size_t count,
-                size_t nameSize) override
-    {
-        FileSystem* fs = usable();
-        if (fs == nullptr || count == 0 || nameSize < 2 || !fs->exists(dir))
-        {
-            return 0;
-        }
-        int found = static_cast<int>(std::min(count, kListMax));
-        fs->listDirContents(
-          dir,
-          FileSystem::DirContentType::kFiles,
-          [suffix](const char* name)
-          {
-              const size_t length = strlen(name);
-              const size_t suffixLength = strlen(suffix);
-              return length > suffixLength && strcasecmp(name + length - suffixLength, suffix) == 0;
-          },
-          listNames,
-          static_cast<int>(sizeof(listNames)),
-          static_cast<int>(std::min(nameSize - 1, kListNameMax)),
-          found,
-          listEntries);
-        const size_t n = found > 0 ? static_cast<size_t>(found) : 0;
-        for (size_t i = 0; i < n; i++)
-        {
-            snprintf(names + i * nameSize, nameSize, "%s", listEntries[i]);
-        }
-        return n;
-    }
-
-    // listDirContents' working space: names packed one after another, and where each starts
-    static constexpr size_t kListMax = plugins::kCatalogSize;
-    static constexpr size_t kListNameMax = 63;
-    static char listNames[kListMax * (kListNameMax + 1)];
-    static char* listEntries[kListMax];
-
-  private:
-    // The card, or nullptr while it is missing or lent to a computer
-    static FileSystem* usable()
-    {
-        FileSystem* fs = platform()->getFileSystem();
-        return fs != nullptr && fs->isSdCardInserted() && mtInterface.isSdCardUsable() ? fs
-                                                                                       : nullptr;
-    }
-};
-
-__NOINIT(EXTERNAL_RAM) char CardIo::listNames[CardIo::kListMax * (CardIo::kListNameMax + 1)];
-__NOINIT(EXTERNAL_RAM) char* CardIo::listEntries[CardIo::kListMax];
-
-CardIo card;
 
 // ---- the plugins' memory and host table --------------------------------------------------------
 
@@ -255,15 +132,10 @@ void startPlugins()
     const uint32_t budget = timer()->clockCyclesPerUs() * (2902u / 4u);
     const plugins::Env env = { dir.c_str(), codePool, statePool, syncCode,
                                cycles,      millis,   budget,    &host };
-    plugins::start(card, env);
+    plugins::start(pluginkit::cardIo(), env);
 }
 
 } // namespace
-
-FileIo& cardIo()
-{
-    return card;
-}
 
 void update()
 {

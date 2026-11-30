@@ -67,6 +67,8 @@ static void functSelectLimiterAttack();
 static void functSelectLimiterRelease();
 static void functSelectLimiterThreshold();
 static void functSelectLimiterSidechain();
+// Master FX
+static void functSelectLimiterSidechain3();
 static void functLimiterCancel();
 // equalizer
 static void functSelectEqualizerBand(uint8_t n, uint8_t state);
@@ -90,6 +92,16 @@ static void functSelectSynth1(uint8_t state);
 static void functSelectSynth2(uint8_t state);
 static void functSelectSynth3(uint8_t state);
 #endif
+
+// Master FX
+#include "masterfx/MasterFx.h"
+static void changeMasterFxReverb(int16_t value);
+static void changeMasterFxDelay(int16_t value);
+static void changeMasterFxDynamics(int16_t value);
+// A plugin's own knob in column 5 or 6 (place 5 or 6) of its page: turned, or back to its default
+static void changeMasterFxKnob(uint8_t slot, uint8_t place, int16_t value);
+static void setDefaultMasterFxKnob(uint8_t slot, uint8_t place);
+static void functSelectMasterFxKnob(uint8_t n, uint8_t state);
 
 // MASTER EDIT FUNCTIONS
 void changeVolume(int16_t value);
@@ -161,6 +173,13 @@ void cMasterParams::onMaxTracksChanged(uint8_t maxTracks)
 
 void cMasterParams::update()
 {
+    // Master FX: the encoder has stopped on a choice; the time guard stopped a plugin
+    masterfx::pollApply();
+    const int masterFxBypassed = masterfx::takeBypassed();
+    if (masterFxBypassed >= 0)
+    {
+        showMasterFxBypassed(static_cast<uint8_t>(masterFxBypassed));
+    }
 
     if (displayType == displayMode::mixer && !keyboardManager.getState())
     {
@@ -276,6 +295,8 @@ void cMasterParams::update()
 void cMasterParams::start(uint32_t options)
 {
     moduleRefresh = 1;
+    // Master FX: /MasterFX listed again: files copied there since show and play
+    masterfx::pageOpened();
 
     //	displayType = display_t::masterValues;
 
@@ -355,6 +376,8 @@ void cMasterParams::start(uint32_t options)
 
 void cMasterParams::stop()
 {
+    // Master FX: a choice still waiting for the encoder to stop
+    masterfx::flushApply();
     sequencer.stopManualNotes();
     moduleRefresh = 0;
 }
@@ -554,21 +577,48 @@ static void functEncoder(int16_t value)
             case 2: MP->changeReverbPredelay(value); break;
             case 3: MP->changeReverbDiffusion(value); break;
             case 4: MP->changeLineInReverbSend(value); break;
+            // Master FX
+            case 5:
+            case 6: changeMasterFxKnob(masterfx::kReverb, MP->selectedPlaceReverb, value); break;
             default: break;
         }
     }
     else if (MP->isLimiterScreen)
     {
-        switch (MP->selectedPlaceLimiter)
+        // Master FX: a column with the plugin's own knob (an own-dynamics plugin's 0 to 2 too)
+        if (masterfx::ownKnobAt(masterfx::kDynamics, MP->selectedPlaceLimiter) >= 0)
         {
-            case 0: changeLimiterAttack(value); break;
-            case 1: changeLimiterRelease(value); break;
-            case 2: changeLimiterTreshold(value); break;
-            case 4:
-                changeLimiterSidechain(interfaceGlobals.invertValForList ? -value : value);
-                break;
-            default: break;
+            changeMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter, value);
         }
+        else
+            switch (MP->selectedPlaceLimiter)
+            {
+                case 0: changeLimiterAttack(value); break;
+                case 1: changeLimiterRelease(value); break;
+                case 2: changeLimiterTreshold(value); break;
+                // Master FX: a ducking plugin's Sidechain list in column 3
+                case 3:
+                    if (MP->masterFxSidechainColumn() == 3)
+                    {
+                        changeLimiterSidechain(interfaceGlobals.invertValForList ? -value : value);
+                    }
+                    break;
+                case 4:
+                    // Master FX: the Tracks list in column 4
+                    if (MP->masterFxDucksColumn() == 4)
+                    {
+                        MP->moveMasterFxDucks(interfaceGlobals.invertValForList ? -value : value);
+                        break;
+                    }
+                    changeLimiterSidechain(interfaceGlobals.invertValForList ? -value : value);
+                    break;
+                // Master FX
+                case 5:
+                case 6:
+                    changeMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter, value);
+                    break;
+                default: break;
+            }
     }
     else if (MP->isEqualizerScreen)
     {
@@ -579,6 +629,12 @@ static void functEncoder(int16_t value)
         switch (MP->selectedPlace)
         {
             case 0: changeVolume(value); break;
+            // Master FX
+            case 1: changeMasterFxReverb(interfaceGlobals.invertValForList ? -value : value); break;
+            case 2: changeMasterFxDelay(interfaceGlobals.invertValForList ? -value : value); break;
+            case 3:
+                changeMasterFxDynamics(interfaceGlobals.invertValForList ? -value : value);
+                break;
             case 5: changeSaturationType(interfaceGlobals.invertValForList ? -value : value); break;
             case 6: changeBassBoost(value); break;
             case 7: changeStereoBoost(value); break;
@@ -618,7 +674,10 @@ static void functLeft()
     }
     else if (MP->isLimiterScreen)
     {
-        if (MP->selectedPlaceLimiter == 4)
+        // Master FX: column 3 is a place with the Sidechain list in it
+        if (MP->selectedPlaceLimiter == 4 && MP->masterFxSidechainColumn() == 3)
+            MP->selectedPlaceLimiter = 3;
+        else if (MP->selectedPlaceLimiter == 4)
             MP->selectedPlaceLimiter = 2;
         else if (MP->selectedPlaceLimiter > 0)
             MP->selectedPlaceLimiter--;
@@ -632,6 +691,13 @@ static void functLeft()
     }
     else
     {
+        // Master FX: the Reverb, Delay and Limiter lists are stops too
+        if (MP->selectedPlace >= 1 && MP->selectedPlace <= 5)
+        {
+            MP->selectedPlace = MP->selectedPlace == 5 ? 3 : MP->selectedPlace - 1;
+            MP->activateLabelsBorder();
+            return;
+        }
         if (MP->selectedPlace > 0)
         {
             if (MP->selectedPlace == 5)
@@ -682,7 +748,10 @@ static void functRight()
     }
     else if (MP->isLimiterScreen)
     {
-        if (MP->selectedPlaceLimiter == 2)
+        // Master FX: column 3 is a place with the Sidechain list in it
+        if (MP->selectedPlaceLimiter == 2 && MP->masterFxSidechainColumn() == 3)
+            MP->selectedPlaceLimiter = 3;
+        else if (MP->selectedPlaceLimiter == 2)
             MP->selectedPlaceLimiter = 4;
         else if (MP->selectedPlaceLimiter < MP->frameData.placesCount - 1)
             MP->selectedPlaceLimiter++;
@@ -696,6 +765,13 @@ static void functRight()
     }
     else
     {
+        // Master FX: the Reverb, Delay and Limiter lists are stops too
+        if (MP->selectedPlace <= 3)
+        {
+            MP->selectedPlace = MP->selectedPlace == 3 ? 5 : MP->selectedPlace + 1;
+            MP->activateLabelsBorder();
+            return;
+        }
         if (MP->selectedPlace < MP->frameData.placesCount - 1)
         {
             if (MP->selectedPlace == 0)
@@ -790,19 +866,46 @@ static void functUp()
             case 2: MP->changeReverbPredelay(1); break;
             case 3: MP->changeReverbDiffusion(1); break;
             case 4: MP->changeLineInReverbSend(1); break;
+            // Master FX
+            case 5:
+            case 6: changeMasterFxKnob(masterfx::kReverb, MP->selectedPlaceReverb, 1); break;
             default: break;
         }
     }
     else if (MP->isLimiterScreen)
     {
-        switch (MP->selectedPlaceLimiter)
+        // Master FX: a column with the plugin's own knob (an own-dynamics plugin's 0 to 2 too)
+        if (masterfx::ownKnobAt(masterfx::kDynamics, MP->selectedPlaceLimiter) >= 0)
         {
-            case 0: changeLimiterAttack(1); break;
-            case 1: changeLimiterRelease(1); break;
-            case 2: changeLimiterTreshold(1); break;
-            case 4: changeLimiterSidechain(-1); break;
-            default: break;
+            changeMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter, 1);
         }
+        else
+            switch (MP->selectedPlaceLimiter)
+            {
+                case 0: changeLimiterAttack(1); break;
+                case 1: changeLimiterRelease(1); break;
+                case 2: changeLimiterTreshold(1); break;
+                // Master FX: a ducking plugin's Sidechain list in column 3
+                case 3:
+                    if (MP->masterFxSidechainColumn() == 3)
+                    {
+                        changeLimiterSidechain(-1);
+                    }
+                    break;
+                case 4:
+                    // Master FX: the Tracks list in column 4
+                    if (MP->masterFxDucksColumn() == 4)
+                    {
+                        MP->moveMasterFxDucks(-1);
+                        break;
+                    }
+                    changeLimiterSidechain(-1);
+                    break;
+                // Master FX
+                case 5:
+                case 6: changeMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter, 1); break;
+                default: break;
+            }
     }
     else if (MP->isEqualizerScreen)
     {
@@ -813,6 +916,10 @@ static void functUp()
         switch (MP->selectedPlace)
         {
             case 0: changeVolume(1); break;
+            // Master FX
+            case 1: changeMasterFxReverb(-1); break;
+            case 2: changeMasterFxDelay(-1); break;
+            case 3: changeMasterFxDynamics(-1); break;
             case 5: changeSaturationType(-1); break;
             case 6: changeBassBoost(1); break;
             case 7: changeStereoBoost(1); break;
@@ -895,19 +1002,48 @@ static void functDown()
             case 2: MP->changeReverbPredelay(-1); break;
             case 3: MP->changeReverbDiffusion(-1); break;
             case 4: MP->changeLineInReverbSend(-1); break;
+            // Master FX
+            case 5:
+            case 6: changeMasterFxKnob(masterfx::kReverb, MP->selectedPlaceReverb, -1); break;
             default: break;
         }
     }
     else if (MP->isLimiterScreen)
     {
-        switch (MP->selectedPlaceLimiter)
+        // Master FX: a column with the plugin's own knob (an own-dynamics plugin's 0 to 2 too)
+        if (masterfx::ownKnobAt(masterfx::kDynamics, MP->selectedPlaceLimiter) >= 0)
         {
-            case 0: changeLimiterAttack(-1); break;
-            case 1: changeLimiterRelease(-1); break;
-            case 2: changeLimiterTreshold(-1); break;
-            case 4: changeLimiterSidechain(1); break;
-            default: break;
+            changeMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter, -1);
         }
+        else
+            switch (MP->selectedPlaceLimiter)
+            {
+                case 0: changeLimiterAttack(-1); break;
+                case 1: changeLimiterRelease(-1); break;
+                case 2: changeLimiterTreshold(-1); break;
+                // Master FX: a ducking plugin's Sidechain list in column 3
+                case 3:
+                    if (MP->masterFxSidechainColumn() == 3)
+                    {
+                        changeLimiterSidechain(1);
+                    }
+                    break;
+                case 4:
+                    // Master FX: the Tracks list in column 4
+                    if (MP->masterFxDucksColumn() == 4)
+                    {
+                        MP->moveMasterFxDucks(1);
+                        break;
+                    }
+                    changeLimiterSidechain(1);
+                    break;
+                // Master FX
+                case 5:
+                case 6:
+                    changeMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter, -1);
+                    break;
+                default: break;
+            }
     }
     else if (MP->isEqualizerScreen)
     {
@@ -918,6 +1054,10 @@ static void functDown()
         switch (MP->selectedPlace)
         {
             case 0: changeVolume(-1); break;
+            // Master FX
+            case 1: changeMasterFxReverb(1); break;
+            case 2: changeMasterFxDelay(1); break;
+            case 3: changeMasterFxDynamics(1); break;
             case 5: changeSaturationType(1); break;
             case 6: changeBassBoost(-1); break;
             case 7: changeStereoBoost(-1); break;
@@ -1001,19 +1141,48 @@ static void functDelete()
             case 2: MP->setDefaultReverbPredelay(); break;
             case 3: MP->setDefaultReverbDiffusion(); break;
             case 4: MP->setDefaultLineInReverbSend(); break;
+            // Master FX
+            case 5:
+            case 6: setDefaultMasterFxKnob(masterfx::kReverb, MP->selectedPlaceReverb); break;
             default: break;
         }
     }
     else if (MP->isLimiterScreen)
     {
-        switch (MP->selectedPlaceLimiter)
+        // Master FX: a column with the plugin's own knob (an own-dynamics plugin's 0 to 2 too)
+        if (masterfx::ownKnobAt(masterfx::kDynamics, MP->selectedPlaceLimiter) >= 0)
         {
-            case 0: setDefaultLimiterAttack(); break;
-            case 1: setDefaultLimiterRelease(); break;
-            case 2: setDefaultLimiterTreshold(); break;
-            case 4: setDefaultLimiterSidechain(); break;
-            default: break;
+            setDefaultMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter);
         }
+        else
+            switch (MP->selectedPlaceLimiter)
+            {
+                case 0: setDefaultLimiterAttack(); break;
+                case 1: setDefaultLimiterRelease(); break;
+                case 2: setDefaultLimiterTreshold(); break;
+                // Master FX: a ducking plugin's Sidechain list in column 3
+                case 3:
+                    if (MP->masterFxSidechainColumn() == 3)
+                    {
+                        setDefaultLimiterSidechain();
+                    }
+                    break;
+                case 4:
+                    // Master FX: the Tracks list back to the master
+                    if (MP->masterFxDucksColumn() == 4)
+                    {
+                        MP->clearMasterFxDucks();
+                        break;
+                    }
+                    setDefaultLimiterSidechain();
+                    break;
+                // Master FX
+                case 5:
+                case 6:
+                    setDefaultMasterFxKnob(masterfx::kDynamics, MP->selectedPlaceLimiter);
+                    break;
+                default: break;
+            }
     }
     else if (MP->isEqualizerScreen)
     {
@@ -1024,6 +1193,10 @@ static void functDelete()
         switch (MP->selectedPlace)
         {
             case 0: setDefaultMasterVolume(); break;
+            // Master FX: back to Stock
+            case 1: changeMasterFxReverb(-masterfx::choiceCount(masterfx::kReverb)); break;
+            case 2: changeMasterFxDelay(-masterfx::choiceCount(masterfx::kDelay)); break;
+            case 3: changeMasterFxDynamics(-masterfx::choiceCount(masterfx::kDynamics)); break;
             case 5: setDefaultSaturationType(); break;
             case 6: setDefaultBassBoost(); break;
             case 7: setDefaultStereoBoost(); break;
@@ -1310,6 +1483,9 @@ void cMasterParams::switchToReverbScreen()
     ip->setButtonObj(interfaceButton3, buttonPress, functSelectReverbDiffusion);
     ip->setButtonObj(interfaceButton4, buttonPress, functReverbLineIn);
     ip->setButtonObj(interfaceButton7, buttonPress, functReverbCancel);
+    // Master FX: the plugin's own knobs
+    ip->setButtonObj(interfaceButton5, functSelectMasterFxKnob);
+    ip->setButtonObj(interfaceButton6, functSelectMasterFxKnob);
 
     keyboardManager.deactivateKeyboard();
 
@@ -1329,6 +1505,10 @@ void cMasterParams::switchToLimiterScreen()
     ip->setButtonObj(interfaceButton2, buttonPress, functSelectLimiterThreshold);
     ip->setButtonObj(interfaceButton4, buttonPress, functSelectLimiterSidechain);
     ip->setButtonObj(interfaceButton7, buttonPress, functLimiterCancel);
+    // Master FX: the plugin's own knobs, and a ducking plugin's Ducks list
+    ip->setButtonObj(interfaceButton5, functSelectMasterFxKnob);
+    ip->setButtonObj(interfaceButton6, functSelectMasterFxKnob);
+    ip->setButtonObj(interfaceButton3, buttonPress, functSelectLimiterSidechain3);
 
     keyboardManager.deactivateKeyboard();
 
@@ -1516,6 +1696,18 @@ static void functSelectLimiterThreshold()
 
 static void functSelectLimiterSidechain()
 {
+    // Master FX: the Ducks or Tracks list in the column: a press on it marks the item under
+    // the cursor
+    if (MP->masterFxDucksColumn() == 4)
+    {
+        if (MP->selectedPlaceLimiter == 4)
+        {
+            MP->toggleMasterFxDuck();
+        }
+        MP->selectedPlaceLimiter = 4;
+        MP->refreshLimiterFrame();
+        return;
+    }
     if (MP->selectedPlaceLimiter == 4) // zmienianie pozycji listy przyciskiem pod ekranem
     {
         if (MP->limiterSidechainVisibleCount > 0)
@@ -1533,6 +1725,32 @@ static void functSelectLimiterSidechain()
     }
 
     MP->selectedPlaceLimiter = 4;
+    MP->refreshLimiterFrame();
+}
+
+// Master FX: a ducking plugin's Sidechain list in column 3: CE's button 4, in its place
+static void functSelectLimiterSidechain3()
+{
+    if (MP->masterFxSidechainColumn() != 3)
+    {
+        return;
+    }
+    if (MP->selectedPlaceLimiter == 3) // CE's button 4 press: the next item of the list it shows
+    {
+        if (MP->limiterSidechainVisibleCount > 0)
+        {
+            uint8_t visibleIdx =
+              MP->getLimiterSidechainVisibleIdx(MP->getEffectiveLimiterSidechain());
+            visibleIdx = (visibleIdx + 1) % MP->limiterSidechainVisibleCount;
+            mtProject.values.limiterSidechain = MP->limiterSidechainVisibleValues[visibleIdx];
+
+            engine.setLimiterSidechain(MP->getEffectiveLimiterSidechain());
+            newFileManager.setProjectStructChanged();
+            MP->showLimiterSidechain();
+        }
+        return;
+    }
+    MP->selectedPlaceLimiter = 3;
     MP->refreshLimiterFrame();
 }
 
@@ -2350,6 +2568,100 @@ void changeSaturationType(int16_t value)
     newFileManager.setProjectStructChanged();
 
     MP->showSaturationType();
+}
+
+// Master FX
+// A step through the slot's list (Stock, the card's plugins, then Missing if the project's file
+// isn't there). The list can change with the choice (Missing goes): then the lists get their data
+// again; otherwise only their values, so the other lists' bars stay put
+// An edit on the page: the project changed, as CE's own edits here mark it
+static void masterFxKnobEdited()
+{
+    newFileManager.setProjectStructChanged();
+}
+
+// A new choice in a list: the same, then the choice plays once the encoder has stopped
+static void masterFxChosen()
+{
+    masterFxKnobEdited();
+    masterfx::applySoon();
+}
+
+static void changeMasterFxSlot(uint8_t slot, int16_t value)
+{
+    const uint8_t count = masterfx::choiceCount(slot);
+    const int to = clamp<int>(masterfx::choice(slot) + value, 0, count - 1);
+    masterfx::choose(slot, static_cast<uint8_t>(to));
+    masterFxChosen();
+    if (masterfx::choiceCount(slot) != count)
+    {
+        MP->showMasterFxLists();
+    }
+    else
+    {
+        MP->showMasterFxChoices();
+    }
+}
+
+static void changeMasterFxReverb(int16_t value)
+{
+    changeMasterFxSlot(masterfx::kReverb, value);
+}
+
+static void changeMasterFxDelay(int16_t value)
+{
+    changeMasterFxSlot(masterfx::kDelay, value);
+}
+
+static void changeMasterFxDynamics(int16_t value)
+{
+    changeMasterFxSlot(masterfx::kDynamics, value);
+}
+
+static void changeMasterFxKnob(uint8_t slot, uint8_t place, int16_t value)
+{
+    const int at = masterfx::ownKnobAt(slot, place);
+    if (at < 0)
+    {
+        return;
+    }
+    const uint8_t knob = static_cast<uint8_t>(at);
+    masterfx::stepOwnKnob(slot, knob, value);
+    masterFxKnobEdited();
+    MP->showMasterFxOwnKnob(slot, knob);
+}
+
+static void setDefaultMasterFxKnob(uint8_t slot, uint8_t place)
+{
+    const int at = masterfx::ownKnobAt(slot, place);
+    if (at < 0)
+    {
+        return;
+    }
+    const uint8_t knob = static_cast<uint8_t>(at);
+    masterfx::defaultOwnKnob(slot, knob);
+    masterFxKnobEdited();
+    MP->showMasterFxOwnKnob(slot, knob);
+}
+
+static void functSelectMasterFxKnob(uint8_t n, uint8_t state)
+{
+    const uint8_t slot = MP->isLimiterScreen ? masterfx::kDynamics : masterfx::kReverb;
+    const uint8_t place = n; // the button under column 5 or 6
+    if (state != buttonPress || place < 5 || masterfx::ownKnobAt(slot, place) < 0)
+    {
+        return;
+    }
+    if (MP->isLimiterScreen)
+    {
+        MP->selectedPlaceLimiter = place;
+        MP->refreshLimiterFrame();
+    }
+    else if (MP->isReverbScreen)
+    {
+        MP->selectedPlaceReverb = place;
+        MP->refreshReverbFrame();
+    }
 }
 
 void changeBassBoost(int16_t value)

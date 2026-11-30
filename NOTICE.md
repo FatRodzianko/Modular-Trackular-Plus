@@ -57,3 +57,8 @@ Polyend Tracker Community Edition (CE) incorporates or links against the followi
 * **Location**: `synth/prebuilt/`
 * **License**: Polyend Precompiled Factory Synthesizer Plugins License (`synth/prebuilt/LICENSE-PROPRIETARY.txt`)
 * **Copyright**: Copyright (c) 2023-2026 Polyend Sp. z o.o. All rights reserved.
+
+## 10. Freeverb (Master FX pack)
+* **Location**: `master-fx-sdk/pack/freeverb_dsp.h` (the Freeverb plugin's comb and all-pass delay lengths and tunings, rewritten for the reverb slot)
+* **License**: Public domain
+* **Author**: Jezar at Dreampoint.

@@ -19,6 +19,9 @@ class AudioMux : public AudioStream
     virtual void update(void);
     void setOut(uint8_t channel);
     void setEnabled(bool enabled);
+    // The chosen input's block once its source has sent it this cycle (until update() takes
+    // it), or null. Read only, in the audio interrupt (Master FX's ducking).
+    const audio_block_t* peekChosen() const { return inputQueueArray[outChannel]; }
 
   private:
     uint8_t outChannel = 0;

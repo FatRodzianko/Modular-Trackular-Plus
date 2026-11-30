@@ -96,6 +96,9 @@ class AudioMixer : public AUDIO_MIXER_PARENT
 #endif
 
   private:
+    // Master FX's bus plugin, in the tracks mixer (a template, so only that mixer builds it)
+    template<int N = mixerSize>
+    void masterFxBusUpdate();
     SaturationType saturationType;
     int32_t multiplier[mixerSize];
     int32_t previousMultiplier[mixerSize];

@@ -59,6 +59,7 @@ This unified codebase powers all three hardware instruments in the Tracker famil
 ├── util/                   # Shared C++ utility headers & third-party header libraries (ETL, magic_enum)
 ├── editor-fx-sdk/          # .ptfx Sample Editor plugin SDK, builder & effects/ sources
 ├── synth-fx-sdk/           # .ptsfx Synth FX plugin SDK, builder, examples/ & pack/ sources
+├── master-fx-sdk/          # .ptmfx Master FX plugin SDK, builder, examples/ & pack/ sources
 └── docs/                   # User guides, SDK tutorials & architecture documentation
 ```
 
@@ -92,7 +93,7 @@ From bug fixes and workflow improvements to new open-source synth engines and `.
     * **macOS (`x86_64` / Apple Silicon via Rosetta)**: [`gcc-arm-none-eabi-10.3-2021.10-mac.tar.bz2`](https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/gcc-arm-none-eabi-10.3-2021.10-mac.tar.bz2)
     * **Windows (ZIP)**: [`gcc-arm-none-eabi-10.3-2021.10-win32.zip`](https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/gcc-arm-none-eabi-10.3-2021.10-win32.zip)
   * Ensure `arm-none-eabi-gcc` is on your `PATH`, extract the toolchain into `./agt/10.3/`, or pass `TOOLCHAIN=/path/to/arm-none-eabi-` to `make`.
-* `make` (for building firmware) and `python3` (used by `make ptfx` and `make ptsfx` to package `.ptfx` Sample Editor and `.ptsfx` Synth FX plugins and by the `make bump-*` version helpers; standard library only).
+* `make` (for building firmware) and `python3` (used by `make ptfx`, `make ptsfx` and `make ptmfx` to package `.ptfx` Sample Editor, `.ptsfx` Synth FX and `.ptmfx` Master FX plugins and by the `make bump-*` version helpers; standard library only).
 
 ### 2. Build Commands
 From the repository root:
@@ -111,6 +112,9 @@ make ptfx
 
 # Build the .ptsfx Synth FX pack into synth-fx-sdk/build/System/SynthFX/ (and the examples into synth-fx-sdk/build/examples/):
 make ptsfx
+
+# Build the .ptmfx Master FX pack into master-fx-sdk/build/System/MasterFX/ (and the examples into master-fx-sdk/build/examples/):
+make ptmfx
 
 # Build open-source .psyn synth (CHIP.psyn) and stage all factory + open-source .psyn plugins into build/System/Synths/:
 make psyn

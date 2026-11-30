@@ -1,5 +1,7 @@
 #include "effect_limiter.h"
 #include "ampLogarythmicValues.h"
+#include "masterfx/MasterFx.h"
+#include "masterfx/MasterFxDsp.h"
 #include "mtStructs.h"
 #include "util_math.h"
 #include <cmath>
@@ -15,6 +17,10 @@ AUDIO_CORE_FLASH void AudioEffectLimiter::begin()
     isAverageGain = false;
 
     memset(inputStorageBuffer, 0, 10);
+    if (this == masterfx::limiters[0]) // Master FX: the dynamics slot's plugin starts over too
+    {
+        masterfx::dynamicsReset();
+    }
 }
 
 AUDIO_CORE_FLASH void AudioEffectLimiter::setThreshold(uint16_t ts)
@@ -28,6 +34,7 @@ AUDIO_CORE_FLASH void AudioEffectLimiter::setThreshold(uint16_t ts)
 }
 AUDIO_CORE_FLASH void AudioEffectLimiter::setAttack(uint16_t a)
 {
+    masterFxAttack = a;
     if (mtProject.values.limiterMode == limiterModeSubtle)
         attackTime = 1 - expf(-2.2f * (1000.0f / (44100.0f * a)));
     else if (mtProject.values.limiterMode == limiterModeHard)
@@ -39,6 +46,7 @@ AUDIO_CORE_FLASH void AudioEffectLimiter::setAttack(uint16_t a)
 }
 AUDIO_CORE_FLASH void AudioEffectLimiter::setRelease(float r)
 {
+    masterFxRelease = r;
     if (mtProject.values.limiterMode == limiterModeSubtle)
         releaseTime = 1 - expf(-2.2f * (1000.0f / (44100.0f * r)));
     else if (mtProject.values.limiterMode == limiterModeHard)
@@ -72,6 +80,17 @@ AUDIO_CORE_RAM void AudioEffectLimiter::update(void)
 {
     if (isBlocked)
         return;
+
+    // Master FX: the dynamics slot's plugin. The left object runs both sides; the right one finds
+    // nothing left to do.
+    if (masterfx::activeDynamics != 0 && masterfx::limiters[1] != nullptr)
+    {
+        if (this == masterfx::limiters[0])
+        {
+            masterFxUpdate();
+        }
+        return;
+    }
 
     if (isSideChainEnable)
         processSidechain();
@@ -290,6 +309,115 @@ AUDIO_CORE_RAM void AudioEffectLimiter::processMainStream()
     release(inputBlock);
     if (sidechainBlock)
         release(sidechainBlock);
+}
+
+// The dynamics slot's plugin on the stereo master, from the left object (CE builds it first, and
+// both after the mixer, so the right block and both keys are queued): the right object's blocks
+// are taken here and sent on from it. The meter's gain is the plugin's, on both. CE's own state is
+// kept as at power-up, so its limiter starts clean if it plays again.
+AUDIO_CORE_RAM void AudioEffectLimiter::masterFxUpdate()
+{
+    AudioEffectLimiter* right = masterfx::limiters[1];
+    audio_block_t* leftBlock = receiveWritable(0);
+    audio_block_t* leftKey = receiveReadOnly(1);
+    audio_block_t* rightBlock = right->receiveWritable(0);
+    audio_block_t* rightKey = right->receiveReadOnly(1);
+
+#ifdef AUDIO_NULL_IS_SILENCE
+    // A missing master block is silence. The plugin still runs on it, as CE's own limiter does
+    // until it has relaxed: its level has to release over the silence, and a ducking plugin's gain
+    // has to follow the key, or the next sound starts with the state of the last one. A made block
+    // the plugin leaves silent goes on as silence, so nothing is sent.
+    bool madeLeft = false;
+    bool madeRight = false;
+    if (!leftBlock)
+    {
+        leftBlock = allocate();
+        if (leftBlock)
+        {
+            memset(leftBlock->data, 0, sizeof(leftBlock->data));
+            madeLeft = true;
+        }
+    }
+    if (!rightBlock)
+    {
+        rightBlock = allocate();
+        if (rightBlock)
+        {
+            memset(rightBlock->data, 0, sizeof(rightBlock->data));
+            madeRight = true;
+        }
+    }
+#endif
+
+    float gain = 1.0f;
+    if (leftBlock && rightBlock)
+    {
+        masterfx::DynamicsKnobs knobs;
+        knobs.attack = masterFxAttack;
+        knobs.release = masterFxRelease;
+        knobs.threshold = threshold * (1.0f / 32767.0f);
+        knobs.keyOn = isSideChainEnable ? 1u : 0u;
+        const int16_t* keyLeft = nullptr;
+        const int16_t* keyRight = nullptr;
+        if (isSideChainEnable)
+        {
+            keyLeft = leftKey ? leftKey->data : zeroblock;
+            keyRight = rightKey ? rightKey->data : zeroblock;
+        }
+        gain =
+          masterfx::dynamicsProcess(knobs, leftBlock->data, rightBlock->data, keyLeft, keyRight);
+    }
+
+    AudioEffectLimiter* const pair[2] = { this, right };
+    for (AudioEffectLimiter* l : pair)
+    {
+        l->averageGain = gain;
+        l->sumGain = 0.0f;
+        l->isAverageGain = true;
+        l->g = 1.0f;
+        l->xpeak = 0;
+        for (uint8_t i = 0; i < LIMITER_DELAY; i++)
+        {
+            l->inputStorageBuffer[i] = 0;
+            l->outputStorageBuffer[i] = 0;
+        }
+#ifdef AUDIO_NULL_IS_SILENCE
+        l->relaxed = false; // CE's limiter checks its state afresh when it plays again
+#endif
+    }
+
+#ifdef AUDIO_NULL_IS_SILENCE
+    if (madeLeft && madeRight)
+    {
+        int32_t all = 0;
+        for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        {
+            all |= leftBlock->data[i] | rightBlock->data[i];
+        }
+        if (all == 0)
+        {
+            release(leftBlock);
+            release(rightBlock);
+            leftBlock = nullptr;
+            rightBlock = nullptr;
+        }
+    }
+#endif
+    if (leftBlock)
+    {
+        transmit(leftBlock, 0);
+        release(leftBlock);
+    }
+    if (rightBlock)
+    {
+        right->transmit(rightBlock, 0);
+        release(rightBlock);
+    }
+    if (leftKey)
+        release(leftKey);
+    if (rightKey)
+        release(rightKey);
 }
 
 AUDIO_CORE_FLASH void AudioEffectLimiter::blockUpdate()

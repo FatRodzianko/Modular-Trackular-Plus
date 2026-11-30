@@ -7,6 +7,12 @@
 #include <cmath>
 #include <masterParams/masterParams.h>
 
+// Master FX
+#include "cr_section_macros.h"
+#include "fileManager.h"
+#include "masterfx/MasterFx.h"
+#include "masterfx/MasterFxPlugins.h"
+
 static const uint16_t framesPlaces[8][4] = {
     { 0 + 1, 31, 800 / 8 - 3, 391 },
     { (800 / 8) * 1 + 1, 31, 800 / 8 - 3, 391 },
@@ -242,9 +248,380 @@ void cMasterParams::initDisplayControls()
     saturationList = display.createControl<cList>(&saturationListProperties);
 }
 
-void cMasterParams::showMasterScreen()
+// Master FX: masterfx's lists and words
+namespace
 {
 
+strList masterFxReverbList;
+strList masterFxDelayList;
+strList masterFxDynamicsList;
+
+// The Master page has moved the PingPong list to column 3: showDelayScreen moves it back
+bool masterFxMovedPingpong = false;
+
+// The Limiter page's Ducks list: its rows, the marked ones (CE's list colors them, as the file
+// browser's), the cursor, and whether it is up. It is always in column 4. A ducking plugin's comes
+// after the source: CE's Sidechain list moves to column 3, and the Ducks list is the Delay page's
+// PingPong list (moved as the Master page moves it; showDelayScreen moves it back). A bus plugin
+// has no key: its Tracks list is in CE's Sidechain list's control.
+strList masterFxDucksList;
+uint8_t masterFxDuckMarks[masterfx::kDuckItems];
+uint8_t masterFxDuckCursor = 0;
+bool masterFxDucksUp = false;
+bool masterFxDucksInSidechain = false; // the Tracks list, in CE's Sidechain list's control
+// CE's Sidechain list's column: CE's 4, or 3 before the Ducks list
+uint8_t masterFxSidechainListAt = 4;
+// The Gain Reduce meter's column, set as the Limiter page opens: 7, above Back, for a ducking
+// plugin, whose Sidechain list takes column 3. Column 7's bar then has the meter's style, which
+// resizeBarControl gives back.
+uint8_t masterFxMeterAt = 3;
+bool masterFxMeterStyled = false;
+
+// The own knobs' values (main loop; written before use)
+__NOINIT(EXTERNAL_RAM) char masterFxKnobText[masterfx::kOwnKnobs][16];
+
+// start: the list's bar starts on the choice. At 0 a list given its data again draws its bar on
+// Stock and slides it back down to the choice
+void fillMasterFxList(strList& list, uint8_t slot)
+{
+    list.start = masterfx::choice(slot);
+    list.length = masterfx::choiceCount(slot);
+    list.linesCount = list.length;
+    list.data = (char**)masterfx::choiceNames(slot);
+}
+
+// The Master page's text under a slot's column: the choice, or "Bypassed". Cut to the label's
+// width, as CE cuts a label's first line (controlStyleLimitTextWidth): a label's second line isn't,
+// and a plugin's name can be 31 characters (main loop; written before use)
+__NOINIT(EXTERNAL_RAM) char masterFxChoiceFit[masterfx::kSlots][32];
+
+const char* masterFxChoiceText(uint8_t slot)
+{
+    const char* text = masterfx::bypassed(slot) ? "Bypassed" : masterfx::choiceColumnName(slot);
+    constexpr uint32_t kSecondLine = controlStyleFont2; // as showMasterValues sets it
+    const strFont* font = &fonts[((kSecondLine >> 8) & 15) - 1];
+    const uint16_t fit = getMaxTextLengthThatFitSpecificWidth(font, text, 800 / 8 - 6);
+    char* out = masterFxChoiceFit[slot];
+    const size_t n =
+      fit < sizeof(masterFxChoiceFit[slot]) - 1 ? fit : sizeof(masterFxChoiceFit[slot]) - 1;
+    memcpy(out, text, n);
+    out[n] = 0;
+    return out;
+}
+
+// A page's title and CE's knobs' labels (column i is label i) for the slot's plugin. Stock keeps
+// CE's words; a missing plugin keeps CE's labels and says so in the title. A plugin that doesn't
+// name a knob gets `plain`'s word for it, when given.
+void showMasterFxWords(TitleBar* bar,
+                       const hControl* labels,
+                       uint8_t slot,
+                       const char* word,
+                       const char* const* plain = nullptr)
+{
+    namespace pl = masterfx::plugins;
+    const char* title = masterfx::pageTitle(slot, word);
+    if (title == nullptr)
+    {
+        return;
+    }
+    bar->setTitle(title);
+    if (!pl::installed(static_cast<pl::Slot>(slot)))
+    {
+        return;
+    }
+    for (uint32_t i = 0; i < pl::kLabels[slot]; i++)
+    {
+        const char* text = pl::label(static_cast<pl::Slot>(slot), i);
+        if (text == nullptr && plain != nullptr)
+        {
+            text = plain[i];
+        }
+        if (text != nullptr)
+        {
+            display.setControlText(labels[i], text);
+        }
+    }
+}
+
+} // namespace
+
+// On the Master page three lists of the Delay page (PingPong, Sync and Rate) show the choices in
+// the Reverb, Delay and Limiter columns: those are empty here, and showDelayScreen gives the lists
+// back (PingPong moves to column 3 and back).
+void cMasterParams::showMasterFxLists()
+{
+    fillMasterFxList(masterFxReverbList, masterfx::kReverb);
+    fillMasterFxList(masterFxDelayList, masterfx::kDelay);
+    fillMasterFxList(masterFxDynamicsList, masterfx::kDynamics);
+
+    display.setControlPosition(delayPingpongEnableList, (800 / 8) * 3 + 2, -1);
+    masterFxMovedPingpong = true;
+    display.setControlData(delaySyncEnableList, &masterFxReverbList);
+    display.setControlData(delaySyncRateList, &masterFxDelayList);
+    display.setControlData(delayPingpongEnableList, &masterFxDynamicsList);
+    display.setControlColors(delaySyncEnableList, display.getTheme().activeListColors);
+    display.setControlColors(delaySyncRateList, display.getTheme().activeListColors);
+    display.setControlColors(delayPingpongEnableList, display.getTheme().activeListColors);
+    display.setControlShow(delaySyncEnableList);
+    display.setControlShow(delaySyncRateList);
+    display.setControlShow(delayPingpongEnableList);
+
+    showMasterFxChoices();
+}
+
+void cMasterParams::showMasterFxChoices()
+{
+    display.setControlValue(delaySyncEnableList, masterfx::choice(masterfx::kReverb));
+    display.refreshControl(delaySyncEnableList);
+    display.setControlValue(delaySyncRateList, masterfx::choice(masterfx::kDelay));
+    display.refreshControl(delaySyncRateList);
+    display.setControlValue(delayPingpongEnableList, masterfx::choice(masterfx::kDynamics));
+    display.refreshControl(delayPingpongEnableList);
+
+    for (uint8_t slot = 0; slot < masterfx::kSlots; slot++)
+    {
+        const hControl column = label[1 + slot];
+        display.setControlValue(column, 1);
+        display.setControlText2(column, masterFxChoiceText(slot));
+        display.refreshControl(column);
+    }
+}
+
+void cMasterParams::showMasterFxReverbWords()
+{
+    showMasterFxWords(titleBar, label, masterfx::kReverb, "Reverb");
+}
+
+void cMasterParams::showMasterFxDelayWords()
+{
+    showMasterFxWords(titleBar, label, masterfx::kDelay, "Delay");
+}
+
+void cMasterParams::showMasterFxLimiterWords()
+{
+    // CE's LimiterAtt, LimiterRls and LimiterThr name the stock limiter: a plugin's page doesn't
+    // say Limiter
+    static const char* const kPlain[masterfx::plugins::kLabels[masterfx::kDynamics]] = {
+        "Attack", "Release", "Threshold"
+    };
+    showMasterFxWords(titleBar, label, masterfx::kDynamics, "Limiter", kPlain);
+}
+
+// Columns 5 and 6 are empty on CE's Reverb and Limiter pages; an own-dynamics plugin's first three
+// knobs take the Limiter page's 0 to 2 from CE's. Called after the page's labels and bars are up;
+// gives back the page's places count with the knobs in it.
+uint8_t cMasterParams::showMasterFxOwnKnobs(uint8_t slot, uint8_t places)
+{
+    const uint8_t n = masterfx::ownKnobs(slot);
+    for (uint8_t k = 0; k < n; k++)
+    {
+        const uint8_t column = masterfx::ownKnobColumn(slot, k);
+        display.setControlText(label[column], masterfx::ownKnobLabel(slot, k));
+        display.setControlShow(barControl[column]);
+        showMasterFxOwnKnob(slot, k);
+        if (column + 1 > places)
+        {
+            places = column + 1;
+        }
+    }
+    return places;
+}
+
+void cMasterParams::showMasterFxOwnKnob(uint8_t slot, uint8_t knob)
+{
+    if (knob >= masterfx::ownKnobs(slot))
+    {
+        return;
+    }
+    const uint8_t column = masterfx::ownKnobColumn(slot, knob);
+    masterfx::ownKnobText(slot, knob, masterFxKnobText[knob], sizeof(masterFxKnobText[knob]));
+    display.setControlValue(barControl[column], masterfx::ownKnobPercent(slot, knob));
+    display.refreshControl(barControl[column]);
+    display.setControlText2(label[column], masterFxKnobText[knob]);
+    display.refreshControl(label[column]);
+}
+
+// CE's Attack, Release or Threshold column holds the plugin's own knob: shown, and CE's isn't
+bool cMasterParams::showMasterFxLimiterColumn(uint8_t column)
+{
+    const int knob = masterfx::ownKnobAt(masterfx::kDynamics, column);
+    if (knob < 0)
+    {
+        return false;
+    }
+    showMasterFxOwnKnob(masterfx::kDynamics, static_cast<uint8_t>(knob));
+    return true;
+}
+
+bool cMasterParams::masterFxDucksShown()
+{
+    return masterFxDucksUp;
+}
+
+uint8_t cMasterParams::masterFxDucksColumn()
+{
+    return masterFxDucksUp ? 4 : 0;
+}
+
+uint8_t cMasterParams::masterFxSidechainColumn()
+{
+    if (masterFxMeterAt == 7)
+    {
+        return 3;
+    }
+    return masterFxDucksInSidechain && masterFxDucksUp ? 0 : 4;
+}
+
+uint8_t cMasterParams::masterFxMeterColumn()
+{
+    return masterFxMeterAt;
+}
+
+// A ducking plugin's Limiter page: the Sidechain list has column 3, so the Gain Reduce meter is in
+// column 7's bar, above Back, labeled "Gain Reduce" over "Back"
+void cMasterParams::showMasterFxLimiterMeter()
+{
+    if (masterFxMeterAt != 7)
+    {
+        return;
+    }
+    display.setControlHide(barControl[3]);
+    display.refreshControl(barControl[3]);
+    barData[7].value = display.getTheme().cyan;
+    // CE's meter style, as bar 3 has it: only the fill's direction differs, the show bit is kept
+    display.setRemoveControlStyle(barControl[7], controlStyleValue_0_100);
+    display.setAddControlStyle(barControl[7], controlStyleReverse_0_100);
+    display.setControlColors(barControl[7], levelBarColors[7]);
+    masterFxMeterStyled = true;
+    display.setControlText(label[7], "Gain Reduce");
+    display.setControlText2(label[7], "Back");
+    display.setControlValue(label[7], 1);
+    display.refreshControl(label[7]);
+    showLimiterGainReduce();
+}
+
+// The Ducks list (a ducking plugin's, after CE's Sidechain list) or the Tracks list (a bus
+// plugin's): the same set, in column 4
+void cMasterParams::showMasterFxDucks(bool show)
+{
+    const bool tracks = masterfx::canBus();
+    show = show && (masterfx::canDuck() || tracks);
+    if (!show)
+    {
+        if (masterFxDucksUp && masterFxDucksInSidechain) // CE's list as it was
+        {
+            masterFxDucksUp = false;
+            masterFxDucksInSidechain = false;
+            display.setControlData(limiterSidechainList, &limiterSidechainData);
+            display.setControlText(label[4], "Sidechain");
+            showLimiterSidechain();
+        }
+        else if (masterFxDucksUp)
+        {
+            masterFxDucksUp = false;
+            display.setControlHide(delayPingpongEnableList);
+            display.refreshControl(delayPingpongEnableList);
+        }
+        return;
+    }
+    masterFxDucksList.start = 0;
+    masterFxDucksList.length = masterfx::kDuckItems;
+    masterFxDucksList.linesCount = masterfx::kDuckItems;
+    masterFxDucksList.data = (char**)masterfx::duckNames();
+    masterFxDucksList.selectTab = masterFxDuckMarks;
+    masterFxDucksList.selectionActive = 0;
+    masterFxDucksUp = true;
+    masterFxDucksInSidechain = tracks;
+    if (tracks)
+    {
+        display.setControlData(limiterSidechainList, &masterFxDucksList);
+    }
+    else
+    {
+        // the source first: CE's Sidechain list in column 3 (showLimiterScreen moved it), then
+        // what it turns down
+        display.setControlText(label[3], "Sidechain");
+        display.setControlValue(label[3], 1);
+        display.refreshControl(label[3]);
+        display.setControlPosition(delayPingpongEnableList, (800 / 8) * 4 + 2, -1);
+        masterFxMovedPingpong = true;
+        display.setControlData(delayPingpongEnableList, &masterFxDucksList);
+        display.setControlColors(delayPingpongEnableList, display.getTheme().activeListColors);
+        display.setControlShow(delayPingpongEnableList);
+    }
+    display.setControlText(label[4], tracks ? "Tracks" : "Ducks");
+    display.setControlValue(label[4], 1);
+    moveMasterFxDucks(0);
+}
+
+void cMasterParams::moveMasterFxDucks(int16_t by)
+{
+    if (!masterFxDucksUp)
+    {
+        return;
+    }
+    masterFxDuckCursor = static_cast<uint8_t>(
+      clamp<int>(static_cast<int>(masterFxDuckCursor) + by, 0, masterfx::kDuckItems - 1));
+    for (uint8_t i = 0; i < masterfx::kDuckItems; i++)
+    {
+        masterFxDuckMarks[i] = masterfx::ducked(i) ? 1 : 0;
+    }
+    const hControl list = masterFxDucksInSidechain ? limiterSidechainList : delayPingpongEnableList;
+    display.setControlValue(list, masterFxDuckCursor);
+    display.refreshControl(list);
+    display.setControlText2(label[4], masterfx::ducksText());
+    display.refreshControl(label[4]);
+}
+
+void cMasterParams::toggleMasterFxDuck()
+{
+    if (!masterFxDucksUp)
+    {
+        return;
+    }
+    masterfx::toggleDuck(masterFxDuckCursor);
+    newFileManager.setProjectStructChanged();
+    moveMasterFxDucks(0);
+}
+
+void cMasterParams::clearMasterFxDucks()
+{
+    if (!masterFxDucksUp)
+    {
+        return;
+    }
+    masterfx::toggleDuck(0);
+    newFileManager.setProjectStructChanged();
+    moveMasterFxDucks(0);
+}
+
+// The time guard has stopped the slot's plugin: the words that say so, where they're up
+void cMasterParams::showMasterFxBypassed(uint8_t slot)
+{
+    if (displayType != displayMode::masterValues)
+    {
+        return;
+    }
+    if (!isReverbScreen && !isDelayScreen && !isLimiterScreen && !isEqualizerScreen)
+    {
+        showMasterFxChoices();
+        return;
+    }
+    const bool shown = (slot == masterfx::kReverb && isReverbScreen) ||
+                       (slot == masterfx::kDelay && isDelayScreen) ||
+                       (slot == masterfx::kDynamics && isLimiterScreen);
+    const char* word = slot == masterfx::kReverb  ? "Reverb"
+                       : slot == masterfx::kDelay ? "Delay"
+                                                  : "Limiter";
+    const char* title = shown ? masterfx::pageTitle(slot, word) : nullptr;
+    if (title != nullptr)
+    {
+        titleBar->setTitle(title);
+    }
+}
+
+void cMasterParams::showMasterScreen()
+{
     display.setControlHide(delayPingpongEnableList);
     display.setControlHide(delaySyncEnableList);
     display.setControlHide(delaySyncRateList);
@@ -312,6 +689,9 @@ void cMasterParams::showMasterScreen()
     showBassBoost();
     showStereoBoost();
 
+    // Master FX
+    showMasterFxLists();
+
     frameData.placesCount = 8;
     frameData.startPlace = selectedPlace;
     frameData.places[0] = &framesPlaces[0][0];
@@ -336,8 +716,9 @@ void cMasterParams::showMasterScreen()
     }
 
     // empty space covers
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 1 + 2, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 4 - 3, -1);
+    // Master FX: the cover draws over the lists, so it moves off their columns
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 4 + 2, -1);
+    display.setControlSize(blankSpaceCover[0], (800 / 8) * 1 - 3, -1);
     display.setControlShow(blankSpaceCover[0]);
     display.refreshControl(blankSpaceCover[0]);
 
@@ -351,6 +732,14 @@ void cMasterParams::showMasterScreen()
 
 void cMasterParams::showReverbScreen()
 {
+    // Master FX: the Master page's lists, which CE never has up when it gets here
+    display.setControlHide(delaySyncEnableList);
+    display.setControlHide(delaySyncRateList);
+    display.setControlHide(delayPingpongEnableList);
+    display.refreshControl(delaySyncEnableList);
+    display.refreshControl(delaySyncRateList);
+    display.refreshControl(delayPingpongEnableList);
+
     display.setControlHide(saturationList);
 
     for (uint8_t i = 0; i < 8; i++)
@@ -365,6 +754,8 @@ void cMasterParams::showReverbScreen()
     display.setControlText(label[1], "Damping");
     display.setControlText(label[2], "Predelay");
     display.setControlText(label[3], "Diffusion");
+    // Master FX
+    showMasterFxReverbWords();
     display.setControlText(label[4], "Line in");
     display.setControlText(label[5], " ");
     display.setControlText2(label[5], " ");
@@ -402,6 +793,12 @@ void cMasterParams::showReverbScreen()
     showLineInReverbSend();
 
     frameData.placesCount = 5;
+    // Master FX: the plugin's own knobs in columns 5 and 6
+    frameData.placesCount = showMasterFxOwnKnobs(masterfx::kReverb, frameData.placesCount);
+    if (selectedPlaceReverb >= frameData.placesCount)
+    {
+        selectedPlaceReverb = 0;
+    }
     frameData.startPlace = selectedPlaceReverb;
     frameData.places[0] = &framesPlaces[0][0];
     frameData.places[1] = &framesPlaces[1][0];
@@ -427,8 +824,10 @@ void cMasterParams::showReverbScreen()
     }
 
     // empty space covers
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 5 + 2, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 3 - 3, -1);
+    // Master FX: off the own knobs' columns
+    const uint8_t reverbKnobs = frameData.placesCount - 5;
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * (5 + reverbKnobs) + 2, -1);
+    display.setControlSize(blankSpaceCover[0], (800 / 8) * (3 - reverbKnobs) - 3, -1);
     display.setControlShow(blankSpaceCover[0]);
     display.refreshControl(blankSpaceCover[0]);
 
@@ -442,6 +841,16 @@ void cMasterParams::showReverbScreen()
 
 void cMasterParams::showDelayScreen()
 {
+    // Master FX: the Master page borrows these three lists, and moves PingPong
+    display.setControlData(delaySyncEnableList, &syncEnableData);
+    display.setControlData(delaySyncRateList, &syncRateData);
+    display.setControlData(delayPingpongEnableList, &pingpongEnableData);
+    if (masterFxMovedPingpong) // only after the Master page moved it: else CE's calls only
+    {
+        display.setControlPosition(delayPingpongEnableList, (800 / 8) * 0 + 2, -1);
+        masterFxMovedPingpong = false;
+    }
+
     display.setControlShow(delayPingpongEnableList);
     display.setControlShow(delaySyncEnableList);
     display.setControlShow(delaySyncRateList);
@@ -466,6 +875,8 @@ void cMasterParams::showDelayScreen()
     display.setControlText(label[3], "Time");
     display.setControlText(label[4], "Feedback");
     display.setControlText(label[5], "Filter");
+    // Master FX
+    showMasterFxDelayWords();
     display.setControlText(label[6], "Line in");
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
@@ -612,6 +1023,24 @@ void cMasterParams::showLimiterScreen()
 {
     rebuildLimiterSidechainList();
     display.setControlData(limiterSidechainList, &limiterSidechainData);
+    // Master FX: the page opens on CE's Sidechain list; a ducking plugin's Sidechain list
+    // in column 3 and its meter above Back
+    if (masterFxDucksUp)
+    {
+        masterFxDucksUp = false;
+        if (masterFxDucksInSidechain)
+        {
+            masterFxDucksInSidechain = false;
+            display.setControlData(limiterSidechainList, &limiterSidechainData);
+        }
+    }
+    masterFxMeterAt = (masterfx::canDuck() && !masterfx::canBus()) ? 7 : 3;
+    const uint8_t sidechainAt = masterFxMeterAt == 7 ? 3 : 4;
+    if (sidechainAt != masterFxSidechainListAt) // only when it moves: with Stock, CE's calls only
+    {
+        display.setControlPosition(limiterSidechainList, (800 / 8) * sidechainAt + 2, -1);
+        masterFxSidechainListAt = sidechainAt;
+    }
     display.setControlHide(delayPingpongEnableList);
     display.setControlHide(delaySyncEnableList);
     display.setControlHide(delaySyncRateList);
@@ -642,6 +1071,8 @@ void cMasterParams::showLimiterScreen()
     display.setControlText2(label[6], " ");
     display.setControlText(label[7], "Back");
     display.setControlText2(label[7], " ");
+    // Master FX
+    showMasterFxLimiterWords();
 
     resizeToDefaultMaster();
     resizeBarControl(displayMode::masterValues);
@@ -682,6 +1113,19 @@ void cMasterParams::showLimiterScreen()
     showLimiterSidechain();
 
     frameData.placesCount = 5;
+    // Master FX: the Ducks or Tracks list; the meter above Back; the plugin's own knobs
+    // in columns 5 and 6 (and 0 to 2)
+    if (masterfx::canBus() || masterFxMeterAt == 7)
+    {
+        showMasterFxDucks(true);
+    }
+    showMasterFxLimiterMeter();
+    frameData.placesCount = showMasterFxOwnKnobs(masterfx::kDynamics, frameData.placesCount);
+    if (selectedPlaceLimiter >= frameData.placesCount ||
+        (selectedPlaceLimiter == 3 && masterFxSidechainColumn() != 3))
+    {
+        selectedPlaceLimiter = 0;
+    }
     frameData.startPlace = selectedPlaceLimiter;
     frameData.places[0] = &framesPlaces[0][0];
     frameData.places[1] = &framesPlaces[1][0];
@@ -703,10 +1147,33 @@ void cMasterParams::showLimiterScreen()
     }
 
     // empty space covers
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 5 + 2, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 1) * 3 - 3, -1);
+    // Master FX: off the own knobs' columns
+    const uint8_t limiterKnobs = frameData.placesCount - 5;
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * (5 + limiterKnobs) + 2, -1);
+    if (limiterKnobs > 0)
+    {
+        display.setControlSize(blankSpaceCover[0], (800 / 8) * (3 - limiterKnobs) - 3, -1);
+    }
+    else
+    {
+        display.setControlSize(blankSpaceCover[0], (800 / 1) * 3 - 3, -1);
+    }
     display.setControlShow(blankSpaceCover[0]);
     display.refreshControl(blankSpaceCover[0]);
+    // Master FX: the meter above Back: the cover only over the empty columns before it
+    if (masterFxMeterAt == 7)
+    {
+        const int empty = 7 - (5 + limiterKnobs);
+        if (empty > 0)
+        {
+            display.setControlSize(blankSpaceCover[0], (800 / 8) * empty - 3, -1);
+        }
+        else
+        {
+            display.setControlHide(blankSpaceCover[0]);
+        }
+        display.refreshControl(blankSpaceCover[0]);
+    }
 
     display.setControlHide(blankSpaceCover[1]);
     display.setControlHide(blankSpaceCover[2]);
@@ -719,6 +1186,11 @@ void cMasterParams::showLimiterScreen()
 void cMasterParams::showLimiterAttack()
 {
     constexpr uint8_t LIMITER_ATTACK_FIELD_IDX = 0;
+    // Master FX
+    if (showMasterFxLimiterColumn(LIMITER_ATTACK_FIELD_IDX))
+    {
+        return;
+    }
 
     sprintf(limitAttackVal, "%.3fs", (float)(mtProject.values.limiterAttack / 1000.0f));
 
@@ -734,6 +1206,11 @@ void cMasterParams::showLimiterAttack()
 void cMasterParams::showLimiterRelease()
 {
     constexpr uint8_t LIMITER_RELEASE_FIELD_IDX = 1;
+    // Master FX
+    if (showMasterFxLimiterColumn(LIMITER_RELEASE_FIELD_IDX))
+    {
+        return;
+    }
 
     sprintf(limitReleaseVal, "%.3fs", (float)(mtProject.values.limiterRelease / 1000.0f));
 
@@ -749,6 +1226,11 @@ void cMasterParams::showLimiterRelease()
 void cMasterParams::showLimiterThreshold()
 {
     constexpr uint8_t LIMITER_THRESHOLD_FIELD_IDX = 2;
+    // Master FX
+    if (showMasterFxLimiterColumn(LIMITER_THRESHOLD_FIELD_IDX))
+    {
+        return;
+    }
 
     uint8_t percentValue = (mtProject.values.limiterThreshold * 100) / LIMITER_THRESHOLD_MAX;
 
@@ -767,7 +1249,8 @@ void cMasterParams::showLimiterThreshold()
 
 void cMasterParams::showLimiterGainReduce()
 {
-    constexpr uint8_t GAIN_REDUCE_FIELD_IDX = 3;
+    // Master FX: a ducking plugin's meter is above Back
+    const uint8_t GAIN_REDUCE_FIELD_IDX = masterFxMeterColumn();
 
     //	float gainReduceInDb = 10*log10f(gainReduce.value);
     //	uint8_t barValue = (gainReduce.value == 0.0f) ? 0 : map(gainReduceInDb,-20.0f, 0.0f, 0.0f,
@@ -832,13 +1315,20 @@ uint8_t cMasterParams::getLimiterSidechainVisibleIdx(uint8_t sidechainVal) const
 
 void cMasterParams::showLimiterSidechain()
 {
+    // Master FX: the Tracks list is in the control; a ducking plugin's Sidechain in column 3
+    const uint8_t sidechainColumn = masterFxSidechainColumn();
+    if (sidechainColumn == 0)
+    {
+        moveMasterFxDucks(0);
+        return;
+    }
     const uint8_t effectiveSidechain = getEffectiveLimiterSidechain();
     const uint8_t visibleIdx = getLimiterSidechainVisibleIdx(effectiveSidechain);
     display.setControlValue(limiterSidechainList, visibleIdx);
     display.refreshControl(limiterSidechainList);
 
-    display.setControlText2(label[4], limiterSidechainListTxt[effectiveSidechain]);
-    display.refreshControl(label[4]);
+    display.setControlText2(label[sidechainColumn], limiterSidechainListTxt[effectiveSidechain]);
+    display.refreshControl(label[sidechainColumn]);
 }
 
 // EQ
@@ -1060,6 +1550,13 @@ void cMasterParams::resizeBarControl(displayMode val)
     uint32_t shadow = (display.getTheme().bottomScreenShadow > 0 ? controlStyleBottomShadow : 0);
     uint32_t gradient = (display.getTheme().barShadow > 0 ? controlStyleGradient : 0);
 
+    // Master FX: column 7's bar back from the Limiter page's meter
+    if (masterFxMeterStyled) // the fill's direction only: the page shows or hides the bar as before
+    {
+        display.setRemoveControlStyle(barControl[7], controlStyleReverse_0_100);
+        display.setAddControlStyle(barControl[7], controlStyleValue_0_100);
+        masterFxMeterStyled = false;
+    }
     if (val == displayMode::masterValues)
     {
         if (!isLimiterScreen)

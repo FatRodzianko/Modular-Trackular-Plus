@@ -6,6 +6,7 @@
 #include <mtAudioExport.h>
 
 #include "fileManager.h"
+#include "masterfx/MasterFx.h"
 #include "mtAudioEngine.h"
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
@@ -171,6 +172,7 @@ elapsedMillis playheadBlinkTimer;
 
 void cPatternEditor::update()
 {
+    masterfx::started(); // the unit has started, so the project's Master FX may play
     // zarzadznie renderowaniem zaznaczenia ---------------------------
     uint8_t managerStatus = newFileManager.getStatus();
 

@@ -9,6 +9,7 @@
 * **[File Manager & File Viewer](info_viewer)**
 * **[Modular Effects (.ptfx)](modular_effects_system)**
 * **[Synth FX (.ptsfx)](synth_fx)**
+* **[Master FX (.ptmfx)](master_fx)**
 
 #### Developer & SDK Guides
 * **[Memory Map & Resource Limits](memory_map)**
@@ -17,6 +18,7 @@
 * **[Custom Synth Engine SDK (.psyn)](custom_synth_sdk)**
 * **[Modular Effects & PTFX SDK](modular_effects_system)**
 * **[Synth FX SDK (.ptsfx)](synth_fx_sdk)**
+* **[Master FX SDK (.ptmfx)](master_fx_sdk)**
 
 #### Ecosystem
 * **[Web Theme & Font Editor](https://polyend.github.io/tracker-theme-editor/)**

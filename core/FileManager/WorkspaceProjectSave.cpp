@@ -9,6 +9,7 @@
 #include "Synth.h"
 #include "fx/SynthFx.h"
 #endif
+#include "masterfx/MasterFx.h"
 
 #include <cstring>
 
@@ -123,6 +124,7 @@ void WorkspaceProjectSave::saveProjectToWorkspaceFinish()
     newFileManager.getSynth()->saveDirtyWorkspacePatches();
     synthfx::saveToWorkspace();
 #endif
+    masterfx::saveToWorkspace();
 
     if (newFileManager.getStatus() == fmSavingProjectToProjects) // przejdz do kopiowania projektu
     {
@@ -161,6 +163,10 @@ bool WorkspaceProjectSave::saveProjectToWorkspace(bool forceSaveAll)
             saveSynthPatchesToWorkspace = true;
         }
 #endif
+        if (masterfx::settingsEdited()) // master_fx.bin, as the synth patches
+        {
+            saveSynthPatchesToWorkspace = true;
+        }
         if (!saveSynthPatchesToWorkspace && !newFileManager.isProjectChanged())
         {
             return false; // nie sejwuj jesli nic nie jest zmodyfikowane

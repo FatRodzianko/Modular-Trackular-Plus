@@ -27,9 +27,16 @@
 #include "amplifier.h"
 #include "dspApplyGain.h"
 #include "dspApplyGainCopy.h"
+#include "masterfx/MasterFxDsp.h"
 
 AUDIO_CORE_RAM void AudioAmplifier::update(void)
 {
+    // Master FX ducks this track
+    if (masterFxDuck != kNoMasterFxDuck && masterfx::ducking(masterFxDuck))
+    {
+        masterFxDuckUpdate();
+        return;
+    }
     if (multiplier == MULTI_UNITYGAIN && previousMultiplier == MULTI_UNITYGAIN)
     {
         audio_block_t* block = receiveReadOnly(0);
@@ -66,6 +73,28 @@ AUDIO_CORE_RAM void AudioAmplifier::update(void)
     if (!block)
     {
         previousMultiplier = multiplier;
+    }
+#endif
+}
+
+// As update(), then the ducking plugin's gain, on a block of its own
+AUDIO_CORE_RAM void AudioAmplifier::masterFxDuckUpdate()
+{
+    audio_block_t* block = receiveWritable(0);
+    if (block)
+    {
+        if (multiplier != MULTI_UNITYGAIN || previousMultiplier != MULTI_UNITYGAIN)
+        {
+            applyGain(block->data, multiplier, previousMultiplier);
+        }
+        masterfx::duckBlock(block->data);
+        transmit(block);
+        release(block);
+    }
+#ifdef AUDIO_NULL_IS_SILENCE
+    else
+    {
+        previousMultiplier = multiplier; // as update()
     }
 #endif
 }

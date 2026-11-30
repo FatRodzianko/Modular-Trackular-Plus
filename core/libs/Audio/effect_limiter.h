@@ -49,6 +49,11 @@ class AudioEffectLimiter : public AudioStream
     bool isAverageGain;
     bool isSideChainEnable;
     bool isBlocked;
+    // Master FX: the dynamics slot's plugin runs both sides from the left object
+    void masterFxUpdate();
+    // the knobs as the setters were given them, for the plugin
+    uint16_t masterFxAttack = 300;
+    float masterFxRelease = 10.0f;
 };
 
 #endif /* LIBS_AUDIO_EFFECT_LIMITER_H_ */

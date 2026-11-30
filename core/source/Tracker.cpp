@@ -8,6 +8,7 @@
 #ifdef FEATURE_SYNTH
 #include "fx/SynthFx.h"
 #endif
+#include "masterfx/MasterFx.h"
 #include "mtAudioEngine.h"
 #include "mtAudioExport.h"
 #include "mtConfig.h"
@@ -179,6 +180,7 @@ void TrackerImpl::update()
 #ifdef FEATURE_SYNTH
     synthfx::update();
 #endif
+    masterfx::update();
     mtInterface.update();
     engine.updateSdStream();
     sequencer.update();

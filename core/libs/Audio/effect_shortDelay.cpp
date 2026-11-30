@@ -1,6 +1,7 @@
 #include "effect_shortDelay.h"
 #include <algorithm>
 #include "Audio.h"
+#include "masterfx/MasterFxDsp.h"
 #include "mtSequencer.h"
 #include "utility/dspinst.h"
 
@@ -138,6 +139,7 @@ AUDIO_CORE_FLASH void AudioEffectShortDelay::clear()
     memset(pingpongDelaylineRight, 0, MAX_DELAYLINE_LENGTH * sizeof(int16_t));
     memset(pingpongDelaylineLeft, 0, MAX_DELAYLINE_LENGTH * sizeof(int16_t));
     memset(monoDelayline, 0, MAX_DELAYLINE_LENGTH * sizeof(int16_t));
+    masterfx::delayCleared(); // Master FX: the slot's plugin starts over in the cleared buffers
     //    AudioInterrupts();
     unblockUpdate();
 }
@@ -178,7 +180,11 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
 #ifdef AUDIO_NULL_IS_SILENCE
     const bool silentInput = isZeroOrMissing(input);
     if (!noRefresh && timeInSamples >= 1 && quietSamplesCount >= timeInSamples &&
-        (lastFilterInRight | lastFilterInLeft | lastFilterInMono | lastFilterOutRight | lastFilterOutLeft | lastFilterOutMono) == 0 &&
+        // never while Master FX's delay plugin runs: it keeps its own state in these lines, and
+        // the counts and filters this test reads don't follow it
+        masterfx::activeDelay == 0 &&
+        (lastFilterInRight | lastFilterInLeft | lastFilterInMono | lastFilterOutRight |
+         lastFilterOutLeft | lastFilterOutMono) == 0 &&
         silentInput)
     {
         syncIdleMode(isPingpong != 0);
@@ -209,7 +215,29 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
 
     bool processed = false;
 
-    if (outputLeft != nullptr && outputRight != nullptr)
+    if (masterfx::activeDelay != 0) // Master FX: the delay slot's plugin instead of CE's delay
+    {
+        if (outputLeft != nullptr && outputRight != nullptr && !noRefresh)
+        {
+            const masterfx::DelayKnobs knobs{
+                timeInSamples, filterCoeffs.b1, feedback, isPingpong
+            };
+            // outputRight goes out on channel 0, so it's the effect's left
+            const bool silent = masterfx::delayProcess(knobs,
+                                                       pingpongDelaylineRight,
+                                                       pingpongDelaylineLeft,
+                                                       input != nullptr ? input->data : zeroblock,
+                                                       outputRight->data,
+                                                       outputLeft->data);
+            // what isSilent reads, for an export's tail
+            silentSamplesCount = !silent
+                                   ? 0
+                                   : std::min<uint32_t>(silentSamplesCount + AUDIO_BLOCK_SAMPLES,
+                                                        MAX_DELAYLINE_LENGTH);
+            processed = true;
+        }
+    }
+    else if (outputLeft != nullptr && outputRight != nullptr)
     {
 #ifdef AUDIO_NULL_IS_SILENCE
         int16_t* const inputData = input != nullptr ? input->data : zeroblock;

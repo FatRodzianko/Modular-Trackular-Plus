@@ -334,7 +334,7 @@ At listing: the magic and version; no unknown flags; a name and an author that e
 
 The interrupt only reads what the main loop publishes. An instance's `active` byte is set last when it is made and cleared first when it goes; on this single core the main loop never runs while the interrupt does, so a cleared instance is never running. For a knob, the main loop stores the value and then sets the knob's dirty byte; the interrupt clears the byte, reads the value and calls `set_param`.
 
-`SynthFxPlugins.cpp` reaches the card only through a small interface (`SynthFxFileIo.h`), and its tables through `core/include/pluginkit/`, so it builds and runs on a computer too.
+`SynthFxPlugins.cpp` reaches the card only through a small interface (`core/include/pluginkit/FileIo.h`, shared with Master FX), and its tables through `core/include/pluginkit/`, so it builds and runs on a computer too.
 
 ### 9.2 Memory
 

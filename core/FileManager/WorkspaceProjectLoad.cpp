@@ -8,6 +8,7 @@
 #include "Synth.h"
 #include "fx/SynthFx.h"
 #endif
+#include "masterfx/MasterFx.h"
 
 #include "log.h"
 
@@ -186,6 +187,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
     }
     synthfx::loadFromWorkspace(); // the parts' Synth FX slots, made by synthfx::update()
 #endif
+    masterfx::loadFromWorkspace(); // the Master FX slots, applied by masterfx::update()
 
     newFileManager.loadProjectValues();
 

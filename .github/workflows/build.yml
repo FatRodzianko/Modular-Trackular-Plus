@@ -70,6 +70,10 @@ jobs:
         run: |
           make ptsfx
 
+      - name: Build .ptmfx Master FX plugins
+        run: |
+          make ptmfx
+
       - name: Bundle .psyn Synth plugins
         run: |
           make psyn
@@ -101,6 +105,11 @@ jobs:
             echo "### Generated \`.ptsfx\` Synth FX Plugins (\`/System/SynthFX\`)"
             echo "\`\`\`text"
             ls -lh synth-fx-sdk/build/System/SynthFX/*.ptsfx || true
+            echo "\`\`\`"
+            echo ""
+            echo "### Generated \`.ptmfx\` Master FX Plugins (\`/System/MasterFX\`)"
+            echo "\`\`\`text"
+            ls -lh master-fx-sdk/build/System/MasterFX/*.ptmfx || true
             echo "\`\`\`"
             echo ""
             echo "### Linker Memory Usage (All 3 Devices)"
@@ -135,6 +144,8 @@ jobs:
           cp synth-plugin-sdk/build/package/LICENSE-PROPRIETARY.txt build/sd-card/System/Synths/
           mkdir -p build/sd-card/System/SynthFX
           cp synth-fx-sdk/build/System/SynthFX/*.ptsfx build/sd-card/System/SynthFX/
+          mkdir -p build/sd-card/System/MasterFX
+          cp master-fx-sdk/build/System/MasterFX/*.ptmfx build/sd-card/System/MasterFX/
 
       - name: Upload Firmware Artifacts (.ptf)
         uses: actions/upload-artifact@v4

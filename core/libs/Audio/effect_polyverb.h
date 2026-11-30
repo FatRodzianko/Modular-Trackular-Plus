@@ -47,6 +47,9 @@ class AudioEffectPolyverb : public AudioStream
         isBlockedUpdate = false;
     }
 
+    // The two 16384-sample buffers: the reverb slot's memory for a Master FX plugin
+    uint16_t* getBuffer(uint32_t which) const { return which == 0 ? buffer : buffer2; }
+
   private:
     audio_block_t* inputQueueArray[2];
     Reverb reverb;

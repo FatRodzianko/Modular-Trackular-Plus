@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 //
-// The few file operations Synth FX needs: the plugins' folder and the project's slot file.
-// The firmware implements it on CE's FileSystem (SynthFxPlatform.cpp); a host test can
-// implement it in memory.
+// The few file operations the card plugins' hosts need (Synth FX, Master FX): a plugin folder and
+// a project's settings file. The firmware implements it on CE's FileSystem (PluginCardIo.cpp); a
+// host test can implement it in memory.
 
-#ifndef SYNTH_FX_SYNTHFXFILEIO_H_
-#define SYNTH_FX_SYNTHFXFILEIO_H_
+#ifndef PLUGINKIT_FILEIO_H_
+#define PLUGINKIT_FILEIO_H_
 
 #include <cstddef>
 #include <cstdint>
 
-namespace synthfx
+namespace pluginkit
 {
 
 class FileIo
@@ -37,10 +37,14 @@ class FileIo
                         size_t nameSize) = 0;
 };
 
-// The card (SynthFxPlatform.cpp): CE's FileSystem, or nothing while the card is missing or a
-// computer has it (USB storage), when every call fails or does nothing.
+// The card (PluginCardIo.cpp): CE's FileSystem, or nothing while the card is missing or a
+// computer has it (USB storage), when every call fails or does nothing. Main loop only.
 FileIo& cardIo();
 
-} // namespace synthfx
+// The most files list() returns, and the longest name it can give
+constexpr size_t kCardListMax = 64;
+constexpr size_t kCardListNameMax = 63;
 
-#endif // SYNTH_FX_SYNTHFXFILEIO_H_
+} // namespace pluginkit
+
+#endif // PLUGINKIT_FILEIO_H_

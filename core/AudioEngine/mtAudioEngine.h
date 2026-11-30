@@ -189,6 +189,10 @@ class audioEngine
     ExportQueues* getExportQueues();
     MixerAndFxs<kVoices>* getMixerAndFx();
     AudioPlaySdWav* getSdPlayer();
+#ifdef FEATURE_SYNTH
+    // Master FX ducks synth parts at its amplifiers
+    SynthVoice* getSynthVoice() { return &synthVoice; }
+#endif
 
     friend class playerEngine;
 

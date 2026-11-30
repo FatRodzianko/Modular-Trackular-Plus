@@ -16,6 +16,8 @@ Welcome to the official documentation for **Polyend Tracker Community Edition (C
   * Overview of hot-loadable `.ptfx` Sample Editor effects and generators (`/System/Effects/*.ptfx`), bundled reference plugins, and hardware memory/cache architecture.
 * **[Synth FX - User Guide (`docs/synth_fx.md`)](synth_fx.md)**
   * Two real-time effect slots (`FX1`, `FX2`) on each synth part for every engine (`IMX`), loaded from `/System/SynthFX/*.ptsfx`, saved with the project, and the six plugins of the pack: Bit Crusher, Chorus, Distortion, Flanger, Overdrive and Phaser.
+* **[Master FX - User Guide (`docs/master_fx.md`)](master_fx.md)**
+  * The Master page's Reverb, Delay and Limiter slots, each playing CE's own effect (Stock) or a `.ptmfx` plugin from `/System/MasterFX/`, saved with the project; ducking chosen tracks from a key, compressing a group of tracks, and the ten plugins of the pack: Freeverb, Plate, Spring, Shimmer, "Gated", Reverse, Tape, BBD, Glue and Compressor.
 * **[File Manager & Built-In File Viewer (`docs/info_viewer.md`)](info_viewer.md)**
   * Commander-style 2-pane SD card File Manager (`File → File Manager`) with copy/move/rename/delete/mkdir/WAV preview, configurable confirmation modes (`Config → General → File Manager`), integrated Baseline JPEG (`800 × 390` px) & scrollable text viewer (up to `128 KB`), and inline `Config → Info` (`/System/info.txt`).
 
@@ -35,6 +37,8 @@ Welcome to the official documentation for **Polyend Tracker Community Edition (C
   * Complete C/C++ developer guide (`editor-fx-sdk/`), `PTFX_PARAM_FILE` / `PTFX_PARAM_SAVE_FILE`, `PtfxHostApi` SD & secondary WAV I/O, 472-byte `PtfxHeader` binary spec, and automatic `.ptp` effect presets across all 3 Tracker devices.
 * **[Synth FX Plugins & `.ptsfx` Developer SDK (`docs/synth_fx_sdk.md`)](synth_fx_sdk.md)**
   * C/C++ developer guide (`synth-fx-sdk/`) for position-independent real-time synth-part effects: `PtsfxHost`, the 476-byte `PtsfxHeader` binary spec, `ptsfx_builder.py`, the code/state pools, time/output/start guards, and the project's `synth_fx.bin`.
+* **[Master FX Plugins & `.ptmfx` Developer SDK (`docs/master_fx_sdk.md`)](master_fx_sdk.md)**
+  * C/C++ developer guide (`master-fx-sdk/`) for position-independent plugins in the Reverb, Delay and Limiter slots on all three devices: `PtmfxHost`, the `PtmfxHeader` binary spec, `ptmfx_builder.py`, CE's knobs and a plugin's own, ducking and bus plugins, the time and start guards, and the project's `master_fx.bin`.
 * **[Repository README - Build Instructions & PR Guidelines (`README.md`)](../README.md)**
   * Top-level build instructions, `.ptfx`/`.psyn` build commands, flashing steps, project philosophy, and contribution rules.
 

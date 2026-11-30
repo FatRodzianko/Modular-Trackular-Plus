@@ -8,6 +8,7 @@
 #include "Synth.h"
 #include "fx/SynthFx.h"
 #endif
+#include "masterfx/MasterFx.h"
 
 #include "log.h"
 
@@ -359,6 +360,14 @@ void ProjectOpen::openProjectFinish()
     newFileManager.getSynth()->copyWorkspacePatches(srcFilePath, cWorkspacePath);
     synthfx::copySettings(srcFilePath, cWorkspacePath);
 #endif
+
+    // the Master FX slots
+    snprintf(srcFilePath,
+             pathSize,
+             cProjectsPathFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    masterfx::copySettings(srcFilePath, cWorkspacePath);
 
     //-----------------------------------
 
