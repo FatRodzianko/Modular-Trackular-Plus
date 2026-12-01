@@ -2,6 +2,10 @@
 #include "fileManager.h"
 #include "mtAudioEngine.h"
 #include "samplePlayback.h"
+#if MT_HAS_SLICETHRU // MT:
+#include "mods.h"
+#include "slicethru.h"
+#endif
 
 static const uint16_t framesPlaces[7][4] = {
     { 0 + 1, 424, 800 / 8 - 2, 55 },
@@ -230,8 +234,15 @@ void cSamplePlayback::showDefaultScreen()
 
                 showSlicesEqualNumberValue();
                 showSlicesPlayThruValue();
+#if MT_HAS_SLICETHRU // MT: Slice Loop in the 5th button, which CE leaves blank here
+                modsShowSliceLoop();
+#endif
 
-                if (selectedPlace != 2 && selectedPlace != 3)
+                if (selectedPlace != 2 && selectedPlace != 3
+#if MT_HAS_SLICETHRU // MT: Slice Loop's place
+                    && !(selectedPlace == 4 && modsSliceLoopShown())
+#endif
+                )
                 {
                     selectedPlace = 2;
                 }
@@ -714,6 +725,33 @@ void cSamplePlayback::showSlicesEqualNumberValue()
     display.setControlShow(label[2]);
     display.refreshControl(label[2]);
 }
+
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+bool cSamplePlayback::modsSliceLoopShown()
+{
+    return mods::on(mods::Mod::slicethru) && loadedInstrumentType == mtSampleTypeWaveFile &&
+           slice2ndScreenActive();
+}
+
+// What plays: the slot's Loop bit, with Play Thru on.
+bool cSamplePlayback::modsSliceLoopValue()
+{
+    return editorInstrument->slicePlayThru != 0 &&
+           mods::slicethru::loopOn(mtProject.values.lastUsedInstrument);
+}
+
+void cSamplePlayback::modsShowSliceLoop()
+{
+    if (!modsSliceLoopShown())
+    {
+        return;
+    }
+    display.setControlText(label[4], "Loop");
+    display.setControlText2(label[4], modsSliceLoopValue() ? "On" : "Off");
+    display.setControlShow(label[4]);
+    display.refreshControl(label[4]);
+}
+#endif
 
 void cSamplePlayback::showSlicesPlayThruValue()
 {

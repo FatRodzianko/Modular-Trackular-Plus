@@ -728,6 +728,9 @@ free heap 76,120, max stack 7,849.
 
 ### 3.12 slicethru (Loop)
 
+- **Status:** built as Slice Loop, merged as `slicethru-1.0` (2026-12-01): emulator and release tier
+  passing, device checks passed. As built, with costs and the unit's readings:
+  [SLICETHRU_PORT_PLAN.md](SLICETHRU_PORT_PLAN.md).
 - **CE today:** Play Thru per Slice/Beat Slice instrument (`slicePlayThru`,
   `mtStructs.h` L654). That's our Thru; we drop ours.
 - **Port:** Loop only: a slice plays on and loops the whole sample until note-off.

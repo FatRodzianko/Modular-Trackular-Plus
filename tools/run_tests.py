@@ -218,6 +218,10 @@ def jobs_for(args, projects):
         # file manager on the fake card
         jobs.append(Job("templates", e / "test_templates.py", mods, args.project, synths,
                         inputs=[mods, Path(args.project), synths]))
+        # Slice Loop: looping slice notes in RAM and streamed from the card, mod Off against CE bit for
+        # bit, page 2's Loop button, and the 1.2.0 slicethru.bin import (docs/mt/SLICETHRU_PORT_PLAN.md)
+        jobs.append(Job("slicethru", e / "test_slicethru.py", mods, ref, args.project,
+                        inputs=[mods, ref, Path(args.project)]))
         # The simulator (docs/mt/SIMULATOR_STAGE1.md): the whole firmware on a virtual clock, booting as
         # the unit boots with the audio interrupt on; then an 800 BPM song of 48 patterns that must play
         # through its pattern loads, with the card mods at work. Placeholder card timing: this compares

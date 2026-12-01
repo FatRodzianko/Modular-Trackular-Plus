@@ -80,6 +80,9 @@ constexpr size_t kBuiltModCount = 0
 #if MT_HAS_TEMPLATES
                                   + 1
 #endif
+#if MT_HAS_SLICETHRU
+                                  + 1
+#endif
   ;
 
 // One byte per mod, 0 Off or 1 On, so Config list items can point at them.
@@ -192,6 +195,12 @@ void resampleRecorderStopped();
 // the project's record and marks the project changed. False if the visit is Off or the slot has
 // no button, so CE's own handling goes on.
 bool resampleSlotPressed(uint8_t slot, resample::Buttons buttons);
+#endif
+
+#if MT_HAS_SLICETHRU
+// Slice Loop's masks changed (the Sample Playback screen, or an import applied): into the project's
+// record, and the project marked changed. Main loop.
+void slicethruChanged();
 #endif
 
 // After any Config menu edit: mods' settings the menu edits directly are stored if they

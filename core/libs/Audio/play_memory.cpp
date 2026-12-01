@@ -5,6 +5,9 @@
 #include "mtAudioEngine.h"
 #include "util_math.h"
 #include <cr_section_macros.h>
+#if MT_HAS_SLICETHRU // MT:
+#include "slicethru.h"
+#endif
 
 float AudioPlayMemory::notes[NOTE_LOOKUP_SIZE];
 float AudioPlayMemory::wt32Note[NOTE_LOOKUP_SIZE];
@@ -1368,3 +1371,70 @@ float AudioPlayMemory::getChangeVolumeCoef()
 
     return volCoef;
 }
+
+#if MT_HAS_SLICETHRU // MT: Slice Loop (core/mods/slicethru.h)
+// Slice and Beat Slice note-on, after CE has set the note's points (interrupts masked). A note that
+// loops gets a Forward Loop over the whole sample: the loop starts at the sample's first frame, which
+// is minus the slice's start in the render's positions (they count from the slice's start), and ends
+// at the note's end, the sample's end. Unsigned, as CE keeps it: the render's sum wraps back to the
+// right signed position.
+AUDIO_CORE_FLASH void AudioPlayMemory::modsSliceLoopNoteOn(uint8_t instrIdx, uint16_t endSlice)
+{
+    modsSliceLoop = mods::slicethru::noteLoops(mods::on(mods::Mod::slicethru),
+                                               mods::slicethru::loopOn(instrIdx),
+                                               mtProject.instrument[instrIdx].slicePlayThru != 0,
+                                               true,
+                                               endSlice == MAX_16BIT,
+                                               reverseDirectionFlag != 0) &&
+                    (pointsInSamples.end > pointsInSamples.start);
+    if (!modsSliceLoop)
+    {
+        return;
+    }
+    constrainsInSamples.loopPoint1 = 0u - pointsInSamples.start;
+    constrainsInSamples.loopPoint2 = constrainsInSamples.endPoint;
+    constrainsInSamples.loopLength = pointsInSamples.end;
+}
+
+// A looping slice note's block. While Loop, Play Thru and the mod stay on and the note isn't reverse,
+// CE's Forward Loop render plays it. Otherwise CE's 1-Shot render: Loop switched off lets the pass
+// end at the sample's end, and reverse plays once. A streamed sample's stream starts again from the
+// sample's first frame after each jump back: the note-on's stream kept the slice's own pre-cache, and
+// would never fetch the frames between the sample's RAM head and the slice. Channel 0 tells the stream
+// at the start of the block after the jump (modsSliceLoop 2), once the other channel has read the
+// sample's last frames from the stream too; the frames after the jump are in the RAM head.
+AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::modsUpdateSliceLoop()
+{
+    if (reverseDirectionFlag || !mods::on(mods::Mod::slicethru) ||
+        !mods::slicethru::loopOn(currentInstrIdx) ||
+        mtProject.instrument[currentInstrIdx].slicePlayThru == 0)
+    {
+        return updateSingleShot();
+    }
+
+    if (modsSliceLoop == 2)
+    {
+        modsSliceLoop = 1;
+        if (currentIsStreamed && playing && channel == 0 && voiceIndex >= 0)
+        {
+            voiceStreamManager.notifyNoteOn((uint8_t)voiceIndex,
+                                            currentInstrIdx,
+                                            0,
+                                            0,
+                                            pointsInSamples.end,
+                                            pointsInSamples.end,
+                                            playModeLoopForward,
+                                            false,
+                                            pitchControl);
+        }
+    }
+
+    const int32_t before = iPitchCounter;
+    audio_block_t* block = updateLoopForwardNormal();
+    if (currentIsStreamed && playing && iPitchCounter < before && channel == 0)
+    {
+        modsSliceLoop = 2;
+    }
+    return block;
+}
+#endif

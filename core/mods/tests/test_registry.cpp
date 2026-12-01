@@ -18,6 +18,7 @@
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
 #include "synths/synthsMod.h"
+#include "slicethru.h"
 #include "templates.h"
 #include "tracklen.h"
 
@@ -138,6 +139,10 @@ const std::vector<Expected> kExpected = {
     { Mod::resample, resample::kRecord, resample::kRecordVersion, nullptr, resample::load, nullptr, nullptr,
       nullptr, nullptr },
 #endif
+#if MT_HAS_SLICETHRU
+    { Mod::slicethru, slicethru::kRecord, slicethru::kRecordVersion, nullptr, slicethru::load, slicethru::apply,
+      nullptr, nullptr, nullptr },
+#endif
 #if MT_HAS_TEMPLATES
     { Mod::templates, templates::kRecord, templates::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
       nullptr },
@@ -159,6 +164,7 @@ bool built(Mod id)
     case Mod::synthfx: return MT_HAS_SYNTHFX != 0;
     case Mod::resample: return MT_HAS_RESAMPLE != 0;
     case Mod::templates: return MT_HAS_TEMPLATES != 0;
+    case Mod::slicethru: return MT_HAS_SLICETHRU != 0;
     default: return false; // not ported, or retired
     }
 }

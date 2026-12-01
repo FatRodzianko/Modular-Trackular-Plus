@@ -87,6 +87,13 @@
 #define MT_HAS_RESAMPLE 0
 #endif
 
+#ifndef MT_HAS_SLICETHRU
+#define MT_HAS_SLICETHRU MT_MODS
+#elif !MT_MODS
+#undef MT_HAS_SLICETHRU
+#define MT_HAS_SLICETHRU 0
+#endif
+
 #ifndef MT_HAS_TEMPLATES
 #define MT_HAS_TEMPLATES MT_MODS
 #elif !MT_MODS
