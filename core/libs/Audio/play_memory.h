@@ -28,6 +28,7 @@
 #define play_memory_h_
 
 #include "AudioStream.h"
+#include "modsBuild.h" // MT:
 #include "VoiceStreamManager.h"
 #include "amplifier.h"
 #include "mtStructs.h"
@@ -251,6 +252,10 @@ class AudioPlayMemory : public AudioStream
     audio_block_t* updateBeatSlice();
     audio_block_t* updateGranular();
     audio_block_t* updateWavetable();
+#if MT_HAS_SLICETHRU // MT: Slice Loop: a looping slice note's set-up at note-on, and its render
+    void modsSliceLoopNoteOn(uint8_t instrIdx, uint16_t endSlice);
+    audio_block_t* modsUpdateSliceLoop();
+#endif
 
     // singleShot
     audio_block_t* updateSingleShotNormal();
@@ -313,6 +318,10 @@ class AudioPlayMemory : public AudioStream
     uint32_t currentPreCacheFrames = 0;
     const int16_t* currentSliceCacheAddress = nullptr;
     uint32_t currentSliceCacheFrames = 0;
+#if MT_HAS_SLICETHRU // MT: Slice Loop: 1 this note loops the whole sample (set at each slice note-on), 2 and
+    // its stream is to start again from the sample's first frame
+    uint8_t modsSliceLoop = 0;
+#endif
 
     // The not streamed read of readSampleAtRel, for the fast loops that have checked currentIsStreamed once
     static inline int16_t readRaw(const int16_t* in, int32_t relOffset)

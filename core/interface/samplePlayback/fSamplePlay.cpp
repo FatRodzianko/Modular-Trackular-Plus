@@ -5,6 +5,10 @@
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "samplePlayback/samplePlayback.h"
+#if MT_HAS_SLICETHRU // MT:
+#include "mods.h"
+#include "slicethru.h"
+#endif
 
 #include "Platform.h"
 #include "core/graphicProcessing.h"
@@ -1089,6 +1093,17 @@ static void functButton4(uint8_t state)
     {
         if (SP->sliceScreenMode2)
         {
+#if MT_HAS_SLICETHRU // MT: Slice Loop on the 5th button, as CE's Play Thru on the 4th
+            if (SP->modsSliceLoopShown() && (state == buttonPress || state == UINT8_MAX))
+            {
+                if (state == buttonPress && SP->selectedPlace == 4)
+                {
+                    SP->modsModSliceLoop(SP->modsSliceLoopValue() ? -1 : 1);
+                }
+                SP->selectedPlace = 4;
+                SP->activateLabelsBorder();
+            }
+#endif
             return;
         }
 
@@ -1311,6 +1326,13 @@ static void functEncoder(int16_t value)
                 if ((SP->editorInstrument->playMode == playModeSlice) ||
                     (SP->editorInstrument->playMode == playModeBeatSlice))
                 {
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+                    if (SP->modsSliceLoopShown())
+                    {
+                        SP->modsModSliceLoop(value);
+                        return;
+                    }
+#endif
                     changeZoom(value);
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
@@ -1402,6 +1424,12 @@ static void functLeft()
                 if (SP->sliceScreenMode2)
                 {
                     SP->selectedPlace = 2;
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+                    if (SP->modsSliceLoopShown())
+                    {
+                        SP->selectedPlace = 3;
+                    }
+#endif
                 }
                 else
                 {
@@ -1443,6 +1471,12 @@ static void functLeft()
                 if (SP->sliceScreenMode2)
                 {
                     SP->selectedPlace = 3;
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+                    if (SP->modsSliceLoopShown())
+                    {
+                        SP->selectedPlace = 4;
+                    }
+#endif
                 }
                 else
                 {
@@ -1543,6 +1577,12 @@ static void functRight()
                 (SP->editorInstrument->playMode == playModeBeatSlice))
             {
                 SP->selectedPlace = 6;
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+                if (SP->modsSliceLoopShown())
+                {
+                    SP->selectedPlace = 4;
+                }
+#endif
             }
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
@@ -1667,6 +1707,12 @@ static void functUp()
                     {
                         changeZoom(1);
                     }
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+                    else if (SP->modsSliceLoopShown())
+                    {
+                        SP->modsModSliceLoop(1);
+                    }
+#endif
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
@@ -1771,6 +1817,12 @@ static void functDown()
                     {
                         changeZoom(-1);
                     }
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+                    else if (SP->modsSliceLoopShown())
+                    {
+                        SP->modsModSliceLoop(-1);
+                    }
+#endif
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
@@ -2680,12 +2732,42 @@ void cSamplePlayback::modSlicePlayThru(int16_t val)
     else if (val < 0)
     {
         editorInstrument->slicePlayThru = 0;
+#if MT_HAS_SLICETHRU // MT: Slice Loop needs Play Thru: Off turns it Off (the mod Off keeps it)
+        if (mods::on(mods::Mod::slicethru) &&
+            mods::slicethru::setLoop(mtProject.values.lastUsedInstrument, false))
+        {
+            mods::slicethruChanged();
+        }
+#endif
     }
 
     showSlicesPlayThruValue();
+#if MT_HAS_SLICETHRU // MT:
+    modsShowSliceLoop();
+#endif
 
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
 }
+
+#if MT_HAS_SLICETHRU // MT: Slice Loop: On turns Play Thru On too
+void cSamplePlayback::modsModSliceLoop(int16_t val)
+{
+    if (val == 0)
+    {
+        return;
+    }
+    const bool on = val > 0;
+    if (on && editorInstrument->slicePlayThru == 0)
+    {
+        modSlicePlayThru(1);
+    }
+    if (mods::slicethru::setLoop(mtProject.values.lastUsedInstrument, on))
+    {
+        mods::slicethruChanged();
+    }
+    modsShowSliceLoop();
+}
+#endif
 
 void cSamplePlayback::setDefault(uint8_t pos)
 {
@@ -2699,6 +2781,12 @@ void cSamplePlayback::setDefault(uint8_t pos)
         {
             modSlicePlayThru(-1);
         }
+#if MT_HAS_SLICETHRU // MT: Slice Loop
+        else if (SP->selectedPlace == 4 && modsSliceLoopShown())
+        {
+            modsModSliceLoop(-1);
+        }
+#endif
         return;
     }
 

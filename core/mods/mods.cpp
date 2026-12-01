@@ -19,6 +19,7 @@
 #include "modsRegistry.h"
 #include "modsSwitches.h"
 #include "resample.h"
+#include "slicethru.h"
 #include "songloop.h"
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
@@ -404,6 +405,16 @@ bool resampleSlotPressed(uint8_t slot, resample::Buttons buttons)
         project::markChanged();
     }
     return true;
+}
+#endif
+
+#if MT_HAS_SLICETHRU
+void slicethruChanged()
+{
+    if (slicethru::store(projectStore))
+    {
+        project::markChanged();
+    }
 }
 #endif
 

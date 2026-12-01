@@ -15,6 +15,7 @@
 #include "masterfx.h"
 #include "modsProject.h"
 #include "resample.h"
+#include "slicethru.h"
 #include "songloop.h"
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
@@ -163,6 +164,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .init = nullptr,
     .load = resample::load,      // the recorder's buttons store the record themselves
     .apply = nullptr,
+    .reset = nullptr,
+    .storeIfEdited = nullptr,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_SLICETHRU
+  {
+    .id = Mod::slicethru,
+    .name = "Slice Loop",
+    .record = slicethru::kRecord,
+    .recordVersion = slicethru::kRecordVersion,
+    .init = nullptr,
+    .load = slicethru::load,     // the screen stores the record itself
+    .apply = slicethru::apply,   // a 1.2.0 import's Play Thru onto its instruments
     .reset = nullptr,
     .storeIfEdited = nullptr,
     .stored = nullptr,

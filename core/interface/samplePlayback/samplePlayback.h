@@ -6,6 +6,7 @@
 #include "mtSequencer.h"
 
 #include "mtStructs.h"
+#include "modsBuild.h" // MT:
 
 #undef MAX_SELECT_NODES
 #define MAX_SELECT_NODES 4
@@ -122,6 +123,12 @@ class cSamplePlayback : public ModuleBase
     void modEqualSliceNumber(int16_t val);
     void modSlicePlayThru(int16_t val);
     bool slice2ndScreenActive();
+#if MT_HAS_SLICETHRU // MT: Slice Loop on page 2's 5th button (core/mods/slicethru.h)
+    bool modsSliceLoopShown();
+    bool modsSliceLoopValue();
+    void modsShowSliceLoop();
+    void modsModSliceLoop(int16_t val);
+#endif
 
     void setDefault(uint8_t pos);
     void setDefaultStartPoint();

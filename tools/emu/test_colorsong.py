@@ -751,6 +751,10 @@ def test_real_project(mt: Path, folder: Path) -> None:
     name = "hellish downtown"
     r = ModRig(mt)
     patterns = load_project(r, folder, name)
+    # Slice Loop's import of a slicethru.bin sets CE's Play Thru in the instruments and marks the
+    # project changed once, so it gets saved (SLICETHRU_PORT_PLAN.md, import). That is the firmware's
+    # behaviour; this test is about colorsong, so the project opens here without that file.
+    r.sd.files.pop(f"Projects/{name}/slicethru.bin", None)
     slots = list(r.m.read(r.playlist, r.length))
     p = r.projects
     p.open("Projects", name)

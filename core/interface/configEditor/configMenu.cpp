@@ -134,6 +134,15 @@ const strItemTypeListTextWithAction projectResampleSetup{
 cMenuItem melProjectResample(menuProjectMods, "Resample", projectResampleDesc, menuTypeItemListTextWithAction, &projectResampleSetup);
 #endif
 
+#if MT_HAS_SLICETHRU
+const char projectSlicethruDesc[] = { "Slice Loop for this project: Loop on the Sample Playback screen's "
+                                      "second page for Slice and Beat Slice. A note plays to the sample's "
+                                      "end, then loops the whole sample. Off keeps the setting. " };
+const strItemTypeListTextWithAction projectSlicethruSetup{
+    &mods::switches[static_cast<size_t>(mods::Mod::slicethru)], 2, onOffStateTexts, mods::projectSwitchChanged };
+cMenuItem melProjectSlicethru(menuProjectMods, "Slice Loop", projectSlicethruDesc, menuTypeItemListTextWithAction, &projectSlicethruSetup);
+#endif
+
 #if MT_HAS_SONGLOOP
 const char projectSongloopDesc[] = { "Song Loop for this project, by P-N-E-M: on the Song screen with Rec "
                                      "on, Shift + Down selects a block of positions and Play Selection "
@@ -502,6 +511,15 @@ const char modsResampleDesc[] = { "Whether new projects start with Resample on. 
 const strItemTypeListTextWithAction modsResampleSetup{
     &mods::defaults[static_cast<size_t>(mods::Mod::resample)], 2, onOffStateTexts, mods::defaultsChanged };
 cMenuItem melModsResample(menuMods, "Resample", modsResampleDesc, menuTypeItemListTextWithAction, &modsResampleSetup);
+#endif
+
+#if MT_HAS_SLICETHRU
+const char modsSlicethruDesc[] = { "Whether new projects start with Slice Loop on. Each project has its own "
+                                   "switch in Project Settings > Mods. Slice Loop: a slice plays on and "
+                                   "loops the whole sample. " };
+const strItemTypeListTextWithAction modsSlicethruSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::slicethru)], 2, onOffStateTexts, mods::defaultsChanged };
+cMenuItem melModsSlicethru(menuMods, "Slice Loop", modsSlicethruDesc, menuTypeItemListTextWithAction, &modsSlicethruSetup);
 #endif
 
 #if MT_HAS_SONGLOOP
