@@ -251,6 +251,9 @@ class AudioPlayMemory : public AudioStream
     audio_block_t* updateBeatSlice();
     audio_block_t* updateGranular();
     audio_block_t* updateWavetable();
+    // Slice and Beat Slice with Play Thru set to Loop
+    void setSliceLoop(uint8_t instrIdx, uint16_t endSlice);
+    audio_block_t* updateSliceLoop();
 
     // singleShot
     audio_block_t* updateSingleShotNormal();
@@ -313,6 +316,9 @@ class AudioPlayMemory : public AudioStream
     uint32_t currentPreCacheFrames = 0;
     const int16_t* currentSliceCacheAddress = nullptr;
     uint32_t currentSliceCacheFrames = 0;
+    // Play Thru Loop: 1 this slice note loops the whole sample (set at each slice note-on), 2 and
+    // its stream is to start again from the sample's first frame at the start of the next block
+    uint8_t sliceLoop = 0;
 
     // The not streamed read of readSampleAtRel, for the fast loops that have checked currentIsStreamed once
     static inline int16_t readRaw(const int16_t* in, int32_t relOffset)

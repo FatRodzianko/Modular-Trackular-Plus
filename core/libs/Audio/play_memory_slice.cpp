@@ -78,6 +78,8 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playSlice(uint8_t instrIdx, int8_t note)
     length = currentSampleLength - pointsInSamples.start;
     iPitchCounter = reverseDirectionFlag ? constrainsInSamples.endPoint - 1 : 0;
 
+    setSliceLoop(instrIdx, endSlice);
+
     if (currentIsStreamed)
     {
         if (!reverseDirectionFlag && mtProject.instrument[instrIdx].sliceNumber > 0)
@@ -113,5 +115,9 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playSlice(uint8_t instrIdx, int8_t note)
 
 AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSlice()
 {
+    if (sliceLoop)
+    {
+        return updateSliceLoop();
+    }
     return updateSingleShot();
 }

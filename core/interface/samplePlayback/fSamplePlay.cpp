@@ -993,7 +993,10 @@ static void functButton3(uint8_t state)
             {
                 if (state == buttonPress && SP->selectedPlace == 3)
                 {
-                    SP->modSlicePlayThru(SP->editorInstrument->slicePlayThru ? -1 : 1);
+                    // Off -> On -> Loop -> Off
+                    SP->modSlicePlayThru(SP->editorInstrument->slicePlayThru >= slicePlayThruLoop
+                                           ? -slicePlayThruLoop
+                                           : 1);
                 }
                 SP->selectedPlace = 3;
                 SP->activateLabelsBorder();
@@ -2673,14 +2676,16 @@ void cSamplePlayback::modEqualSliceNumber(int16_t val)
 
 void cSamplePlayback::modSlicePlayThru(int16_t val)
 {
-    if (val > 0)
+    int16_t value = editorInstrument->slicePlayThru + val;
+    if (value > slicePlayThruLoop)
     {
-        editorInstrument->slicePlayThru = 1;
+        value = slicePlayThruLoop;
     }
-    else if (val < 0)
+    else if (value < 0)
     {
-        editorInstrument->slicePlayThru = 0;
+        value = 0;
     }
+    editorInstrument->slicePlayThru = static_cast<uint8_t>(value);
 
     showSlicesPlayThruValue();
 
@@ -2697,7 +2702,7 @@ void cSamplePlayback::setDefault(uint8_t pos)
         }
         else if (SP->selectedPlace == 3)
         {
-            modSlicePlayThru(-1);
+            modSlicePlayThru(-slicePlayThruLoop);
         }
         return;
     }

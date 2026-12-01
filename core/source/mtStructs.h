@@ -397,6 +397,14 @@ enum instrumentPlayMode
     playModeCount
 };
 
+// strInstrument::slicePlayThru, for Slice and Beat Slice
+enum slicePlayThruMode
+{
+    slicePlayThruOff = 0,  // a slice stops at the next slice
+    slicePlayThruOn = 1,   // a slice plays on to the sample's end
+    slicePlayThruLoop = 2, // a slice plays on, then the whole sample loops until note-off
+};
+
 enum mtSampleType
 {
     mtSampleTypeWaveFile,
@@ -657,7 +665,8 @@ struct strInstrument
     int16_t panning; // = 50;
 
     uint8_t delaySend;
-    uint8_t slicePlayThru; // 0 = stop at next slice (default), 1 = play through to sample end
+    uint8_t slicePlayThru; // 0 = stop at next slice (default), 1 = play through to sample end,
+                           // 2 = play through, then loop the whole sample until note-off
 
     uint16_t slices[MAX_SLICE_NUMBER];
     uint8_t sliceNumber;

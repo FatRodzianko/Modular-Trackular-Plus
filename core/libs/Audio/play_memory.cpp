@@ -1368,3 +1368,64 @@ float AudioPlayMemory::getChangeVolumeCoef()
 
     return volCoef;
 }
+
+// Slice and Beat Slice note-on, after the note's points are set (interrupts masked). With Play
+// Thru set to Loop, a note that plays to the sample's end gets a Forward Loop over the whole
+// sample: the loop starts at the sample's first frame, which is minus the slice's start in the
+// render's positions (they count from the slice's start), and ends at the note's end, the sample's
+// end. Unsigned, as the loop points are kept: the render's sum wraps back to the right signed
+// position. Reverse plays once.
+AUDIO_CORE_FLASH void AudioPlayMemory::setSliceLoop(uint8_t instrIdx, uint16_t endSlice)
+{
+    sliceLoop = mtProject.instrument[instrIdx].slicePlayThru == slicePlayThruLoop &&
+                endSlice == MAX_16BIT && !reverseDirectionFlag &&
+                pointsInSamples.end > pointsInSamples.start;
+    if (!sliceLoop)
+    {
+        return;
+    }
+    constrainsInSamples.loopPoint1 = 0u - pointsInSamples.start;
+    constrainsInSamples.loopPoint2 = constrainsInSamples.endPoint;
+    constrainsInSamples.loopLength = pointsInSamples.end;
+}
+
+// A looping slice note's block. While Play Thru stays on Loop and the note isn't reversed, the
+// Forward Loop render plays it. Otherwise the 1-Shot render: Loop switched off lets the pass end at
+// the sample's end, and reverse plays once. A streamed sample's stream starts again from the
+// sample's first frame after each jump back: the note-on's stream kept the slice's own pre-cache,
+// and would never fetch the frames between the sample's RAM head and the slice. Channel 0 tells the
+// stream at the start of the block after the jump (sliceLoop 2), once the other channel has read
+// the sample's last frames from the stream too; the frames after the jump are in the RAM head.
+AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSliceLoop()
+{
+    if (reverseDirectionFlag ||
+        mtProject.instrument[currentInstrIdx].slicePlayThru != slicePlayThruLoop)
+    {
+        return updateSingleShot();
+    }
+
+    if (sliceLoop == 2)
+    {
+        sliceLoop = 1;
+        if (currentIsStreamed && playing && channel == 0 && voiceIndex >= 0)
+        {
+            voiceStreamManager.notifyNoteOn((uint8_t)voiceIndex,
+                                            currentInstrIdx,
+                                            0,
+                                            0,
+                                            pointsInSamples.end,
+                                            pointsInSamples.end,
+                                            playModeLoopForward,
+                                            false,
+                                            pitchControl);
+        }
+    }
+
+    const int32_t before = iPitchCounter;
+    audio_block_t* block = updateLoopForwardNormal();
+    if (currentIsStreamed && playing && iPitchCounter < before && channel == 0)
+    {
+        sliceLoop = 2;
+    }
+    return block;
+}
