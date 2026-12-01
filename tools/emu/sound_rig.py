@@ -244,6 +244,11 @@ class SoundRig:
         self.failures = []
         self.interrupts = {"disable": 0, "enable": 0}
         self.audio_masked = False
+        # Since CE's 8b93554 the IMX's disableAudioInterrupt counts and enableAudioInterrupt unmasks only
+        # when the count is back to 0 (platforms/imx/source/interruptsControl.cpp, s_audioIrqDisableCount),
+        # so nested pairs keep the mask. Before it, any enable unmasked.
+        self.audio_mask_depth = 0
+        self.audio_mask_nests = any("s_audioIrqDisableCount" in n for n in self.syms)
         self.heap_base = self.heap_brk = SCRATCH + 0x400000
         self.heap_peak = 0
 
@@ -354,7 +359,13 @@ class SoundRig:
         def counted(kind):
             def f(mm):
                 self.interrupts[kind] += 1
-                self.audio_masked = kind == "disable"
+                if not self.audio_mask_nests:
+                    self.audio_mask_depth = 1 if kind == "disable" else 0
+                elif kind == "disable":
+                    self.audio_mask_depth += 1
+                elif self.audio_mask_depth > 0:
+                    self.audio_mask_depth -= 1
+                self.audio_masked = self.audio_mask_depth > 0
                 return 0
             return f
         for name, s in self.syms.items():

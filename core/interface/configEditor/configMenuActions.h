@@ -23,8 +23,6 @@ void setMaxTracks();
 void setMetronomValues();
 void setSlaveClockCompValue();
 
-void openCreditsAction();
-
 void startFileTransferMode();
 
 void setFunctionKey1();

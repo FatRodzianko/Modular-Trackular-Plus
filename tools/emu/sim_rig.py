@@ -432,7 +432,11 @@ class Sim(BootRig):
                 # no USB host attached (isUsbAudioOutputActive, audio_unified.c), as in the simulator.
                 # Older images have no such slot.
                 **({"isOutputActive": idle("no USB host", 0)}
-                   if any(s.method == "isOutputActive" for s in slots(self.m.elf, CLASSES["UsbAudio"])) else {})}),
+                   if any(s.method == "isOutputActive" for s in slots(self.m.elf, CLASSES["UsbAudio"])) else {}),
+                # CE db397a4: Interface::update and refreshOutputSourceOutsideTheRecorder ask it; the IMX
+                # answers false with no USB host attached (isUsbAudioInputActive, audio_unified.c).
+                **({"isInputActive": idle("no USB host", 0)}
+                   if any(s.method == "isInputActive" for s in slots(self.m.elf, CLASSES["UsbAudio"])) else {})}),
             "getUartMidi": uart,
             "getUsbMidi": usb_midi,
             "getConfigManager": self._object("ConfigManager", {"readData": idle("as boot_rig.py: 0"),

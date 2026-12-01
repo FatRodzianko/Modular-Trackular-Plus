@@ -137,6 +137,8 @@ class SongRig:
         self.block = 0
         self.in_main = False
         self.interrupts_off = False
+        self.mask_depth = 0
+        self.mask_nests = any("s_audioIrqDisableCount" in n for n in m.elf.symbols)
         self.held: set[str] = set()
         self.last_loaded = 1
         self.preloaded = 0
@@ -217,7 +219,15 @@ class SongRig:
         return 1
 
     def _interrupts(self, off: bool) -> int:
-        self.interrupts_off = off
+        # Since CE's 8b93554 the mask nests (interruptsControl.cpp's s_audioIrqDisableCount): enable
+        # unmasks only once every disable has its enable. Before it, any enable unmasked.
+        if not self.mask_nests:
+            self.mask_depth = 1 if off else 0
+        elif off:
+            self.mask_depth += 1
+        elif self.mask_depth > 0:
+            self.mask_depth -= 1
+        self.interrupts_off = self.mask_depth > 0
         return 0
 
     # -- CE's fields, found through CE's own functions -----------------------------------

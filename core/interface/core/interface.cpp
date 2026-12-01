@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "core/interface.h"
+#include "SdPaths.h"
 #include "ThemeManager.h"
 #include "configEditor/configEditor.h"
 #include "configEditor/configMenuActions.h"
@@ -135,6 +136,22 @@ void Interface::begin(Platform* platform, Synth* synth)
 void Interface::update()
 {
     processOperatingMode();
+
+    if (platform != nullptr)
+    {
+        Usb* usb = platform->getUsb();
+        UsbAudio* usbAudio = platform->getUsbAudio();
+        const bool usbAudioInputActive =
+          usb != nullptr && usb->isAttached() && usbAudio != nullptr && usbAudio->isInputActive();
+        if (usbAudioInputActive != lastUsbAudioInputActive)
+        {
+            lastUsbAudioInputActive = usbAudioInputActive;
+            if (!isOnScreenModule(&sampleRecorder))
+            {
+                engine.refreshOutputSourceOutsideTheRecorder();
+            }
+        }
+    }
 
     if (onScreenModule != nullptr && onScreenModule->moduleRefresh)
         onScreenModule->update();
@@ -271,6 +288,12 @@ void Interface::processStartScreen()
 #endif
             activateModule(&patternEditor, 0);
             unmuteAudioOutByKey();
+
+            if (!SdPaths::isSystemContentCurrent(fileSystem))
+            {
+                mtPopups.show(
+                  0, "SD /System/ content outdated", "Please update from Tracker CE", 5);
+            }
 
 #ifdef TRACKER_MINI
             platform->getBattery()->enableMonitoring();

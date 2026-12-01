@@ -164,10 +164,14 @@ bool FileOpsWorker::isProtectedPath(const char* relPath, const char* activeProje
             {
                 return true;
             }
-            // Path is inside active project
+            // Path is inside active project (allow managing the non-audio nforead marker)
             if (projLen < pathLen && strncasecmp(norm, normProj, projLen) == 0 &&
                 norm[projLen] == '/')
             {
+                if (strcasecmp(norm + projLen + 1, "nforead") == 0)
+                {
+                    return false;
+                }
                 return true;
             }
         }
