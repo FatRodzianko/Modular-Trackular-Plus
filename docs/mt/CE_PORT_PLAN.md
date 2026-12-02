@@ -545,16 +545,33 @@ Settings > Mods and Config > Mods.
 
 ### 3.7 legato
 
-- **What it does:** G = legato order only on MIDI and synth tracks: the new note's
-  note-on before the old note's note-off (no portamento CCs, your call).
-- **Hooks:** the note path in `play_microStep`, around `sendNoteOff` (L2472) and
-  `sendNoteOn` (L2421): swap the order for a step with G when on.
-- **Bonus on CE:** the Synth SDK decides legato from note order (`isLegatoStep`
-  from `hadHeldNote`, `SynthVoiceSDK.h` L340), so the order change also gives CE's
-  own engines and ours their legato behaviour without more code.
-- **Tests:** emulator: MIDI byte order; synth note events. Sound test stage 1 comes with
-  this mod (envelopes and Off = CE on all engines, [plan](SOUND_TEST_PLAN.md)).
-- **Hardware:** MIDI to an external synth; a synth track with Glide Mode.
+- **What it does:** G (any value) = legato order only on MIDI and synth notes: the new note's
+  note-on before the old note's note-off (no portamento CCs, your call, 2026-10-22). CE does nothing
+  with G on MIDI and synth notes; on sample notes G stays CE's glide.
+- **CE today:** no legato FX. Synth parts have Glide Mode (Always, Overlap, Legato, Legato O.) and the
+  Synth SDK decides `isLegatoStep` from a held note, but CE's sequencer always sends the old note's
+  note-off first, so neither can happen from a pattern.
+- **Hook:** `Sequencer::play_microStep` (audio interrupt, ITCM). At the note-off before a new note,
+  a legato step keeps a copy of the old note in a local and skips the note-off; just before the
+  note-on it checks again (Random note, Random instrument and transpose may have changed the step):
+  same pitch and channel, or no longer legato, sends the note-off first; otherwise after the note-on.
+  A guard at the end of the step block sends a copy left over. Rule: `core/mods/legato.h` (`holds`,
+  `sendsAfter`): the old note still sounding (`noteOpen`), G in FX1 or FX2, both MIDI or the same
+  synth instrument, no Chord or Arp in either.
+- **Data:** none. The switch is in record 0 (id 8, as the 1.2.0 web patcher's bit); old projects
+  open with it Off. Config -> Mods and Project Settings -> Mods have a "Legato" line.
+- **Memory** (against modular 38b6055f): flash +1,016 B, ITCM +480 B, DTCM +56 B (the two menu
+  items), OCRAM and SDRAM 0. No state: the copy is a local.
+- **Tests:** host `test_legato.cpp` (the rule). Emulator `test_legato.py`: CE's real sequencer and
+  sendNoteOn/Off, caught at sendMidiNoteOn/Off: Off and On-without-G as plain CE message for message
+  on random patterns with every FX; with G each block plain CE's messages reordered, nothing more
+  left on after Stop; every legato and CE-order case, Micro-move, Random note, Chance, song mode, a
+  looping pattern, two tracks on one channel; the Config items. `test_legato_sound.py`: the two
+  orders into CE's synth host and every engine, Polyphony 1 (WAVE and PHASE also in Glide Mode
+  Legato): the G note keeps sounding after the old note's late note-off and ends with its own.
+- **Hardware:** MIDI to an external mono synth; a synth part with Polyphony 1 and Glide Mode Legato;
+  Stop, mute and a pattern change mid-phrase; Off; the Profiler.
+- **User page:** [docs/mods/legato.md](../mods/legato.md).
 - **Effort:** S–M.
 
 ### 3.8 interpolate

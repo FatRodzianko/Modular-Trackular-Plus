@@ -9,6 +9,7 @@
 #include "mtAudioEngine.h"
 #include "mtSequencer.h"
 #include "mtStructs.h"
+#include "legato.h" // MT:
 #include "songloop.h" // MT:
 #include "swing.h" // MT:
 #include "tracklen.h" // MT:
@@ -46,6 +47,27 @@ cSampleRecorder* SR = &sampleRecorder;
 #include "performanceMode/performanceMode.h"
 extern cPerformanceMode performanceMode;
 static cPerformanceMode* PM = &performanceMode;
+
+#if MT_HAS_LEGATO // MT: Legato: what its rule needs from a step (audio interrupt)
+static AUDIO_CORE_RAM mods::legato::Note legatoNote(
+  const Sequencer::strPlayer::strPlayerTrack::strSendStep& step)
+{
+    using Fx = Sequencer::strFxConsts;
+    const bool midi = isMidiInstrument(step.instrument);
+    const bool synth = !midi && isSynthInstrument(step.instrument);
+    mods::legato::Note n{};
+    n.note = step.note;
+    n.instrument = step.instrument;
+    n.kind = midi ? mods::legato::Kind::midi : synth ? mods::legato::Kind::synth : mods::legato::Kind::other;
+    n.channel = (midi || synth) ? static_cast<uint8_t>(instrumentIdxToMidiChannel(step.instrument)) : 0;
+    for (const auto& f : step.fx)
+    {
+        n.glide = n.glide || f.type == Fx::FX_TYPE_GLIDE;
+        n.chord = n.chord || f.type == Fx::FX_TYPE_MIDI_CHORD || f.type == Fx::FX_TYPE_ARP;
+    }
+    return n;
+}
+#endif
 
 #if MT_HAS_TRACKLEN // MT: Variable Track Length
 // The length a track plays, with the mod on, from the audio interrupt's copy.
@@ -903,8 +925,23 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     // **************************
     if (startStep && !playerRow.recOpen)
     {
+#if MT_HAS_LEGATO // MT: Legato: the old note kept sounding until after the new note-on
+        bool legatoHeld = false;
+        strPlayer::strPlayerTrack::strSendStep legatoOld;
+#endif
         if (playerRow.stepOpen && playerRow.stepToSend.note >= 0)
         {
+#if MT_HAS_LEGATO // MT: Legato: a G note keeps the old note; its note-off goes after the note-on
+            legatoHeld = mods::on(mods::Mod::legato) &&
+                         mods::legato::holds(legatoNote(playerRow.stepToSend),
+                                             legatoNote(playerRow.stepSent),
+                                             playerRow.noteOpen);
+            if (legatoHeld)
+            {
+                legatoOld = playerRow.stepSent;
+            }
+            else
+#endif
             // looks weird but keeps logic from commit
             // "Send NOTE OFF to held MIDI notes on track when track muted or sample played"
             if (isMidiInstrument(playerRow.stepToSend.instrument) ||
@@ -1095,7 +1132,22 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                 stepToSend.note = clamp<int>(stepToSend.note + playerRow.tuneMidi.tune, 0, 127);
             }
 
+#if MT_HAS_LEGATO // MT: Legato: same pitch, or the step changed since: note-off first, as CE
+            if (legatoHeld &&
+                !mods::legato::sendsAfter(legatoNote(stepToSend), legatoNote(legatoOld)))
+            {
+                sendNoteOff(row, &legatoOld);
+                legatoHeld = false;
+            }
+#endif
             sendNoteOn(row, &stepToSend);
+#if MT_HAS_LEGATO // MT: Legato: the old note's note-off after the new note-on
+            if (legatoHeld)
+            {
+                sendNoteOff(row, &legatoOld);
+                legatoHeld = false;
+            }
+#endif
 
             playerRow.stepOpen = 1;
             playerRow.noteOpen = 1;
@@ -1114,6 +1166,12 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
 
             playerRow.stepSent = playerRow.stepToSend;
         }
+#if MT_HAS_LEGATO // MT: Legato: a kept note never outlives its step (not expected to happen)
+        if (legatoHeld)
+        {
+            sendNoteOff(row, &legatoOld);
+        }
+#endif
     }
 
     // **************************

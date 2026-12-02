@@ -10,6 +10,7 @@
 #include "colorsong.h"
 #include "copypattern.h"
 #include "humanize.h"
+#include "legato.h"
 #include "masterfx.h"
 #include "modsProject.h"
 #include "modsStore.h"
@@ -143,6 +144,10 @@ const std::vector<Expected> kExpected = {
     { Mod::slicethru, slicethru::kRecord, slicethru::kRecordVersion, nullptr, slicethru::load, slicethru::apply,
       nullptr, nullptr, nullptr },
 #endif
+#if MT_HAS_LEGATO
+    { Mod::legato, legato::kRecord, legato::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
+      nullptr },
+#endif
 #if MT_HAS_TEMPLATES
     { Mod::templates, templates::kRecord, templates::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
       nullptr },
@@ -165,6 +170,7 @@ bool built(Mod id)
     case Mod::resample: return MT_HAS_RESAMPLE != 0;
     case Mod::templates: return MT_HAS_TEMPLATES != 0;
     case Mod::slicethru: return MT_HAS_SLICETHRU != 0;
+    case Mod::legato: return MT_HAS_LEGATO != 0;
     default: return false; // not ported, or retired
     }
 }

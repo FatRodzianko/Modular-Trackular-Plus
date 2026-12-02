@@ -116,6 +116,15 @@ const strItemTypeListTextWithAction projectHumanizeSetup{
 cMenuItem melProjectHumanize(menuProjectMods, "Humanize", projectHumanizeDesc, menuTypeItemListTextWithAction, &projectHumanizeSetup);
 #endif
 
+#if MT_HAS_LEGATO
+const char projectLegatoDesc[] = { "Legato for this project: a Glide FX on a MIDI or synth note sends "
+                                   "its note-on before the track's previous note-off, so a mono synth "
+                                   "slides or keeps its envelopes going. " };
+const strItemTypeListTextWithAction projectLegatoSetup{
+    &mods::switches[static_cast<size_t>(mods::Mod::legato)], 2, onOffStateTexts, mods::projectSwitchChanged };
+cMenuItem melProjectLegato(menuProjectMods, "Legato", projectLegatoDesc, menuTypeItemListTextWithAction, &projectLegatoSetup);
+#endif
+
 #if MT_HAS_MASTERFX
 const char projectMasterfxDesc[] = { "Master FX for this project: other reverbs and delays, chosen on the "
                                      "Master screen or in Project Settings > Master FX. Off plays CE's own "
@@ -502,6 +511,15 @@ const char modsHumanizeDesc[] = { "Whether new projects start with Humanize on. 
 const strItemTypeListTextWithAction modsHumanizeSetup{
     &mods::defaults[static_cast<size_t>(mods::Mod::humanize)], 2, onOffStateTexts, mods::defaultsChanged };
 cMenuItem melModsHumanize(menuMods, "Humanize", modsHumanizeDesc, menuTypeItemListTextWithAction, &modsHumanizeSetup);
+#endif
+
+#if MT_HAS_LEGATO
+const char modsLegatoDesc[] = { "Whether new projects start with Legato on. Each project has its own "
+                                "switch in Project Settings > Mods. Legato: a Glide FX on a MIDI or "
+                                "synth note plays it legato. " };
+const strItemTypeListTextWithAction modsLegatoSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::legato)], 2, onOffStateTexts, mods::defaultsChanged };
+cMenuItem melModsLegato(menuMods, "Legato", modsLegatoDesc, menuTypeItemListTextWithAction, &modsLegatoSetup);
 #endif
 
 #if MT_HAS_MASTERFX

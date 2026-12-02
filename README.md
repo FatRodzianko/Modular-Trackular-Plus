@@ -27,13 +27,14 @@ Off/On switch, so there's no separate build for each mix of mods.
 | **[Synth FX](docs/mods/synthfx.md)** | Two effect slots, FX1 then FX2, on each synth part, every engine (CE's eight, WAVE, PHASE and DCO6). Each slot picks a plugin (`.ptsfx`) from `/SynthFX/` on the card; the firmware writes its default pack there (Overdrive, Distortion, Bit Crusher, Chorus, Flanger, Phaser; [what each does](docs/mods/synthfx.md#the-default-plugins)), and anyone can build more ([docs/synthfx_plugins.md](docs/synthfx_plugins.md)). In the patch editor, button 3 shows the part's slots and the plugin's knobs. The slots belong to the part, not the patch, so loading another patch keeps them, and they are saved with the project; an old WAVE or PHASE patch has its own effects moved into the slots. On PERC the effects reach the main output, not its sends. The Distortion and Phaser cost the most CPU: 8 DIRT voices with both on every part reach about 95 %. A slot always runs on the part, after the engine; WAVE's old Placement Pre is gone, and a project saved with it opens with those slots on the part. | Patch editor → button 3 |
 | **[Project Templates](docs/mods/templates.md)** | A Templates button on the File screen. Save as Template saves a copy of your project in `/Templates` and keeps you in your project; Notes chooses whether the copy keeps your patterns or starts with one empty pattern. New from Template starts a new, unnamed project from one: settings, track names, BPM, synth patches, samples, Master FX and which mods are on. One switch for the whole unit. | Config → Mods → Templates |
 | **[Slice Loop](docs/mods/slicethru.md)** | A Loop button next to CE's Play Thru on page 2 of the Sample Playback screen, for Slice and Beat Slice instruments. With Loop on, a slice plays on to the end of the sample, then loops the whole sample until the note ends. Reverse plays once. Loop needs Play Thru, so turning one on or off follows the other. Set per instrument and saved with the project; a 1.2.0 project that used Beat Slice Thru keeps its Thru and Loop. | Sample Playback → page 2 → Loop |
+| **[Legato](docs/mods/legato.md)** | A Glide FX (`G`, any value) on a MIDI or synth note plays it legato: the new note-on goes before the track's previous note-off, so a mono synth slides into the note or keeps its envelopes going. A Tracker synth does it with Polyphony 1 and Glide Mode Legato or Legato O. No CC is sent. Same pitch, Chord, Arp, an ended note or a different kind of instrument keep CE's order. Sample notes keep CE's glide. | On/Off only |
 
 Every mod is tested on hardware.
 
 The chord inversions ([which value plays which chord](docs/mods/chords.md)) and conditional trigs
 from the 1.2.0 mods are now part of CE itself, though CE's conditions differ, so a 1.2.0 project's
 conditional trigs read as CE's. Still to port, with no
-dates: Legato, FX Interpolation,
+dates: FX Interpolation,
 the pad visualizer, slice Loop and live resampling. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_PORT_PLAN.md).
 
 ## Turning mods on and off

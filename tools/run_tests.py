@@ -128,6 +128,8 @@ def jobs_for(args, projects):
         Job("tracklen", e / "test_tracklen.py", mods, ref, inputs=both),
         Job("copypattern", e / "test_copypattern.py", mods, ref, inputs=both),
         Job("songloop", e / "test_songloop.py", mods, ref, inputs=both),
+        Job("legato", e / "test_legato.py", mods, ref, inputs=both),
+        Job("legato sound", e / "test_legato_sound.py", mods, inputs=[mods, ROOT / "build" / "Synths"]),
         Job("resample", e / "test_resample.py", mods, ref, inputs=both),
         Job("sound rig", e / "test_sound_rig.py", mods, ref, inputs=both),
         # the simulator's clock on synthetic code, no firmware (docs/mt/SIMULATOR_STAGE1.md 2.4)
