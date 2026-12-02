@@ -125,15 +125,27 @@ def main():
         r.beat()
         r.loop()
         r.interrupt()
+    # Every switch On for the Stop only, so the line has to list them all; put back after
+    switches = r.syms["_ZN4mods8switchesE"]
+    defaults = r.syms["_ZN4mods8defaultsE"]
+    saved = (bytes(r.m.read(switches.addr, switches.size)), bytes(r.m.read(defaults.addr, defaults.size)))
+    r.m.write(switches.addr, b"" * switches.size)
+    r.m.write(defaults.addr, b"" * defaults.size)
     r.press(PLAY)
     r.loop()
     r.interrupt()
     r.release(PLAY)
     for _ in range(4):
         r.loop()
+    r.m.write(switches.addr, saved[0])
+    r.m.write(defaults.addr, saved[1])
     log = r.log()
     print("     " + log.strip())
     check(log.startswith("play ") and "Audio interrupt" in log and "voices" in log, "Stop writes the Play's line")
+    check(', project "' in log and "Polyphony " in log, "the line names the project and each part's Polyphony")
+    names = ("Humanize", "Global Swing", "Master FX", "Color Song", "Synths", "Synth FX", "Templates")
+    check("mods on: " in log and all(n in log.split(". Master FX")[0] for n in names),
+          "and lists the mods that are On, by the names Config shows")
 
     # The main loop stalls while playing, with the interrupt looking active
     r.press(PLAY)
