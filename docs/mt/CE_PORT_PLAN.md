@@ -545,6 +545,8 @@ Settings > Mods and Config > Mods.
 
 ### 3.7 legato
 
+- **Status:** built as Legato, merged as `legato-1.0` (2026-12-02): emulator and release tier
+  (66 of 66) passing, device checks passed (below).
 - **What it does:** G (any value) = legato order only on MIDI and synth notes: the new note's
   note-on before the old note's note-off (no portamento CCs, your call, 2026-10-22). CE does nothing
   with G on MIDI and synth notes; on sample notes G stays CE's glide.
@@ -569,8 +571,13 @@ Settings > Mods and Config > Mods.
   looping pattern, two tracks on one channel; the Config items. `test_legato_sound.py`: the two
   orders into CE's synth host and every engine, Polyphony 1 (WAVE and PHASE also in Glide Mode
   Legato): the G note keeps sounding after the old note's late note-off and ends with its own.
-- **Hardware:** MIDI to an external mono synth; a synth part with Polyphony 1 and Glide Mode Legato;
-  Stop, mute and a pattern change mid-phrase; Off; the Profiler.
+- **Hardware** (2026-12-02, recorder build, projects LG1-LG4 from
+  `tools/emu/make_legato_test_projects.py`): all passed. A WAVE part with Polyphony 1 and Glide Mode
+  Legato glides on the G steps and starts fresh without G, at the same pitch, and after a Gate or
+  OFF; Stop and mute end notes; Always and Overlap restart the envelopes; Off plays as CE. Worst
+  case, 16 tracks with G on every step at 200 BPM: On 19 % average and 30 % slowest of the audio
+  interrupt, Off 19 % and 31-32 %, no block over time. Not on the unit, emulator only: a Song mode
+  pattern change in the middle of a slide.
 - **User page:** [docs/mods/legato.md](../mods/legato.md).
 - **Effort:** S–M.
 
