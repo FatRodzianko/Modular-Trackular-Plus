@@ -15,6 +15,7 @@
 #include "masterfx/masterfxPlugins.h"
 #include "masterfxDsp.h"
 #include "mods.h"
+#include "modsRegistry.h"
 #include "mtSequencer.h"
 #include "modsSwitches.h"
 
@@ -23,6 +24,8 @@
 #include <cstdio>
 #include <cstring>
 #include <malloc.h>
+
+extern strMtProject mtProject;
 
 extern "C"
 {
@@ -312,18 +315,56 @@ void describeRecord()
     textWaiting = used > 0;
 }
 
+// The mods that are On, by the names Config shows, e.g. "Master FX, Synths", or "none". Templates is
+// device-wide, so its Config -> Mods switch counts rather than the project's (mods.cpp, templatesOn).
+void modsOnText(char* out, size_t size)
+{
+    size_t used = 0;
+    out[0] = 0;
+    for (const mods::ModDescriptor& mod : mods::registry::kMods)
+    {
+        const size_t id = static_cast<size_t>(mod.id);
+        const bool on = mod.id == mods::Mod::templates ? mods::defaults[id] != 0 : mods::switches[id] != 0;
+        if (!on)
+        {
+            continue;
+        }
+        const int added = snprintf(out + used, size - used, "%s%s", used > 0 ? ", " : "", mod.name);
+        if (added < 0 || used + static_cast<size_t>(added) >= size)
+        {
+            out[used] = 0; // what fits, without a name cut in half
+            break;
+        }
+        used += static_cast<size_t>(added);
+    }
+    if (used == 0)
+    {
+        snprintf(out, size, "none");
+    }
+}
+
+// Main loop only (update): the project's name, the switches and the settings are all in RAM.
 void describePlay(uint32_t nowMs)
 {
     Synth& synth = TrackerImpl::getInstance()->getSynth();
     struct mallinfo info = mallinfo();
     const uint32_t count = blocks > 0 ? blocks : 1;
+    char modsOn[256];
+    modsOnText(modsOn, sizeof(modsOn));
+    const char* project = newFileManager.getCurrentProjectName();
+    // "voices" is getMaxVoiceCount, the most each part could be set to now (the patch's limit, and what
+    // the other parts leave of the 8), as older logs have it; "Polyphony" is what each part is set to.
     const int used = snprintf(text,
                               sizeof(text),
-                              "play %lu s: Master FX %s, %s + %s + %s, voices %d %d %d. Audio interrupt: average %lu%%, "
+                              "play %lu s, project \"%.*s\", mods on: %s. Master FX %s, %s + %s + %s, voices %d %d %d "
+                              "(the most each part could have), Polyphony %d %d %d. Audio interrupt: average %lu%%, "
                               "slowest %lu%%, %lu of %lu blocks over time, %lu back to back. Synth over its limit %lu "
                               "times. Longest main loop gap %lu ms. Pool peak %d of %d. Free heap %d, max stack "
                               "%d.\n",
                               static_cast<unsigned long>((nowMs - playStartedMs) / 1000),
+                              static_cast<int>(PROJECT_NAME_SIZE - 1),
+                              project,
+                              modsOn,
                               mods::on(mods::Mod::masterfx) ? "On" : "Off",
                               slotFile(mods::masterfx::plugins::kReverb, mods::masterfx::activeReverb),
                               slotFile(mods::masterfx::plugins::kDelay, mods::masterfx::activeDelay),
@@ -331,6 +372,9 @@ void describePlay(uint32_t nowMs)
                               synth.getMaxVoiceCount(0),
                               synth.getMaxVoiceCount(1),
                               synth.getMaxVoiceCount(2),
+                              static_cast<int>(mtProject.values.synthPart[0].voiceCount),
+                              static_cast<int>(mtProject.values.synthPart[1].voiceCount),
+                              static_cast<int>(mtProject.values.synthPart[2].voiceCount),
                               static_cast<unsigned long>((sumUs / count) * 100 / kBlockUs),
                               static_cast<unsigned long>(peakUs * 100 / kBlockUs),
                               static_cast<unsigned long>(overBlocks),

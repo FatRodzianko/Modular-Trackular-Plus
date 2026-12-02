@@ -16,7 +16,7 @@ compile none of it. `tools/emu/test_lockup_recorder.py` tests it.
 |---|---|
 | Hard, bus, MPU or usage fault | Saves the location and fault registers, then restarts. CE's handlers spin for ever |
 | Main loop stopped for 3 s while playing, or 20 s while stopped | SysTick runs above the audio interrupt, so it still fires. It saves where the code was, whether the audio interrupt was active, the share of the last second spent in it, and return addresses from the stack, then restarts |
-| Each Stop | Adds a line to `/mfx_log.txt`: average and slowest interrupt, blocks over time, blocks back to back, how often CE's synth went over its 2.1 ms limit (each one silences the synth for 32 blocks), longest main loop gap, pool, heap and stack |
+| Each Stop | Adds a line to `/mfx_log.txt`: the open project's name, the mods that are On (by the names Config shows), Master FX's slots, `voices` (the most each synth part could be set to) and `Polyphony` (what each part is set to), average and slowest interrupt, blocks over time, blocks back to back, how often CE's synth went over its 2.1 ms limit (each one silences the synth for 32 blocks), longest main loop gap, pool, heap and stack |
 | Next start, at the Pattern screen | Writes what was saved to `/mfx_log.txt` |
 
 The saved record is in SDRAM, with the essentials in SNVS as well.
