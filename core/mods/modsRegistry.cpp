@@ -12,6 +12,7 @@
 #include "colorsong.h"
 #include "copypattern.h"
 #include "humanize.h"
+#include "legato.h"
 #include "masterfx.h"
 #include "modsProject.h"
 #include "resample.h"
@@ -178,6 +179,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .init = nullptr,
     .load = slicethru::load,     // the screen stores the record itself
     .apply = slicethru::apply,   // a 1.2.0 import's Play Thru onto its instruments
+    .reset = nullptr,
+    .storeIfEdited = nullptr,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_LEGATO
+  {
+    .id = Mod::legato,
+    .name = "Legato",            // the audio interrupt reads the switch (Sequencer::play_microStep)
+    .record = legato::kRecord,
+    .recordVersion = legato::kRecordVersion,
+    .init = nullptr,
+    .load = nullptr,
+    .apply = nullptr,
     .reset = nullptr,
     .storeIfEdited = nullptr,
     .stored = nullptr,
