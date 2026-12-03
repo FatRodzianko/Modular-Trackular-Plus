@@ -1,5 +1,8 @@
 #include "mtPadsBacklight.h"
 #include "Platform.h"
+#if MT_HAS_VISUALIZER // MT:
+#include "visualizer.h"
+#endif
 
 cMtPadsBacklight padsBacklight;
 
@@ -34,6 +37,13 @@ void cMtPadsBacklight::update()
 
 void cMtPadsBacklight::setBackLayer(uint8_t state, uint8_t gamma_pwm, uint8_t n)
 {
+#if MT_HAS_VISUALIZER // MT: while the Visualizer owns the pads, the layer is kept and it draws them
+    if (mods::visualizer::ownsPads())
+    {
+        backLayer[n] = state ? gamma_pwm : 0;
+        return;
+    }
+#endif
     if (state)
     {
         leds->setLed(n, state, (gamma_pwm > frontLayer[n] ? gamma_pwm : frontLayer[n]));
@@ -52,6 +62,13 @@ void cMtPadsBacklight::setBackLayer(uint8_t state, uint8_t gamma_pwm, uint8_t n)
 
 void cMtPadsBacklight::setFrontLayer(uint8_t state, uint8_t gamma_pwm, uint8_t n)
 {
+#if MT_HAS_VISUALIZER // MT: the same
+    if (mods::visualizer::ownsPads())
+    {
+        frontLayer[n] = state ? gamma_pwm : 0;
+        return;
+    }
+#endif
     if (state)
     {
         leds->setLed(n, state, (gamma_pwm > backLayer[n] ? gamma_pwm : backLayer[n]));
@@ -67,6 +84,13 @@ void cMtPadsBacklight::setFrontLayer(uint8_t state, uint8_t gamma_pwm, uint8_t n
         frontLayer[n] = 0;
     }
 }
+
+#if MT_HAS_VISUALIZER // MT:
+void cMtPadsBacklight::mtSetLed(uint8_t n, bool enabled, uint8_t level)
+{
+    leds->setLed(n, enabled, level);
+}
+#endif
 
 void cMtPadsBacklight::startBlink(uint8_t gamma_pwm, uint8_t n)
 {

@@ -11,6 +11,7 @@
 #include "copypattern.h"
 #include "humanize.h"
 #include "legato.h"
+#include "visualizer.h"
 #include "masterfx.h"
 #include "modsProject.h"
 #include "modsStore.h"
@@ -80,6 +81,18 @@ void apply()
 }
 } // namespace songloop
 #endif
+#if MT_HAS_VISUALIZER
+namespace visualizer
+{
+void init() // the firmware's only zeroes the mod's state, as Color Song's does
+{
+}
+void apply()
+{
+    calls.push_back("visualizer::apply");
+}
+} // namespace visualizer
+#endif
 } // namespace mods
 
 namespace
@@ -148,6 +161,10 @@ const std::vector<Expected> kExpected = {
     { Mod::legato, legato::kRecord, legato::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
       nullptr },
 #endif
+#if MT_HAS_VISUALIZER
+    { Mod::visualizer, visualizer::kRecord, visualizer::kRecordVersion, visualizer::init, nullptr, visualizer::apply,
+      nullptr, nullptr, nullptr },
+#endif
 #if MT_HAS_TEMPLATES
     { Mod::templates, templates::kRecord, templates::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
       nullptr },
@@ -171,6 +188,7 @@ bool built(Mod id)
     case Mod::templates: return MT_HAS_TEMPLATES != 0;
     case Mod::slicethru: return MT_HAS_SLICETHRU != 0;
     case Mod::legato: return MT_HAS_LEGATO != 0;
+    case Mod::visualizer: return MT_HAS_VISUALIZER != 0;
     default: return false; // not ported, or retired
     }
 }
@@ -249,6 +267,9 @@ void testWorkspaceLoaded()
 #if MT_HAS_SONGLOOP
     applied.push_back("songloop::apply");
 #endif
+#if MT_HAS_VISUALIZER
+    applied.push_back("visualizer::apply");
+#endif
     check(calls == applied, "Workspace loaded: each mod's apply once, in the table's order, nothing else");
 }
 
@@ -295,7 +316,7 @@ void testSettingEdited()
 
 void testInit()
 {
-    // Color Song's, Copy to New's and Track Length's init only clear their state; this checks the walk
+    // Color Song's, Copy to New's, Track Length's and the Visualizer's init only clear their state; this checks the walk
     // runs without the firmware.
     calls.clear();
     registry::init();

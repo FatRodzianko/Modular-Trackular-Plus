@@ -23,6 +23,7 @@
 #include "synths/synthsMod.h"
 #include "templates.h"
 #include "tracklen.h"
+#include "visualizer.h"
 
 namespace mods
 {
@@ -193,6 +194,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .init = nullptr,
     .load = nullptr,
     .apply = nullptr,
+    .reset = nullptr,
+    .storeIfEdited = nullptr,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_VISUALIZER
+  {
+    .id = Mod::visualizer,
+    .name = "Visualizer",
+    .record = visualizer::kRecord,
+    .recordVersion = visualizer::kRecordVersion,
+    .init = visualizer::init,    // its SDRAM state zeroed
+    .load = nullptr,
+    .apply = visualizer::apply,  // Visual On, the next Play from this project's seed
     .reset = nullptr,
     .storeIfEdited = nullptr,
     .stored = nullptr,

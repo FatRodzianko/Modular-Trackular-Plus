@@ -5,9 +5,9 @@ CXX      ?= g++
 CXXFLAGS := -std=gnu++20 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DMT_HOST_TEST -I..
 COMMON   := ../modsStore.cpp ../modsSwitches.cpp ../modsProject.cpp ../humanize.cpp ../swing.cpp ../colorsong.cpp ../masterfx.cpp ../tracklen.cpp ../copypattern.cpp ../songloop.cpp ../synthfx/synthfxSettings.cpp ../masterfx/masterfxPlugins.cpp ../masterfx/masterfxPack.cpp ../resample.cpp ../templates.cpp ../slicethru.cpp
 BUILD    := build
-TESTS    := test_mods test_registry test_registry_partial test_humanize test_swing test_colorsong test_masterfx test_tracklen test_copypattern test_songloop test_synthfx test_synthfx_plugins test_masterfx_plugins test_cardguard test_resample test_templates test_slicethru test_legato
+TESTS    := test_mods test_registry test_registry_partial test_humanize test_swing test_colorsong test_masterfx test_tracklen test_copypattern test_songloop test_synthfx test_synthfx_plugins test_masterfx_plugins test_cardguard test_resample test_templates test_slicethru test_legato test_visualizer
 # The registry again with some mods left out of the build.
-PARTIAL  := -DMT_HAS_SWING=0 -DMT_HAS_COLORSONG=0 -DMT_HAS_RESAMPLE=0 -DMT_HAS_TEMPLATES=0 -DMT_HAS_SLICETHRU=0 -DMT_HAS_LEGATO=0
+PARTIAL  := -DMT_HAS_SWING=0 -DMT_HAS_COLORSONG=0 -DMT_HAS_RESAMPLE=0 -DMT_HAS_TEMPLATES=0 -DMT_HAS_SLICETHRU=0 -DMT_HAS_LEGATO=0 -DMT_HAS_VISUALIZER=0
 
 .PHONY: all clean
 
@@ -88,3 +88,7 @@ $(BUILD)/test_masterfx_plugins: ../masterfx/masterfxPlugins.cpp ../masterfx/mast
 
 clean:
 	rm -rf $(BUILD)
+
+$(BUILD)/test_visualizer: ../visualizer.cpp test_visualizer.cpp visualizer_reference.inc $(wildcard ../*.h)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)

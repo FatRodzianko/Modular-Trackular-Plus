@@ -87,13 +87,15 @@ def cell_color(text: str, column: int) -> str:
 def pattern_screen(title: str, pattern: Pattern, cursor_step: int, cursor_track: int, column: int,
                    mic_vol: bool = False, selection: tuple[int, int, int, int] | None = None,
                    right_label: str = "", right_kind: str = "lbl", track_lengths: dict[int, int] | None = None,
-                   names_kind: str = "lbl") -> Screen:
+                   names_kind: str = "lbl", cursor_color: str = RED, state: str = "stop") -> Screen:
     """cursor_step: 0-based step on the cursor's row (row 7); column: 0 note .. 3 FX 2;
     selection: (first track, first step, last track, last step); track_lengths: Track Length's
-    own lengths, for tracks shorter than the pattern; names_kind: "demo" for a project's own track names"""
+    own lengths, for tracks shorter than the pattern; names_kind: "demo" for a project's own track names;
+    cursor_color: RED in edit mode or while recording, GREEN otherwise (focusOnPattern); state: the
+    song timer's icon: stop or play"""
     s = Screen(title)
     s.title_bar(f"Pattern {pattern.number}", right_label, right_kind=right_kind)
-    s.song_timer(pattern=pattern.number, step=cursor_step + 1)
+    s.song_timer(pattern=pattern.number, step=cursor_step + 1, state=state)
     first = cursor_step - CURSOR_ROW
     lengths = track_lengths or {}
 
@@ -124,7 +126,7 @@ def pattern_screen(title: str, pattern: Pattern, cursor_step: int, cursor_track:
     # the cursor's cell
     cx = OFFSET + cursor_track * TRACK_W + 2 + SEL_OFFSET[column]
     cy = POS_Y + STEP_H * CURSOR_ROW
-    s.rect(cx, cy + 1, SEL_WIDTH[column] - 1, STEP_H - 3, RED)
+    s.rect(cx, cy + 1, SEL_WIDTH[column] - 1, STEP_H - 3, cursor_color)
 
     # row numbers, left and right
     for j in range(ROWS):

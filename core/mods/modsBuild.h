@@ -80,6 +80,13 @@
 #define MT_HAS_LEGATO 0
 #endif
 
+#ifndef MT_HAS_VISUALIZER
+#define MT_HAS_VISUALIZER MT_MODS
+#elif !MT_MODS
+#undef MT_HAS_VISUALIZER
+#define MT_HAS_VISUALIZER 0
+#endif
+
 #ifndef MT_HAS_SWING
 #define MT_HAS_SWING MT_MODS
 #elif !MT_MODS

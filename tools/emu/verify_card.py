@@ -21,6 +21,8 @@ from machine import SCRATCH  # noqa: E402
 MODS = ["colorsong", "humanize", "interpolate", "masterfx", "swing", "visualizer", "condtrig", "synths",
         "legato", "copypattern", "slicethru", "resample", "tracklen", "songloop", "chords", "synthfx"]
 PLAY_BUTTON = 23
+PATTERN_BUTTON = 22                     # interfaceButtonPattern
+SHIFT_BUTTON = 29                       # interfaceButtonShift
 
 r = BootRig(AXF)
 m = r.m
@@ -138,6 +140,21 @@ if any("synthfx" in n and "5slotsE" in n for n in r.syms):
 out["parts"] = [(text("_ZN5Synth12getSynthNameB5cxx11Ei", p), text("_ZN5Synth12getPatchNameB5cxx11Ei", p))
                 for p in range(3)]
 
+# the Visualizer: Off when the project opens; Shift + Pattern on the Pattern screen turns it on (a
+# project with the mod's switch Off: CE's Shift + Pattern, which does nothing out of edit mode)
+if "_ZN4mods10visualizer5ownedE" in r.syms:
+    visual = sym("_ZN4mods10visualizer10visualTextEv")
+    out["visualizer_at_open"] = cstr(m.call(visual), 8)
+    r.press(SHIFT_BUTTON)
+    step()
+    r.press(PATTERN_BUTTON)
+    step()
+    r.release(PATTERN_BUTTON)
+    step()
+    r.release(SHIFT_BUTTON)
+    step()
+    out["visualizer_after_shift_pattern"] = cstr(m.call(visual), 8)
+
 # Play: notes, the sound, Bypassed
 r.press(PLAY_BUTTON)
 step()
@@ -149,6 +166,13 @@ for i in range(PLAY):
 out["played_blocks"] = PLAY
 out["notes"] = notes[0]
 out["peak"] = peak
+# the Visualizer: whether it took the pads after Play, and whether it started from the project name's seed
+if "_ZN4mods10visualizer5ownedE" in r.syms:
+    sys.path.insert(0, str(REPO / "tools" / "docs"))
+    import mockups_visualizer as vz  # noqa: E402
+    lattice = list(m.read(sym("visualizer", "5stateE"), 256))
+    out["visualizer"] = {"showing": bool(m.r8(m.addr("_ZN4mods10visualizer5ownedE"))),
+                         "seed_is_name": lattice == vz.Smoke(NAME).lattice}
 if "master_page" in out:
     out["bypassed"] = [bool(m.call(sym("_ZN4mods8masterfx8bypassedEh"), s) & 1) for s in range(3)]
 if "track_lengths" in out:

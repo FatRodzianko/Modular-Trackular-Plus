@@ -742,7 +742,14 @@ free heap 76,120, max stack 7,849.
 
 ### 3.11 visualizer
 
-- **What it does:** hold Note+Instr+FX1+FX2 in Pattern play to light the pads with
+- **Status:** built as Visualizer, merged as `visualizer-1.0` (2026-12-03): redesigned to the user's
+  spec (slow seeded smoke, changed by steps, notes and FX1/FX2); emulator and release tier (62 run,
+  5 cached, 0 failed) passing, device checks passed on two runs. Plan, cost and results:
+  [VISUALIZER_PORT_PLAN.md](VISUALIZER_PORT_PLAN.md), which replaces the rest of this section. Nothing
+  runs in the audio interrupt; Shift + Pattern or a page-3 Visual button replaces the chord, and while
+  it shows the pads show only the smoke and the pads held down, as in vz6.
+- **User page:** [docs/mods/visualizer.md](../mods/visualizer.md).
+- **What it does (1.2.0's vz6):** hold Note+Instr+FX1+FX2 in Pattern play to light the pads with
   what plays; animation only while showing (vz6).
 - **Hooks:** `mtPadsBacklight.cpp` (pad colours), key combination in the Pattern
   screen's button handling, pad colour restore on exit (`fPatternEdit.cpp`

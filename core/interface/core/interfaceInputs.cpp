@@ -2,6 +2,10 @@
 #include "core/interfacePopups.h"
 
 #include "Platform.h"
+#include "modsBuild.h"   // MT:
+#if MT_HAS_VISUALIZER
+#include "visualizer.h" // MT:
+#endif
 
 #ifdef TRACKER_MINI
 bool fnButtonShiftPressed[4] = { false, false, false, false };
@@ -77,12 +81,18 @@ bool Interface::powerButtonChange(uint8_t state)
 //=======================================================================
 void Interface::padPressed(uint8_t n, int8_t, int8_t, uint8_t velo)
 {
+#if MT_HAS_VISUALIZER // MT: a held pad lights over the smoke
+    mods::visualizer::padChange(n, true);
+#endif
     ip->processPadsInput(n, 1, velo);
 }
 
 //=======================================================================
 void Interface::padReleased(uint8_t n)
 {
+#if MT_HAS_VISUALIZER // MT: the same
+    mods::visualizer::padChange(n, false);
+#endif
     ip->processPadsInput(n, 0, 0);
 }
 

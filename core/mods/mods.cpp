@@ -26,6 +26,7 @@
 #include "synthfx/synthfxPlugins.h"
 #include "templates.h"
 #include "tracklen.h"
+#include "visualizer.h"
 
 #include "Platform.h"
 #include "fileManager.h"
@@ -236,6 +237,9 @@ bool cardIsLent()
 
 void update()
 {
+#if MT_HAS_VISUALIZER
+    visualizer::tick(); // Stop -> Play seen from any screen (RAM only)
+#endif
     if (lentNow)
     {
         return; // USB storage mode: picks, the start marker and the slots wait for the card
