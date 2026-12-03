@@ -28,13 +28,14 @@ Off/On switch, so there's no separate build for each mix of mods.
 | **[Project Templates](docs/mods/templates.md)** | A Templates button on the File screen. Save as Template saves a copy of your project in `/Templates` and keeps you in your project; Notes chooses whether the copy keeps your patterns or starts with one empty pattern. New from Template starts a new, unnamed project from one: settings, track names, BPM, synth patches, samples, Master FX and which mods are on. One switch for the whole unit. | Config → Mods → Templates |
 | **[Slice Loop](docs/mods/slicethru.md)** | A Loop button next to CE's Play Thru on page 2 of the Sample Playback screen, for Slice and Beat Slice instruments. With Loop on, a slice plays on to the end of the sample, then loops the whole sample until the note ends. Reverse plays once. Loop needs Play Thru, so turning one on or off follows the other. Set per instrument and saved with the project; a 1.2.0 project that used Beat Slice Thru keeps its Thru and Loop. | Sample Playback → page 2 → Loop |
 | **[Legato](docs/mods/legato.md)** | A Glide FX (`G`, any value) on a MIDI or synth note plays it legato: the new note-on goes before the track's previous note-off, so a mono synth slides into the note or keeps its envelopes going. A Tracker synth does it with Polyphony 1 and Glide Mode Legato or Legato O. No CC is sent. Same pitch, Chord, Arp, an ended note or a different kind of instrument keep CE's order. Sample notes keep CE's glide. | On/Off only |
+| **[Visualizer](docs/mods/visualizer.md)** | While a pattern or a song plays on the Pattern screen, the 48 pads show a slow, drifting cloud of smoke. Each project has its own smoke, from its name, and it starts the same way at every Play; the steps, notes and FX1/FX2 values that play change it slowly, over seconds. Turn it on with Shift + Pattern (the Pattern button next to FX2) or Visual on page 3 of the bottom bar; it's off whenever a project opens. While it shows, the pads show only the smoke and the pads you hold; edit mode, Rec and anything else that needs the pads get them back at once. It runs between screen updates, never in the audio processing. | Project Settings → Visualizer |
 
 Every mod is tested on hardware.
 
 The chord inversions ([which value plays which chord](docs/mods/chords.md)) and conditional trigs
 from the 1.2.0 mods are now part of CE itself, though CE's conditions differ, so a 1.2.0 project's
 conditional trigs read as CE's. Still to port, with no
-dates: FX Interpolation and the pad visualizer. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_PORT_PLAN.md).
+dates: FX Interpolation. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_PORT_PLAN.md).
 
 ## Turning mods on and off
 
