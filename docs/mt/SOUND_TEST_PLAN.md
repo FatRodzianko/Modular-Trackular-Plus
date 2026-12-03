@@ -206,7 +206,7 @@ As usual, Break FX and Performance mode stay emulator-only.
 | Mod | Needs | Checks |
 |---|---|---|
 | swing, humanize, copypattern, tracklen, songloop, colorsong, visualizer | Their usual tests, run on the full build | No sound test: they change notes, screens or lights, not audio |
-| legato | B, plus the sequencer | With G, the note-on arrives before the note-off; envelopes don't retrigger on engines with Glide Mode Legato, and do without G; Off = CE |
+| legato | B, plus the sequencer | With G, the note-on arrives before the note-off; envelopes don't retrigger on engines with Glide Mode Legato, and do without G; Off = CE. Built (2026-12-01): `test_legato.py` for the order, `test_legato_sound.py` for every engine on the card at Polyphony 1 |
 | interpolate | B, plus the sequencer | A Macro ramp reaches the synth each microstep and moves the sound; Off = CE |
 | slicethru Loop | C | Off = CE; loop position stays on 1.2.0-style sample-position checks; streaming on hardware |
 | masterfx | Object level and C | [Master FX](#master-fx) |

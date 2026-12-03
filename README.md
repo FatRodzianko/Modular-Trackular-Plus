@@ -34,8 +34,7 @@ Every mod is tested on hardware.
 The chord inversions ([which value plays which chord](docs/mods/chords.md)) and conditional trigs
 from the 1.2.0 mods are now part of CE itself, though CE's conditions differ, so a 1.2.0 project's
 conditional trigs read as CE's. Still to port, with no
-dates: FX Interpolation,
-the pad visualizer, slice Loop and live resampling. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_PORT_PLAN.md).
+dates: FX Interpolation and the pad visualizer. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_PORT_PLAN.md).
 
 ## Turning mods on and off
 
