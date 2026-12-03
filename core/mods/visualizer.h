@@ -12,7 +12,8 @@
 // the sequencer's play positions and the pattern, and never writes sequencer state.
 //
 // While it shows, it owns the pads: cMtPadsBacklight keeps CE's layers but doesn't write the LEDs
-// (ownsPads), and the visualizer writes max(smoke, CE's layers). On hide it writes every pad from
+// (ownsPads), and the visualizer writes only the smoke and the pads held down, as on 1.2.0: CE's own
+// lights (the playing note, instrument or FX) don't show over it. On hide it writes every pad from
 // CE's layers, so the pads are what CE would show.
 
 #ifndef MODS_VISUALIZER_H_
@@ -120,6 +121,10 @@ void hide();
 // Shift + Pattern and the Visual button (page 3): the press (On <-> Off) and the button's second line.
 void visualPressed();
 const char* visualText();
+
+// Interface::padPressed / padReleased (main loop, from updateHardware), on every screen: which pads are
+// held. While the smoke shows, the pads show only the smoke and the pads held down.
+void padChange(uint8_t pad, bool pressed);
 #endif
 
 } // namespace visualizer

@@ -38,6 +38,14 @@ const Range kRanges[kParams] = {
 
 bool owned = false;
 
+#ifndef MT_HOST_TEST
+namespace
+{
+// The pads held down, a bit each. In .bss (zero at boot), as a pad can be pressed before init.
+uint64_t heldPads = 0;
+} // namespace
+#endif
+
 namespace
 {
 
@@ -291,6 +299,13 @@ void show()
     memset(state.model.sent, 0, sizeof(state.model.sent));
 }
 
+// A held pad's level: CE's, the pads brightness set in Config.
+uint8_t heldLevel()
+{
+    const uint8_t level = mtConfig.values.padsLightFront;
+    return level > kLevelMax ? kLevelMax : level;
+}
+
 void startTake()
 {
     reset(state.model, seedOf(newFileManager.getCurrentProjectName()));
@@ -355,10 +370,12 @@ void drawFrame(bool playing)
     advance(state.model, static_cast<float>(elapsed) * 0.001f);
     uint8_t smoke[kPads];
     frame(state.model, mtConfig.values.padsLightFront, smoke);
+    // Only the smoke and the pads held down: CE's own pad lights (the playing note, instrument or FX)
+    // stay in its layers for when the smoke hides, as on 1.2.0.
+    const uint8_t pressed = heldLevel();
     for (uint8_t p = 0; p < kPads; p++)
     {
-        const uint8_t layer = padsBacklight.mtLevel(p); // a held pad, or anything CE lights
-        put(p, smoke[p] > layer ? smoke[p] : layer);
+        put(p, ((heldPads >> p) & 1u) != 0 ? pressed : smoke[p]);
     }
 }
 
@@ -446,6 +463,20 @@ void visualPressed()
 const char* visualText()
 {
     return state.visualOn ? "On" : "Off";
+}
+
+void padChange(uint8_t pad, bool pressed)
+{
+    if (pad >= kPads)
+    {
+        return;
+    }
+    const uint64_t bit = static_cast<uint64_t>(1) << pad;
+    heldPads = pressed ? (heldPads | bit) : (heldPads & ~bit);
+    if (owned)
+    {
+        put(pad, pressed ? heldLevel() : state.model.sent[pad]); // at once, not at the next frame
+    }
 }
 
 #endif // MT_HOST_TEST

@@ -1,9 +1,11 @@
 # Visualizer: build plan
 
-Status: **built, not yet tested on the unit.** The plan was approved as written on 2026-12-02 (the
-three decisions in section 11 as recommended); after the first build the user asked for a mode you turn
-on, as in 1.2.0 (section 11, item 4). Section 15 says what was built and what ran. Branch
-`mod/visualizer`, cut from `origin/modular` at `f6dfac9` (Legato 1.0). Mod id 5 (`Mod::visualizer`).
+Status: **built and passed on the unit (2026-12-03).** The plan was approved as written on 2026-12-02
+(the three decisions in section 11 as recommended); after the first build the user asked for a mode you
+turn on, as in 1.2.0 (section 11, item 4), with no message, and after the first device run for the pads
+to show only the smoke and the pads held down, as on 1.2.0 (section 3, item 5). Section 15 says what was
+built and what ran. Branch `mod/visualizer`, cut from `origin/modular` at `f6dfac9` (Legato 1.0), with
+`origin/modular` `cfad8d3` (the recorder's named play line) merged in. Mod id 5 (`Mod::visualizer`).
 
 The user's design, in their words: *"The visualizer is meant to look more "trippy" than anything. It can
 be like a slow moving cloud of smoke. Every project starts with a "seed" for the smoke, so it always
@@ -21,7 +23,8 @@ User page (with the mockups): [docs/mods/visualizer.md](../mods/visualizer.md). 
   project's name. Every Play starts it the same way (decision 2 in section 11).
 - As the pattern plays, its steps, notes and FX1/FX2 values change the smoke, over seconds, never with a
   jump. When the music goes quiet the smoke drifts back to the project's own look over about a minute.
-- A pad you press still lights fully on top of the smoke, as in CE.
+- While it shows, the pads show only the smoke and the pads held down, as on 1.2.0: CE's own lights
+  (the playing note, instrument or FX) don't show over it. A held pad lights at the pads brightness.
 - **Shift + Pattern** on the Pattern screen (edit mode off; Pattern is the button by FX2, not the one
   under the screen) turns it on or off, with no message; a **Visual** button on page 3 of the bottom bar
   does the same and shows the state. It's Off whenever a project opens: a mode you turn on, as in 1.2.0.
@@ -38,7 +41,7 @@ switched on with Note+Instr+FX1+FX2 held together. The parts worth keeping:
 | vz6 | Here |
 |---|---|
 | Animates only while showing; hidden, only a clock ran | Hidden or off, **nothing** runs: no clock either (section 7) |
-| Firmware's own pad writes kept in CE's pad manager and dropped while showing; the stock pads come back exactly on hide | The same, inside `cMtPadsBacklight` (we have its source now) |
+| Firmware's own pad writes kept in CE's pad manager and dropped while showing; the stock pads come back exactly on hide | The same, inside `cMtPadsBacklight` (we have its source now), plus a held pad lit over the smoke (asked by the user, 2026-12-03). The first build showed `max(smoke, CE's layers)`, so CE's playback lights flashed over the smoke: that was a deviation, fixed |
 | Short flush: only the changed brightness bytes, every pad left enabled, the stock flush for the first frame and after a failed write | The same, in `mtLED::update`, plus CE's register check once a second instead of never |
 | Smoke: three sine waves bent into each other, eased towards nudges | Replaced by a seeded, domain-warped value-noise smoke (section 3): the per-project seed needs a field that differs by project, which sine waves alone don't give |
 | Ripples from each note | Dropped: the new design is smoke only |
@@ -67,8 +70,11 @@ through its `gamma32` table. So the smoke has 32 levels per pad, gamma-spaced.
    still glows faintly; times the fade-in gain; times the top level.
 4. **Top level:** 3/4 of Config's pads brightness (`mtConfig.values.padsLightFront`, 31 by default), so
    a pressed pad (full brightness) still stands out.
-5. **Composite:** each pad shows `max(smoke, CE's front layer, CE's back layer)`. Outside edit mode the
-   back layer is empty and the front layer is the pads you hold.
+5. **Composite:** each pad shows the smoke, or, while it's held down, the pads brightness. CE's front
+   and back layers (the playing note, instrument or FX, as the pattern plays) are kept for when it
+   hides, not shown. The first build showed `max(smoke, CE's front layer, CE's back layer)`, on the
+   wrong assumption that outside edit mode the back layer is empty and the front layer is the pads you
+   hold: CE lights the playing note, instrument or FX there as the pattern plays.
 6. **No flicker:** a pad moves at most one level per frame. The host test checks it.
 
 `drift` and `churn` are accumulated (position += speed x dt), so a change of speed or boil never makes
@@ -157,14 +163,15 @@ It shows while all of these hold, checked each Pattern screen `update()`:
 - the name keyboard is not up (`keyboardManager.keyboardActiveFlag == 0`; it writes the LEDs directly).
 
 **Owning the pads:** `cMtPadsBacklight::setFrontLayer` / `setBackLayer` still keep their layers while it
-shows, but don't call `leds->setLed`; the visualizer writes composited levels. On hide it writes each pad
+shows, but don't call `leds->setLed`; the visualizer writes the smoke and the held pads. On hide it writes each pad
 from the layers, as CE's own code would (`max(front, back)`, enabled if non-zero). CE's blink timer goes
 through `setFrontLayer`, so it's covered too.
 
 **Leaving the screen:** `cPatternEditor::stop()` hides it first, before CE's `clearGlobalPads`.
 
-**Playing the pads:** outside edit mode pads still play notes as in CE, and the pressed pad lights fully
-over the smoke (the composite).
+**Playing the pads:** outside edit mode pads still play notes as in CE. Which pads are held comes from
+`Interface::padPressed` / `padReleased` (main loop, `updateHardware`), on every screen, so a release
+on another screen still clears it; a press lights the pad at once, a release gives it back to the smoke.
 
 ## 7. Turning it on
 
@@ -239,10 +246,18 @@ Visual On against Off.
 
 **Main loop:**
 
-- frame: 48 pads x 6 noise lookups (about 300 instructions a pad), about 15,000 instructions, roughly
-  30–50 µs at 528 MHz with the lattice in cache; every 40 ms, about 0.1 %;
-- events: 16 position compares a frame;
-- LED bus: 0.2–0.6 ms a frame typically, 3.3 ms at most, against CE's 6.8 ms for any pad change;
+Measured in the emulator (2026-12-03, a busy pattern, instructions counted, not timed):
+
+- Visual Off, or the mod Off: 28 instructions per Pattern-screen update, nothing on the LED bus;
+- Visual On: a frame (the steps read, the model, 48 pads, the pad writes) is about 24,500 instructions,
+  and the LED driver's short flush about 2,100: about 27,000 every 40 ms, roughly 0.1 % of the CPU at
+  528 MHz;
+- LED bus, steady: about 610 bytes a second in 125 transfers (5 a frame), about 15 ms of bus time a
+  second (1.5 %), plus CE's register check once a second (about 2.6 ms); the biggest steady frame was
+  136 bytes (about 3 ms). The fade-in's first flush is CE's own (about 6.8 ms). Each transfer blocks the
+  main loop, never the audio interrupt;
+- on the unit (VZ5 against VZ6, 8 synth voices): the same interrupt load (42 % average) and the same
+  longest main loop gap (8-11 ms) with Visual On and Off;
 - `-fno-builtin`: no `floorf` (a real call); the integer part comes from a cast with a sign fix-up.
 
 The stall-bound part: per frame the frame reads its ~600-byte state and 256-byte lattice (cached after
@@ -297,8 +312,8 @@ CE's `.psyn` engines on the fake card):
 
 1. Config: the project switch and the default, saved like the other mods'.
 2. Off: the pad writes and LED flushes are the same as plain CE's on the same steps.
-3. On, playing: frames every 40 ms; pads within the top level; at most one level a frame; a pressed pad at
-   full brightness on top.
+3. On, playing: frames every 40 ms; pads within the top level; at most one level a frame; CE's own
+   lights not shown; a pad pressed through `Interface::padPressed` at the pads brightness at once.
 4. Hide and restore: edit mode, Rec, Pattern held, a step popup, the name keyboard, Stop (after the fade),
    leaving the screen, Visual Off. After each, every pad is exactly what plain CE shows at that moment.
 5. Seed and reset: two Plays of a project give the same first frames; another name gives others.
@@ -398,7 +413,9 @@ for an average frame and 1.4 ms at most (3.1 ms with the check). Real timing is 
   equal the Python model's for two names; Play starts from the seed again); showing through CE's own
   `padsBacklight`, `LedsImpl` and `mtLED::update` on a fake IS31FL3731 (fade in, one level a frame,
   top at 3/4 of the pads brightness, every pad enabled, CE's full flush first, then PWM-only flushes,
-  the check once a second, a held pad at CE's level, a failed write recovered); hiding (pads in use,
+  the check once a second, CE's own lights kept but not shown, a pad pressed through CE's
+  `Interface::padPressed` lit at once at the pads brightness and back to the smoke on release, a failed
+  write recovered); hiding (pads in use,
   Visual Off, switch Off, leaving the screen, Stop after the fade: the chip shows CE's layers and CE's
   flush is back; performance mode doesn't show); inputs (notes, FX1, FX2, empty steps, a muted track);
   main loop only (no Visualizer instruction while the sequencer ticks, with a positive control; the
@@ -406,18 +423,36 @@ for an average frame and 1.4 ms at most (3.1 ms with the check). Real timing is 
   `playSongFromPosition` past two pattern ends: no restart, the gain and churn carry on); Shift + Pattern
   through CE's own `functPattern` (Off at open, On and Off with no message, Pattern alone, edit mode
   and the switch Off do nothing, Off while playing gives CE's pads, a project opening turns it Off).
-  108 checks, 0 failures.
-- `MT_NO_MODS` image byte-identical to `modular` f6dfac9's `MT_NO_MODS` image (`.ptf` sha256
-  `43f7e65a…`).
+  111 checks, 0 failures.
+- `MT_NO_MODS` image byte-identical to `origin/modular` `cfad8d3`'s `MT_NO_MODS` image (`.ptf` sha256
+  `f4103a89…`; before the merge, identical to `f6dfac9`'s, `43f7e65a…`).
+- `tools/emu/test_lockup_recorder.py` on the recorder build: the play line names the project and lists
+  Visualizer among the mods that are On.
 - `tools/docs/check_mockups.py`: 84 images, 0 failures.
 - The release tier (`tools/run_tests.py --tier release --jobs 2`, with the recorder build and the
-  usual source project): 0 failed of 62 run; the other 5 of 67 were cached (plugin packs, sim kernel,
-  dco6, inputs unchanged). The `visualizer` job is among those run.
+  usual source project), on the final build (the pad fix and the merge): 0 failed of 62 run; the other
+  5 of 67 were cached (plugin packs, sim kernel, dco6, inputs unchanged). The `visualizer` and
+  `lockup recorder` jobs are among those run.
 - The real boot path (`tools/emu/verify_card.py` on the recorder build, which now also presses
   Shift + Pattern and reports the Visualizer): all seven projects, opened by CE's own File > Open, are
   Off at open; after a real Shift + Pattern VZ1-VZ5 and VZ7 are On and, played, show the smoke (CE's
   `cPatternEditor::update` with the inlined pads-free check) from their own name's seed; VZ6 (the mod
   Off) stays Off and doesn't show. VZ7 is played in pattern mode there, not as a song.
+
+**On the unit** (recorder build, the user's runs):
+
+- 2026-12-02, first build: every step passed (VZ1-VZ7: Off at open, Shift + Pattern, the look, Stop and
+  Play, edit mode, the Song screen, the page-3 button, VZ3's busy pattern and pattern change, VZ7 as a
+  song). The user found CE's playback lights (instrument column) flashing over the smoke: fixed, as
+  above. VZ6 (Off) and VZ5 (On), 8 synth voices: 42 % average interrupt, slowest 66-67 % and 64-65 %, no
+  blocks over time, longest main loop gap 11 ms and 8-11 ms (that log didn't name projects: matched by
+  order).
+- 2026-12-03, with the fix and the merge: every step passed (no playback flashes in any column, a held
+  pad lit at once and back on release, quick presses, Rec gives CE's pads, a pad released on the Song
+  screen doesn't stay lit). VZ5 (On): 41 % average, slowest 67-68 %, no blocks over time, synth never
+  over its limit, longest main loop gap 12-13 ms; VZ1 4-5 %, gap 5-11 ms. The gap is 1-2 ms above the
+  first run's; with no VZ6 play on this image it isn't known whether that is the change or run-to-run
+  spread. It is main-loop time, not the interrupt.
 
 **Not checked in the emulator:** `visualizerPadsFree` is inlined into `cPatternEditor::update`: the
 boot rig shows it true on a plain playing Pattern screen, but each condition that makes it false (edit

@@ -46,7 +46,9 @@ is saved with the project.
 ![The 48 pads 3 seconds after Play: soft clouds of light, brighter in some places, dim in others](img/visualizer-pads-start.svg)
 
 *A project named Demo, 3 seconds after Play. Each pad is one point of the cloud; the brightest smoke is
-three quarters of the pads brightness set in Config, so a pad you press still stands out.*
+three quarters of the pads brightness set in Config, so a pad you press still stands out. While the
+smoke shows, the pads don't light up with the notes, instruments or FX as the pattern plays: they show
+only the smoke.*
 
 4. Press **Stop**. The smoke fades out over a second and the pads are dark again, as usual.
 5. Press **Play** again: the smoke starts exactly as it did the first time.
@@ -87,8 +89,8 @@ calmer pattern lets it drift back over a minute or so.*
 
 ## Playing the pads
 
-With edit mode off you can still play notes on the pads while the smoke shows. A pad you hold lights fully
-on top of the smoke, as it does without the mod.
+With edit mode off you can still play notes on the pads while the smoke shows. A pad you hold lights at
+the pads brightness on top of the smoke, and goes back to the smoke when you let go.
 
 ![The smoke with one pad held, lit fully](img/visualizer-pads-press.svg)
 

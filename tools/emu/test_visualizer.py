@@ -17,7 +17,9 @@ gamma32. The sequencer is CE's own, ticking in blocks as the audio interrupt run
 5. Showing: fade in from dark, at most one level a frame, the top no more than 3/4 of the pads
    brightness, every pad enabled; after CE's first full flush only changed PWM bytes go out, with
    CE's register check once a second; the chip's pads always equal what the mod drew.
-6. A pad CE lights while it shows (a held pad) shows at CE's level and goes back to smoke after.
+6. While it shows, the pads show only the smoke and the pads held down: CE's own lights (the playing
+   note, instrument or FX) stay in its layers; a pad pressed through CE's Interface::padPressed lights
+   at once at the pads brightness and goes back to the smoke on release.
 7. Hiding: the pads in use (edit mode, Rec, a bottom button's pads, a popup, the name keyboard: the
    screen's own check, where the build keeps it), Visual Off, the switch Off, Stop (after the fade),
    leaving the screen: the chip shows CE's layers, and CE's own flush is back.
@@ -592,18 +594,41 @@ def test_showing(mt: Path) -> None:
           str(max(max(c) for c, _ in tail[-10:])))
     m.write(v.config + PADS_LIGHT_FRONT, bytes([31]))
 
-    # a pad CE lights while it shows
+    # CE's own pad lights while it shows (the playing note, instrument or FX): kept, never shown
     v.frames(30)
     v.pads.front(20, True, 31)
+    v.pads.back(21, True, 31)
     log = v.pads.flush()
     check(all(t[1] >= 0x24 or t[1] == ISSI_COMMAND for t in log if t[0] == "w"),
           "CE's write while it shows: kept in CE's layer, not sent at once")
-    v.frames(1)
-    check(v.pads.chip.pads()[20] == 31, "the held pad shows at CE's level on the next frame", str(v.pads.chip.pads()[20]))
+    out = v.frames(5)
+    check(all(c[20] == s[20] and c[21] == s[21] for (c, _), s in zip(out[-1:], [v.sent()])),
+          "CE's lights don't show over the smoke: only the smoke", f"{out[-1][0][20:22]} vs {v.sent()[20:22]}")
     v.pads.front(20, False, 0)
-    out = v.frames(3)
-    check(out[-1][0][20] <= 31 and out[-1][0][20] == v.sent()[20], "released: back to the smoke",
-          f"{out[-1][0][20]} vs {v.sent()[20]}")
+    v.pads.back(21, False, 0)
+
+    # a pad held down: through CE's Interface::padPressed / padReleased, lit at once at CE's level
+    def pad(n: int, pressed: bool) -> None:
+        if pressed:
+            m.call(m.addr("_ZN9Interface10padPressedEhaah"), m.addr("mtInterface"), n, 0, 0, 100)
+        else:
+            m.call(m.addr("_ZN9Interface11padReleasedEh"), m.addr("mtInterface"), n)
+
+    pad(33, True)
+    v.pads.flush()
+    check(v.pads.chip.pads()[33] == 31, "a pressed pad lights at once, at CE's level", str(v.pads.chip.pads()[33]))
+    out = v.frames(10)
+    check(all(c[33] == 31 for c, _ in out), "and stays lit while held")
+    pad(33, False)
+    v.pads.flush()
+    check(v.pads.chip.pads()[33] == v.sent()[33], "released: back to the smoke at once",
+          f"{v.pads.chip.pads()[33]} vs {v.sent()[33]}")
+    m.write(v.config + PADS_LIGHT_FRONT, bytes([12]))
+    pad(34, True)
+    v.pads.flush()
+    check(v.pads.chip.pads()[34] == 12, "a pressed pad follows the pads brightness", str(v.pads.chip.pads()[34]))
+    pad(34, False)
+    m.write(v.config + PADS_LIGHT_FRONT, bytes([31]))
 
     # a failed write: CE's flush recovers
     v.pads.fail_next = 1
