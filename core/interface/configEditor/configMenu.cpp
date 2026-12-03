@@ -188,6 +188,15 @@ const strItemTypeListTextWithAction projectTracklenSetup{
 cMenuItem melProjectTracklen(menuProjectMods, "Track Length", projectTracklenDesc, menuTypeItemListTextWithAction, &projectTracklenSetup);
 #endif
 
+#if MT_HAS_VISUALIZER
+const char projectVisualizerDesc[] = { "Visualizer for this project: while a pattern plays, the pads show "
+                                       "slow drifting smoke. Shift + Pattern or the Visual button on the "
+                                       "Pattern screen turns it on or off. It is off when the project opens. " };
+const strItemTypeListTextWithAction projectVisualizerSetup{
+    &mods::switches[static_cast<size_t>(mods::Mod::visualizer)], 2, onOffStateTexts, mods::projectSwitchChanged };
+cMenuItem melProjectVisualizer(menuProjectMods, "Visualizer", projectVisualizerDesc, menuTypeItemListTextWithAction, &projectVisualizerSetup);
+#endif
+
 const strItemTypeLabel projectModsDefaultsSetup{ "Config > Mods" };
 cMenuItem melProjectModsDefaults(menuProjectMods, "Defaults", nullptr, menuTypeItemLabel, &projectModsDefaultsSetup);
 
@@ -590,6 +599,15 @@ const char modsTracklenDesc[] = { "Whether new projects start with Variable Trac
 const strItemTypeListTextWithAction modsTracklenSetup{
     &mods::defaults[static_cast<size_t>(mods::Mod::tracklen)], 2, onOffStateTexts, mods::defaultsChanged };
 cMenuItem melModsTracklen(menuMods, "Track Length", modsTracklenDesc, menuTypeItemListTextWithAction, &modsTracklenSetup);
+#endif
+
+#if MT_HAS_VISUALIZER
+const char modsVisualizerDesc[] = { "Whether new projects start with Visualizer on. Each project has its "
+                                    "own switch in Project Settings > Mods. Visualizer: Shift + Pattern turns "
+                                    "on slow drifting smoke on the pads. " };
+const strItemTypeListTextWithAction modsVisualizerSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::visualizer)], 2, onOffStateTexts, mods::defaultsChanged };
+cMenuItem melModsVisualizer(menuMods, "Visualizer", modsVisualizerDesc, menuTypeItemListTextWithAction, &modsVisualizerSetup);
 #endif
 #endif
 

@@ -25,6 +25,13 @@
 
 #define I2C_MAX_WAITING 10000
 
+// MT: the Visualizer's short flush (core/mods/visualizer.cpp), in Tracker+ mods builds only
+#if !defined(MT_NO_MODS) && !defined(TRACKER_MINI) && (!defined(MT_HAS_VISUALIZER) || MT_HAS_VISUALIZER)
+#define MT_LED_VISUALIZER 1
+#else
+#define MT_LED_VISUALIZER 0
+#endif
+
 ///
 //#define LEDMEDUSA_I2C_DMA
 ///
@@ -62,6 +69,9 @@ class mtLED : public I2cDevice
     uint8_t readRegister8(uint8_t bank, uint8_t reg);
     void writeRegister8(uint8_t bank, uint8_t reg, uint8_t data);
     bool checkAndRepairReg(uint8_t reg);
+#if MT_LED_VISUALIZER // MT:
+    bool mtShortFlush(bool check);
+#endif
 
     uint8_t _i2caddr, _frame;
     uint16_t _count = 0;

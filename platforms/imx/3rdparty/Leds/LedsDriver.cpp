@@ -5,6 +5,15 @@
 #include <stdint.h>
 #include <string.h>
 
+#if MT_LED_VISUALIZER // MT: core/mods/visualizer.cpp, main loop
+extern "C"
+{
+    int mtVisualizerFlushMode();
+    uint8_t* mtVisualizerDirty();
+    void mtVisualizerFlushed(int full, int ok);
+}
+#endif
+
 #ifndef _swap_int16_t
 #define _swap_int16_t(a, b)                                                                        \
     {                                                                                              \
@@ -66,6 +75,22 @@ void mtLED::begin(uint8_t addr)
 
 bool mtLED::update()
 {
+#if MT_LED_VISUALIZER // MT: while the Visualizer owns the pads, only the changed PWM bytes go out
+    if (leds_need_update)
+    {
+        const int mode = mtVisualizerFlushMode();
+        if (mode != 0)
+        {
+            const bool ok = mtShortFlush(mode == 2);
+            mtVisualizerFlushed(0, ok);
+            if (ok)
+            {
+                return true;
+            }
+            // a write failed: CE's flush below sends everything and recovers
+        }
+    }
+#endif
     if (leds_need_update)
     {
         checkAndRepair();
@@ -103,12 +128,62 @@ bool mtLED::update()
           _i2caddr, (uint32_t)0x00, 1, &commonBuffer, sizeof(commonBuffer));
 
         leds_need_update = 0;
+#if MT_LED_VISUALIZER // MT: everything sent, enables included: the short flush may follow
+        mtVisualizerFlushed(1, 1);
+#endif
 
         return true;
     }
 
     return false;
 }
+
+#if MT_LED_VISUALIZER // MT:
+// Every pad stays enabled while the Visualizer shows, so only PWM bytes change: the page select, then
+// each run of changed slots (runs closer than 8 slots go as one). CE's register check runs only when
+// asked (once a second). False if a write failed; the changed slots are then kept.
+bool mtLED::mtShortFlush(bool check)
+{
+    if (check)
+    {
+        checkAndRepair();
+    }
+    if (i2cBusController->sendData(_i2caddr, (uint32_t)ISSI_COMMANDREGISTER, 1, &_frame, 1) ==
+        I2cBusController::OperationResult::kError)
+    {
+        return false;
+    }
+    uint8_t* dirty = mtVisualizerDirty();
+    constexpr int kSlots = sizeof(ledPWM);
+    int start = -1;
+    int end = -1;
+    for (int slot = 0; slot <= kSlots; slot++)
+    {
+        const bool changed = slot < kSlots && ((dirty[slot >> 3] >> (slot & 7)) & 1) != 0;
+        if (changed)
+        {
+            if (start < 0)
+            {
+                start = slot;
+            }
+            end = slot;
+        }
+        else if (start >= 0 && (slot == kSlots || slot - end >= 8))
+        {
+            if (i2cBusController->sendData(
+                  _i2caddr, (uint32_t)(0x24 + start), 1, &ledPWM[start], end - start + 1) ==
+                I2cBusController::OperationResult::kError)
+            {
+                return false;
+            }
+            start = -1;
+        }
+    }
+    memset(dirty, 0, kSlots / 8);
+    leds_need_update = 0;
+    return true;
+}
+#endif
 
 void mtLED::setLED(uint8_t num, uint8_t state, uint8_t gamma_pwm)
 {

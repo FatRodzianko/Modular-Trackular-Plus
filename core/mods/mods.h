@@ -86,6 +86,9 @@ constexpr size_t kBuiltModCount = 0
 #if MT_HAS_LEGATO
                                   + 1
 #endif
+#if MT_HAS_VISUALIZER
+                                  + 1
+#endif
   ;
 
 // One byte per mod, 0 Off or 1 On, so Config list items can point at them.

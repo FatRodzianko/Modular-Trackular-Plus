@@ -26,6 +26,7 @@
 #include "mods.h"               // MT:
 #include "modsPatternButtons.h" // MT:
 #include "tracklen.h"           // MT:
+#include "visualizer.h"         // MT:
 
 strTrackerPattern cPatternEditor::trackerPattern;
 cPatternEditor::strFill cPatternEditor::fillData[6];
@@ -58,6 +59,10 @@ static void functTrackLength(uint8_t state);
 static bool trackLengthIsHeld();
 static const char* trackLengthText();
 static void updateTrackLengthButton();
+#endif
+#if MT_HAS_VISUALIZER // MT:
+static void functVisual(uint8_t state);
+static bool visualizerPadsFree();
 #endif
 static void functDuplicatePattern();
 static void functExpandPattern();
@@ -197,6 +202,9 @@ void cPatternEditor::update()
 #endif
 #if MT_HAS_COPYPATTERN // MT: Copy to New's search and copy, main loop
     mods::copypatternUpdate();
+#endif
+#if MT_HAS_VISUALIZER // MT: the pads' smoke, main loop
+    mods::visualizer::patternUpdate(visualizerPadsFree());
 #endif
 
     // zarzadznie renderowaniem zaznaczenia ---------------------------
@@ -387,6 +395,9 @@ void cPatternEditor::start(uint32_t options)
 
 void cPatternEditor::stop()
 {
+#if MT_HAS_VISUALIZER // MT: CE's pads back before the screen goes
+    mods::visualizer::hide();
+#endif
     if (mtPopups.isNoteKeyboardPopupActive())
     {
         mtPopups.toggleNoteKeyboardPopup();
@@ -2968,6 +2979,15 @@ static void functPattern(uint8_t state)
             return;
         }
 
+#if MT_HAS_VISUALIZER // MT: Shift + Pattern, edit mode off, turns the Visualizer on or off
+        // CE gives Shift + Pattern no meaning of its own out of edit mode (paste with Pattern held is
+        // edit mode only). The Visual label is redrawn by CE when Shift is released.
+        if (mods::on(mods::Mod::visualizer) && PTE->editMode == 0 &&
+            PTE->buttons->isButtonPressed(interfaceButtonShift))
+        {
+            mods::visualizer::visualPressed();
+        }
+#endif
         PTE->cancelPopups();
     }
     else if (state == buttonRelease && PTE->patternButtonReleaseActive)
@@ -4140,6 +4160,42 @@ static void updateTrackLengthButton()
     {
         display.setControlText2(PTE->label[slot], trackLengthText());
         display.refreshControl(PTE->label[slot]);
+    }
+}
+#endif
+
+#if MT_HAS_VISUALIZER // MT: Visual
+// Nothing on the Pattern screen needs the pads: CE lights them in edit mode and Rec, while a bottom
+// button shows its pads (Pattern, Length, Step held), for popups and for the name keyboard.
+static bool visualizerPadsFree()
+{
+    return PTE->editMode == 0 && !sequencer.isRec() && PTE->selectedPlace < 0 && PTE->fillState == 0 &&
+           !PTE->keyboardManager.getState() && mtPopups.getStepPopupState() == stepPopupNone &&
+           !mtMenuPopup.isPopupVisible();
+}
+
+// A "hold" entry, so it works out of edit mode (where the smoke shows); it acts on the press.
+static void functVisual(uint8_t state)
+{
+    if (state != buttonPress)
+    {
+        return;
+    }
+    mods::visualizer::visualPressed();
+    for (uint8_t i = 0; i < mods::kPatternButtonSlots; i++)
+    {
+        const mods::PatternButton* button = mods::patternEditorButton(i);
+        if (button == nullptr)
+        {
+            break;
+        }
+        if (button->hold == functVisual)
+        {
+            const uint8_t slot = mods::kPatternButtonFirst + i;
+            display.setControlText2(PTE->label[slot], mods::visualizer::visualText());
+            display.refreshControl(PTE->label[slot]);
+            break;
+        }
     }
 }
 #endif
@@ -5411,6 +5467,9 @@ static const mods::PatternButton modPatternButtons[] = {
 #endif
 #if MT_HAS_TRACKLEN
     { mods::Mod::tracklen, "Trk Len", nullptr, functTrackLength, trackLengthText },
+#endif
+#if MT_HAS_VISUALIZER
+    { mods::Mod::visualizer, "Visual", nullptr, functVisual, mods::visualizer::visualText },
 #endif
     { mods::Mod::kCount, nullptr, nullptr },
 };
