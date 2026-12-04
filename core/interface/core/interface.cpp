@@ -31,6 +31,7 @@
 #include "mtTest.h"
 
 #include "Platform.h"
+#include "Synth.h"
 #include "VoiceStreamManager.h"
 #include "config.h"
 #include "log.h"
@@ -229,8 +230,7 @@ void Interface::doStartTasks()
                 firmwareVersionLabelFormatBeta,
                 PRODUCT_VER_1,
                 PRODUCT_VER_2,
-                PRODUCT_VER_3,
-                PRODUCT_BETA);
+                PRODUCT_VER_3);
     }
     else
     {
@@ -344,6 +344,12 @@ void Interface::handleCardSlotAction(bool state)
 
     if (state)
     {
+#ifdef FEATURE_SYNTH
+        if (auto* synth = newFileManager.getSynth())
+        {
+            synth->rescanPlugins();
+        }
+#endif
         activateInterface();
     }
     else
@@ -452,6 +458,12 @@ void Interface::handleFileTransferMode(uint8_t state)
         if (fileSystem->remount())
         {
             voiceStreamManager.rebindAllInstrumentStreamFiles();
+#ifdef FEATURE_SYNTH
+            if (auto* synth = newFileManager.getSynth())
+            {
+                synth->rescanPlugins();
+            }
+#endif
         }
 #if MT_MODS // MT: the card is the device's again
         mods::cardLent(false);

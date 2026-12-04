@@ -23,9 +23,10 @@ The plugins' headers carry the type ids 64 and 65 the firmware (synthsMod.h) and
    leaves the sound as it was.
 5. Engine switches: 60 rounds of WAVE, PHASE, CHIP and back on a part, notes held: the bytes in
    use (newlib's mallinfo) after round 60 as after round 2, give or take the 64 bytes they move by
-   between rounds, and the heap's top (sbrk) the same over the last 30 rounds. CE's open host frees
-   and makes the voices again on each switch, so the top rises a little over the first rounds while
-   the free blocks settle (2.9 KB by round 12, then none to round 60): that isn't a leak.
+   between rounds, and the heap's top (sbrk) rising at most once, by at most 4 KB. CE's open host
+   frees and makes the voices again on each switch, so the top steps up once while the free blocks
+   settle (2,808 bytes), then holds: that isn't a leak. Which round the step lands in depends on the
+   heap as start-up left it.
 6. The switch Off: a part already on WAVE or PHASE keeps playing, sample for sample as On.
 7. Patch files: a WAVE patch saved and loaded back restores a changed value.
 8. Off = CE: the stock engines are checked mods build against reference build, sample for sample,
@@ -347,8 +348,10 @@ def switches(axf):
     r.blocks(2)
     heap, in_use = [], []
     info = SCRATCH + 0x3F0000           # newlib's struct mallinfo, returned through r0
-    # Since CE's 1e9a9e5 merge the top steps up once, by 2,808 bytes, between rounds 15 and 20, then holds
-    # (80 rounds run: 87,484 from round 20 on, bytes in use flat): settled is rounds 30 to 60.
+    # The top steps up once, by 2,808 bytes, then holds. Since CE's 1e9a9e5 merge the step was between
+    # rounds 15 and 20; since CE's 95333a0 (every engine on the card, sorted) it is at round 38, and 150
+    # rounds run show it holding at 81,612 from there, bytes in use flat at 58,600, no malloc in the
+    # interrupt. So the check counts the steps instead of picking the rounds that must be flat.
     for round_ in range(60):
         for e in (WAVE, PHASE, CHIP):
             r.set_instrument(0, e)
@@ -361,8 +364,10 @@ def switches(axf):
     check(not r.failures and abs(in_use[-1] - in_use[1]) <= 64,
           f"60 rounds of WAVE, PHASE, CHIP with notes held: {in_use[1]:,} bytes in use after round 2, "
           f"{in_use[-1]:,} after 60 {r.failures[:1]}")
-    check(heap[-1] == heap[29], f"engine switches: the heap's top settles (rounds 30 to 60: "
-                                f"{heap[29] - r.heap_base:,} to {heap[-1] - r.heap_base:,})")
+    steps = [(i + 1, heap[i] - heap[i - 1]) for i in range(1, len(heap)) if heap[i] != heap[i - 1]]
+    check(len(steps) <= 1 and sum(d for _, d in steps) <= 4096,
+          f"engine switches: the heap's top steps up at most once, by at most 4 KB (round 1 "
+          f"{heap[0] - r.heap_base:,}, round 60 {heap[-1] - r.heap_base:,}, steps at {steps})")
     check(r.malloc_in_block == 0, f"engine switches: no malloc in the audio interrupt ({r.malloc_in_block})")
 
 

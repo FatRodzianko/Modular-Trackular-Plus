@@ -17,9 +17,9 @@ Checks:
   sample for sample, also over the silence where the dynamics slot makes its own zeroed blocks;
   the reverb and delay channels carry the plugins' tails;
 - a computer attached, then unplugged and attached again while the tails play: the speaker output
-  as in a run with no computer, sample for sample; nothing sent while unplugged; the first block
-  attached again USB's master silent (the reverb, delay and synth channels not), as on the
-  reference build, and USB's master the speaker output after it;
+  as in a run with no computer, sample for sample; nothing sent while unplugged; from the first
+  block attached again USB's master the speaker output, on the reference build too (since CE's
+  a431324), and the delay channel playing;
   the audio pool back where the run without a computer has it;
 - Synth FX (Flanger and Chorus on part 1): the part's USB channels carry it, its tail included,
   and USB's master is the speaker output.
@@ -179,19 +179,22 @@ def test_unplug(mods, ref):
     first, last, _ = marks[1]
     sent_off = max((peak(v) for b in u1.blocks[first:last] for v in b.values()), default=0)
     check(sent_off == 0, f"unplugged (blocks {first} to {last - 1}): nothing but silence filled")
-    # Attached again, USB's master is silent for one block, on CE's own build too: USB, like the
-    # speaker, is handed the master block the last interrupt made, and that block wasn't queued for
-    # USB while it was unplugged (an inactive destination takes no block). The reverb, delay and
-    # synth channels come from objects that run in this interrupt, so they carry sound at once.
+    # Attached again, USB's master carries sound from the first block, on CE's own build too. Before
+    # CE's a431324 it was silent for that block: USB was handed the master block the last interrupt
+    # made, and that one wasn't queued for USB while it was unplugged. Since a431324 the USB output
+    # updates after the final mixer, in the same interrupt, so it gets this interrupt's block
+    # (2026-12-04, both builds: block 180 the speaker's samples, delay channel playing).
     again = marks[2][0]
     for name in ("plug", "ce"):
         u, out = runs[name][0], runs[name][1]
         b = u.blocks[again]
-        check(peak(out[0][again * BLOCK:(again + 1) * BLOCK]) > 0 and peak(b.get(0, ())) == 0 and
-              peak(b.get(1, ())) == 0 and peak(b.get(DELAY[0], ())) > 0,
-              f"{name}: the first block attached again (block {again}): USB's master silent, the speaker "
-              f"and USB's delay channel playing")
-    for a, b in ((marks[0][0], marks[0][1]), (again + 1, marks[2][1])):
+        check(peak(out[0][again * BLOCK:(again + 1) * BLOCK]) > 0 and
+              list(b.get(0, ())) == list(out[0][again * BLOCK:(again + 1) * BLOCK]) and
+              list(b.get(1, ())) == list(out[1][again * BLOCK:(again + 1) * BLOCK]) and
+              peak(b.get(DELAY[0], ())) > 0,
+              f"{name}: the first block attached again (block {again}): USB's master is the speaker "
+              f"output, USB's delay channel playing")
+    for a, b in ((marks[0][0], marks[0][1]), (again, marks[2][1])):
         m_ok = u1.channel(0, a, b) == list(out1[0][a * BLOCK:b * BLOCK]) and \
             u1.channel(1, a, b) == list(out1[1][a * BLOCK:b * BLOCK])
         check(m_ok, f"attached (blocks {a} to {b - 1}): USB's master is the speaker output, sample for sample")

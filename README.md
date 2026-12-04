@@ -63,13 +63,15 @@ have no mods.
    Each release is tagged for what it adds: a mod and its version (`resample-1.0`), or a
    merge of CE's updates (`CE_YYYYMMDD`). You can also build it with `make plus` (see
    [Building Firmware](#building-firmware) below), which makes
-   `build/TrackerPlus_MT_1.0.0.ptf`.
+   `build/TrackerPlus_MT_1.1.0b.ptf`.
 3. **Copy the `System` folder to the card.** Each release has it in
    `PolyendTracker_CE_SD_Card.zip`: copy the `System` folder in it to the card's root. It holds
    every synth engine, since an engine is a `.psyn` file on the card and not part of the
-   firmware: CE's (ACD, FAT, VAP, WTFM, PERC, DIRT and CHIP) and the Synths mod's WAVE, PHASE and
-   DCO6, in `System/Synths`. Without them, a project's synth parts can open on another engine,
-   since the project stores each part's engine by its place in the list. It also holds the
+   firmware: CE's (ACD, CHIP, DIRT, FAT, OXIDE, PERC, VAP and WTFM) and the Synths mod's WAVE,
+   PHASE and DCO6, in `System/Synths`, with OXIDE's patches and samples. Without them, a project's
+   synth parts can open on another engine. If the card's `System` folder is older than the
+   firmware, the unit says "SD /System/ content outdated" when it starts: copy the folder from
+   the release again. It also holds the
    Sample Editor effects, the words for new project names, the help texts for the FX and
    Config screens, the themes and the New font. `make psyn` puts the engines in
    `build/System/Synths/`.
@@ -215,7 +217,7 @@ make mini       # -> build/TrackerMini_CE_1.0.0.ptf
 # Build reference .ptfx Sample Editor effects into editor-fx-sdk/build/System/Effects/:
 make ptfx
 
-# Build open-source .psyn synths (CHIP.psyn; MT+: WAVE.psyn, PHASE.psyn and DCO6.psyn) and stage all factory + open-source .psyn plugins into build/System/Synths/:
+# Build open-source .psyn synths (CHIP.psyn, OXIDE.psyn; MT+: WAVE.psyn, PHASE.psyn and DCO6.psyn) and stage all factory + open-source .psyn plugins into build/System/Synths/:
 make psyn
 
 # Or compile only the synth-plugin-sdk reference plugin (CHIP.psyn -> synth-plugin-sdk/build/):
@@ -226,7 +228,7 @@ make clean
 ```
 
 ### 3. Version Management (`version.mk`)
-All firmware version numbers are defined in [`version.mk`](version.mk). The **Build** identifier displayed on the hardware under **Config > Firmware > Build** is automatically populated from the short Git commit hash (`git rev-parse --short=7 HEAD`):
+All firmware version numbers and per-device beta flags (`ORIGINAL_VER_BETA`, `PLUS_VER_BETA`, `MINI_VER_BETA`) are defined in [`version.mk`](version.mk). Setting a target's `*_VER_BETA := true` marks it as a beta build (displayed as e.g. `1.1.0b CE` on the device and appended with `b` in local `.ptf` filenames); flip it back to `false` before tagging a stable release. The **Build** identifier displayed on the hardware under **Config > Firmware > Build** is automatically populated from the short Git commit hash (`git rev-parse --short=7 HEAD`):
 
 ```bash
 # Show current version, Git build hash & output filenames

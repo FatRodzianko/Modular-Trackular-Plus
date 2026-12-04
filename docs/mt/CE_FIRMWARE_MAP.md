@@ -241,8 +241,17 @@ well), loaded by `PsynLoader` into a 1,920 KB arena inside `s_psynRamPool` (6 MB
 code runs from SDRAM, through the cache, not from ITCM. Engines register with
 `registerSynthEngine` (`InstrumentTypeRegistry.h`), `PsynLoader` for each `.psyn` it finds. WAVE and
 PHASE are `.psyn` files too (`core/mods/synths/psyn/`, built by `make psyn`), with the type ids 64 and
-65 in their headers. `synthTypes` is `kSynthTypes` filtered to what is
-available, then the other ids, so a project's model index moves when `.psyn` files are missing.
+65 in their headers. Since CE's `95333a0` (merged 2026-12-04) `synthTypes` is every engine on the
+card sorted by code name, case ignored (`sortSynthTypesAlphabetically`; `kSynthTypes` is gone), ours
+among them (decided 2026-12-04: CE's order as it is). With the release card: ACD, CHIP, DCO6, DIRT,
+FAT, OXIDE, PERC, PHASE, VAP, WAVE, WTFM. A new project's defaults are indexes into it
+(`kDefaultSettings`: 3, 0, 2, 0), so with that card Synth 1 starts on DIRT and Synth 3 on DCO6, also
+with the Synths mod Off (its part keeps its model in the picker). A project's model index still moves when
+`.psyn` files are added or missing, but opening a project now takes each part's engine from its
+Workspace patch's type id (`loadPatchFromWorkspace`), and the index only for a part with no
+Workspace patch. Inserting the card, or leaving USB storage mode, rescans `/System/Synths`
+(`Synth::rescanPlugins`, main loop): a new `.psyn` joins the list, and a changed one is reloaded,
+with the parts that use it going to its Init patch, then their Workspace patch.
 `PolySynth::update` stops the synth for 32 blocks when its parts take more than 2,100 us in a
 block (`kMaxSynthRealtimeBudgetUs`, about 72 % of 2,902 us), and skips a part while
 `part.loading` is set. Synth FX runs inside that time.

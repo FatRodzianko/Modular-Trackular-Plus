@@ -26,7 +26,8 @@ Everything else stays byte for byte, the synth patches and other mods' files inc
 --effects reverb,delay writes masterfx.bin with those numbers (kReverbNames, kDelayNames), so the project
 starts with them. --ladder writes the projects of docs/mt/DEVICE_TEST_LADDER.md, in order. --engines
 writes that file's second set: all three parts on one engine with its Init patch, so nothing depends
-on the source project's sound. The engine comes from project.mt's synthType, not from the patch file.
+on the source project's sound. The engine comes from project.mt's synthType: the parts' Workspace
+patches are removed, since opening a project takes the engine from one where it exists.
 --synths writes the Synths mod's set the same way, on WAVE and PHASE (a mod build only: plain CE
 resets a part whose synthType it doesn't know).
 
@@ -190,10 +191,12 @@ def masterfx_file(reverb: int, delay: int) -> bytes:
     return b"HMF1" + data + struct.pack("<I", h)
 
 
-# In the order of Synth::kSynthTypes, which project.mt's synthType counts in. WAVE and PHASE are the
-# Synths mod's, after CE's seven in mod builds (core/synth/Synth.h).
-# kSynthTypes' order (core/synth/Synth.h): project.mt stores a part's engine by its place here
-ENGINES = ("ACD", "FAT", "VAP", "WTFM", "PERC", "DIRT", "CHIP", "WAVE", "PHASE", "DCO6")
+# project.mt stores a part's engine by its place in Synth::synthTypes: since CE's 95333a0 every engine
+# on the card by code name, case ignored (sortSynthTypesAlphabetically, core/synth/Synth.cpp). This is
+# the release card's list (make psyn: CE's seven, OXIDE, ours); a card with other .psyn files moves the
+# places. Opening a project takes a part's engine from its Workspace patch instead when it has one;
+# these projects remove it.
+ENGINES = ("ACD", "CHIP", "DCO6", "DIRT", "FAT", "OXIDE", "PERC", "PHASE", "VAP", "WAVE", "WTFM")
 # Voices a part allows where it's below 8: the patch's own limit, read on the rig through
 # Synth::getMaxVoiceCount. The UI never saves more, but project.mt is written here byte for byte, and CE
 # clamps a stored count on open only when the part's engine changes: a count above the limit runs above

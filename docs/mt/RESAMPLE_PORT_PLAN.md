@@ -868,6 +868,8 @@ Opening the gates is the list of 4.3:
 - **Line In:** Monitor on (index 0 is "On"; CE's own default is 1, "Off") sets the Line In mix gain
   to 86. A tone fed into the Line In then showed in the limiters' output in the interrupt it arrived,
   in CE's Line In queue one interrupt later, and at the jacks one interrupt after the limiter.
+  Since CE's a431324 (merged 2026-12-04) the jacks play it in the limiter's own interrupt: the
+  output streams update after the final mixer (`test_resample_record.py`'s `JACK_LAG`).
 - **The metronome:** one click put signal on the final mixer's metronome input for 17 blocks, peak
   15,901, while the limiters' output stayed at 0 in those blocks. So a tap on the limiters never
   holds a click.

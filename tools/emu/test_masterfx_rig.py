@@ -42,7 +42,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_S0  # noq
 SWITCHES = "_ZN4mods8switchesE"
 SETTINGS = "_ZN4mods8masterfx8settingsE"
 MASTERFX = 3                        # mods::Mod::masterfx
-ENGINE_IDS = (1, 2, 4, 5, 6, 7, 8)  # Synth::kSynthTypes, as project.mt's models number them
+ENGINE_IDS = (1, 2, 4, 5, 6, 7, 8)  # CE's engines in the order project.mt numbered models before CE's 95333a0 (the test project was saved then)
 LIMIT = 8172                        # kFrameControlBytes (cDisplay::composeFrame)
 CONTROLS = 65                       # controlsCount
 

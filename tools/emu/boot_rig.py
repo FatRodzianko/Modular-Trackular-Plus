@@ -22,6 +22,7 @@ from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_BASEPRI, UC_ARM_REG_PC, 
 sys.path.insert(0, str(Path(__file__).parent))
 from machine import SCRATCH, STACK_TOP, STUB_RET  # noqa: E402
 from sound_rig import BLOCK, BLOCK_MS, SoundRig  # noqa: E402
+from test_step0 import card_path  # noqa: E402
 from vtables import slots  # noqa: E402
 
 STACK_SIZE = 20480
@@ -106,8 +107,8 @@ class BootRig(SoundRig):
             "isFileOpen": lambda mm: 1 if mm.arg(1) in sd.handles else 0,
             "endFile": lambda mm: 0,
             "rename": self._rename,
-            "removeDirWithFiles": lambda mm: 1,
-            "removeOnlyDirFiles": lambda mm: 1,
+            "removeDirWithFiles": lambda mm: self._remove_tree(mm, True),
+            "removeOnlyDirFiles": lambda mm: self._remove_tree(mm, False),
             "countContainedFiles": lambda mm: 0,
             "enableFastSeek": lambda mm: 0,
             "createFilesList": lambda mm: 0,
@@ -123,6 +124,25 @@ class BootRig(SoundRig):
             for key, func in extra.items():
                 if key in name:
                     m.w32(sd.vtable + 4 * i, m.add_stub(func))
+
+    def _remove_tree(self, mm, remove_dir):
+        """SdCard::removeDirWithFiles / removeOnlyDirFiles (platforms/imx/sdmmc/sd/SD.cpp): FatFs's
+        delete_node removes every file and folder under the path, and the folder itself unless only its
+        files are asked for. A missing folder is an error (f_opendir), answered false. Since CE's 95333a0
+        this matters: ProjectOpen::openProjectInit clears the Workspace this way, and
+        Synth::loadPatchFromWorkspace now moves a part to the engine of a Workspace patch it finds, so a
+        patch left from the project before would change a part that has none in the project opened."""
+        root = card_path(mm.cstr(mm.arg(1)))
+        under = (lambda p: p.startswith(root + "/")) if root else (lambda p: True)
+        if root not in self.sd.dirs and not any(under(p) for p in self.sd.files):
+            return 0
+        for path in [p for p in self.sd.files if under(p)]:
+            del self.sd.files[path]
+        for path in [p for p in self.sd.dirs if under(p)]:
+            self.sd.dirs.discard(path)
+        if remove_dir:
+            self.sd.dirs.discard(root)
+        return 1
 
     def _write(self, mm):
         """At the file's position, creating it: FakeSd only appends to files opened as new."""

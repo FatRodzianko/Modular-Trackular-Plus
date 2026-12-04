@@ -11,16 +11,18 @@ What the take is checked against, per audio interrupt n (n = A is the first one 
 Recorder::record):
 - I(n), the tone fed in n. CE's Line In queues get each input block one interrupt late, so a CE take
   is I(A - 1), I(A), ...
-- J(n), the jacks' block. The jacks play each limiter block one interrupt later (11.7), and with the
-  metronome silent the final mixer passes the limiters at unity, so J(n + 1) is the tap's block n.
+- J(n), the jacks' block. With the metronome silent the final mixer passes the limiters at unity, so
+  J(n + JACK_LAG) is the tap's block n. The jacks played each limiter block one interrupt later (11.7)
+  until CE's a431324 put the output streams after the final mixer in the update order; since then
+  they play it in the same interrupt (2026-12-04: every check below frame for frame with 0).
 
 Checks:
 1. Trk Audio only: the take is CE's (the tone, one block late); the graph is CE's (the update list as
    long as at boot, and as the plain CE build's).
-2. Trk Record, Monitor off: block j is I(A + j) + J(A + j + 1), clipped, frame for frame from the
+2. Trk Record, Monitor off: block j is I(A + j) + J(A + j + JACK_LAG), clipped, frame for frame from the
    first frame; the jacks play what they play with Trk Audio only (a fresh run each); the graph has
    the tap's two queues at its end, asleep after the take.
-3. Monitor on: block j is J(A + j + 1), the monitored tone in it once.
+3. Monitor on: block j is J(A + j + JACK_LAG), the monitored tone in it once.
 4. A loud tone over the mix: the sum clips.
 5. A count-in take with the metronome at 100 and at 0 (fresh runs): the same take, bit for bit,
    while the jacks differ, so every click is heard and none is recorded.
@@ -55,6 +57,10 @@ MONITOR = 6                 # the key under Monitor: the first press selects it,
 LINE_IN_L, MIC_LG = 0, 5
 SOURCES = snd.SOURCES
 LEVEL = 8000
+
+
+# The interrupts from the tap's block to the jacks' (the docstring's J): 1 before CE's a431324, 0 since
+JACK_LAG = 0
 
 
 def tone(n, level):
@@ -208,7 +214,7 @@ def as_ce(run, a, take):
 def summed(run, a, take):
     out = []
     for j in range(len(take)):
-        i, t = run.fed[a + j], run.jacks.get(a + j + 1)
+        i, t = run.fed[a + j], run.jacks.get(a + j + JACK_LAG)
         if t is None:
             break
         out.append(([clip(x + y) for x, y in zip(i[0], t[0])], [clip(x + y) for x, y in zip(i[1], t[1])]))
@@ -216,7 +222,7 @@ def summed(run, a, take):
 
 
 def alone(run, a, take):
-    return [run.jacks[a + j + 1] for j in range(len(take)) if a + j + 1 in run.jacks]
+    return [run.jacks[a + j + JACK_LAG] for j in range(len(take)) if a + j + JACK_LAG in run.jacks]
 
 
 def recorder(axf, project, trk_record, metronome=None):
@@ -298,7 +304,7 @@ def test_mods(axf, ref_axf, project):
     want = summed(run, a, take)
     bad = compare(take, want, "loud")
     clipped = sum(1 for j, (i, t) in enumerate(zip([run.fed[a + j] for j in range(len(want))],
-                                                   [run.jacks[a + j + 1] for j in range(len(want))]))
+                                                   [run.jacks[a + j + JACK_LAG] for j in range(len(want))]))
                   for x, y in zip(i[0] + i[1], t[0] + t[1]) if abs(x + y) > 32767)
     check(ok and bad is None and clipped > 0, f"a loud sum clips: {clipped} samples clipped", bad)
 

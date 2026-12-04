@@ -64,11 +64,11 @@ def sections(unison=0, detune=0.0, width=0.5, vintage=0.0, hpf_hz=20.0, boost=0)
     ]
 
 
-MODELS = ["ACD", "FAT", "VAP", "WTFM", "PERC", "DIRT", "CHIP", "WAVE", "PHASE", "DCO6"]
+from mockups_synths import MODELS, OURS  # noqa: E402  (the Model list's order)
 
 
 def main() -> None:
-    write("synths-dco6-picker.svg", synth_picker(9, MODELS, (7, 8, 9)),
+    write("synths-dco6-picker.svg", synth_picker(MODELS.index("DCO6"), MODELS, OURS),
           "The Synth Parameters screen with DCO6 picked; WAVE, PHASE and DCO6 are marked")
     init = sections()
     for i, (f, sel) in enumerate((("dco", 0), ("filter", 5), ("env", 4), ("lfo", 0), ("voice", 0))):

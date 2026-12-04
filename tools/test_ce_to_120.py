@@ -46,8 +46,8 @@ def step_at(track: int, step: int, size=t.STEP_V6) -> int:
     return t.PATTERN_HEADER + track * (1 + t.STEPS * size) + 1 + step * size
 
 
-def project_file(models=(0, 1, 2), name=b"Song", version=t.PROJECT_VERSION) -> bytes:
-    mt = header(b"MT", 0, version, 0x914, fw=(1, 0, 0, 0xFF))
+def project_file(models=(0, 1, 2), name=b"Song", version=t.PROJECT_VERSION, fw=(1, 0, 0, 0xFF)) -> bytes:
+    mt = header(b"MT", 0, version, 0x914, fw=fw)
     mt += bytes(t.PROJECT_SIZE - len(mt))
     mt[t.PROJECT_NAME:t.PROJECT_NAME + len(name)] = name
     for slot, model in enumerate(models):
@@ -197,6 +197,33 @@ def test_version_18(base: Path):
           "nothing else in project.mt changes")
 
 
+def test_sorted_models(base: Path):
+    print("A project from CE 1.1 or later (engines sorted by name)")
+    source = make_project(base / "e" / "Sorted")
+    # CHIP, FAT, VAP in the sorted list (NEW_ORDER): 1, 4, 8
+    (source / "project.mt").write_bytes(project_file(models=(1, 4, 8), version=18, fw=(1, 1, 0, 1)))
+    out = source.with_name("Sorted 120")
+    report = t.repair(source, out, "PERC")
+    mt = (out / "project.mt").read_bytes()
+    models = [struct.unpack_from("<I", mt, t.SLOT_RECORDS + s * t.SLOT_RECORD_SIZE + t.SLOT_MODEL)[0] for s in range(3)]
+    check(models == [4, 1, 2], f"CHIP becomes the chosen stock model, FAT and VAP get 1.2.0's numbers ({models})")
+    check(not (out / "0.patch").exists() and (out / "1.patch").exists() and (out / "2.patch").exists(),
+          "only the CE synth's patch is left out")
+    check(len(report.synths) == 3, "the report says what happened to each synth")
+    (source / "project.mt").write_bytes(project_file(models=(5, 0, 10), version=18, fw=(1, 1, 0, 1)))
+    t.repair(source, source.with_name("Sorted 120b"), "ACD")
+    mt = (source.with_name("Sorted 120b") / "project.mt").read_bytes()
+    models = [struct.unpack_from("<I", mt, t.SLOT_RECORDS + s * t.SLOT_RECORD_SIZE + t.SLOT_MODEL)[0] for s in range(3)]
+    check(models == [0, 0, 3], f"OXIDE becomes the chosen stock model, ACD stays, WTFM gets 3 ({models})")
+    (source / "project.mt").write_bytes(project_file(models=(9, 0, 1), version=18, fw=(1, 1, 0, 1)))
+    try:
+        t.repair(source, source.with_name("Sorted 120c"), "ACD")
+        check(False, "WAVE in the sorted list is refused")
+    except t.Refused:
+        check(not source.with_name("Sorted 120c").exists(), "WAVE in the sorted list is refused")
+    check(t.model_order(bytes((1, 9, 2, 0xFF))) == t.OLD_ORDER, "a 1.2.0 project counts in the old list")
+
+
 def test_refusals(base: Path):
     print("Refusals leave nothing behind")
     source = make_project(base / "c" / "Song", models=(6, 0, 1))
@@ -239,6 +266,7 @@ def main() -> int:
         base = Path(folder)
         test_project(base)
         test_version_18(base)
+        test_sorted_models(base)
         test_refusals(base)
     print(f"{failures} failed" if failures else "All passed")
     return 1 if failures else 0

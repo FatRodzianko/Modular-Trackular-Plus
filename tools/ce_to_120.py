@@ -14,8 +14,15 @@ What 1.2.0 can't read, and what the copy gets instead:
   - Pattern files in format 6 (8-byte steps). 1.2.0 reads them as 6-byte steps without
     checking. They become format 5: Volume and Micro-move columns are dropped, and FX
     only CE has (id 43 up: w, y, z) are cleared.
-  - Synth model 5 (DIRT) or 6 (CHIP) in project.mt. 1.2.0 stops loading on a model above 4.
-    The slot gets a stock model and that model's Init patch; its <slot>.patch is left out.
+  - A synth on DIRT, CHIP or OXIDE. 1.2.0 stops loading on a model above 4. The slot gets a
+    stock model and that model's Init patch; its <slot>.patch is left out.
+  - A synth's model number. project.mt stores it as the engine's place in the firmware's list.
+    Up to CE 1.0 that list was ACD, FAT, VAP, WTFM, PERC, DIRT, CHIP (then MT+'s WAVE, PHASE,
+    DCO6), so the stock ones had 1.2.0's numbers. From 1.1 (CE's 95333a0) it is every engine on
+    the card by name; with the release card: ACD, CHIP, DCO6, DIRT, FAT, OXIDE, PERC, PHASE, VAP,
+    WAVE, WTFM. The copy gets 1.2.0's number for the same engine. The firmware
+    version in project.mt says which list it is. A card with other .psyn files on it moves the
+    places, and this can't tell.
   - WT Env and WT LFO on an instrument, and Granular Length automation. They become a
     plain envelope or LFO, or are turned off.
 
@@ -64,8 +71,16 @@ SLOT_NAME = 0x10
 SLOT_NAME_SIZE = 0x20
 SLOT_MACROS = 0x38
 SLOT_MACRO_COUNT = 6
-STOCK_MODELS = ("ACD", "FAT", "VAP", "WTFM", "PERC")
-CE_MODELS = {5: "DIRT", 6: "CHIP"}
+STOCK_MODELS = ("ACD", "FAT", "VAP", "WTFM", "PERC")   # 1.2.0's numbers, and CE's up to 1.0
+OLD_ORDER = STOCK_MODELS + ("DIRT", "CHIP", "WAVE", "PHASE", "DCO6")
+NEW_ORDER = ("ACD", "CHIP", "DCO6", "DIRT", "FAT", "OXIDE", "PERC", "PHASE", "VAP", "WAVE", "WTFM")
+CE_ONLY = ("DIRT", "CHIP", "OXIDE")   # engines 1.2.0 doesn't have: the slot gets a stock one
+
+
+def model_order(fw: bytes) -> tuple[str, ...]:
+    """The engine list project.mt's model numbers count in, from the firmware that saved it: CE 1.1
+    and later sort it by name (95333a0). 1.2.0 (1.9.x) and CE 1.0 have the old list."""
+    return NEW_ORDER if (1, 1) <= (fw[0], fw[1]) < (1, 9) else OLD_ORDER
 
 # Instruments: a 16-byte header, strInstrument, a CRC, then the sample.
 INSTRUMENT_VERSION = 9
@@ -162,6 +177,7 @@ def repair_project_file(project: Path, name: str, synth_model: str,
         report.project_version = mt[HEADER_VERSION]
         mt[HEADER_VERSION:HEADER_VERSION + 4] = bytes((PROJECT_VERSION,)) * 4
         mt[PROJECT_MAX_TRACKS] = 0
+    order = model_order(mt[HEADER_FW:HEADER_FW + 4])
     mt[HEADER_FW:HEADER_FW + 4] = FW_1_2_0_PROJECT
     encoded = name.encode("ascii")
     mt[PROJECT_NAME:PROJECT_NAME + PROJECT_NAME_SIZE] = encoded.ljust(PROJECT_NAME_SIZE, b"\0")
@@ -170,12 +186,15 @@ def repair_project_file(project: Path, name: str, synth_model: str,
     for slot in range(SLOTS):
         record = SLOT_RECORDS + slot * SLOT_RECORD_SIZE
         model = struct.unpack_from("<I", mt, record + SLOT_MODEL)[0]
-        if model < len(STOCK_MODELS):
+        was = order[model] if model < len(order) else None
+        if was in STOCK_MODELS:
+            if STOCK_MODELS.index(was) != model:
+                struct.pack_into("<I", mt, record + SLOT_MODEL, STOCK_MODELS.index(was))
+                report.synths.append(f"Synth {slot + 1}: {was}, model number {model} -> {STOCK_MODELS.index(was)}")
             continue
-        was = CE_MODELS.get(model)
-        if was is None:
-            raise Refused(f"project.mt: Synth {slot + 1} has model {model}, which I don't know, "
-                          "so I changed nothing.")
+        if was not in CE_ONLY:
+            raise Refused(f"project.mt: Synth {slot + 1} has model {model}"
+                          f"{f' ({was})' if was else ''}, which 1.2.0 doesn't know, so I changed nothing.")
         struct.pack_into("<I", mt, record + SLOT_MODEL, STOCK_MODELS.index(synth_model))
         mt[record + SLOT_NAME:record + SLOT_NAME + SLOT_NAME_SIZE] = b"Init".ljust(SLOT_NAME_SIZE, b"\0")
         mt[record + SLOT_MACROS:record + SLOT_MACROS + SLOT_MACRO_COUNT] = bytes(SLOT_MACRO_COUNT)

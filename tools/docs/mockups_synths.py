@@ -291,9 +291,11 @@ def write(name: str, screen: Screen, desc: str) -> None:
     print("wrote", OUT / name)
 
 
-# the Model list: CE's kSynthTypes order (core/synth/Synth.h), WAVE, PHASE and DCO6 at 7, 8 and 9; the
-# release's Synths zip has no other engines (CE dropped GRAIN); each row is the engine's code name
-MODELS = ["ACD", "FAT", "VAP", "WTFM", "PERC", "DIRT", "CHIP", "WAVE", "PHASE", "DCO6"]
+# the Model list (Synth::synthTypes, core/synth/Synth.cpp sortSynthTypesAlphabetically): every engine on
+# the card by code name, case ignored, ours among CE's; the release's Synths zip has no other engines
+# (CE dropped GRAIN, added OXIDE); each row is the engine's code name
+MODELS = ["ACD", "CHIP", "DCO6", "DIRT", "FAT", "OXIDE", "PERC", "PHASE", "VAP", "WAVE", "WTFM"]
+OURS = tuple(MODELS.index(name) for name in ("WAVE", "PHASE", "DCO6"))
 
 # which parameter each page selects: a list shows its choices in column 8
 WAVE_SELECT = [0, 2, 2, 2, 1, 2, 1, 0]
@@ -303,7 +305,7 @@ P_FILES = ["dco", "dcw", "dca", "dcwenv", "dcoenv", "lfo", "matrix", "voice"]
 
 
 def main() -> None:
-    write("synths-picker.svg", synth_picker(7, MODELS, (7, 8, 9)),
+    write("synths-picker.svg", synth_picker(MODELS.index("WAVE"), MODELS, OURS),
           "The Synth Parameters screen with WAVE picked; WAVE, PHASE and DCO6 are marked")
     for i, f in enumerate(FILES):
         write(f"synths-wave-{f}.svg", patch_editor("WAVE", WAVE, i, WAVE_SELECT[i]),

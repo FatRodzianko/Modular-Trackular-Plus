@@ -285,8 +285,12 @@ def blk(x, b, n=1):
 
 
 # A pick made before block `at` first shows in the master output at block at + LATENCY: the rig's
-# path from the synth to the output, the same for every engine and effect (2026-11-09).
-LATENCY = 3
+# path from the synth to the output, the same for every engine and effect (2026-11-09). 3 blocks
+# until CE's a431324 put the output streams after the final mixer in AudioOutput's update order; 2
+# since (2026-12-04: every engine's effect first heard at block 12 for a pick before block 10, a
+# cleared slot from block 2). The phase 1 build that as_before compares against keeps the 3.
+LATENCY = 2
+BEFORE_LATENCY = 3
 
 
 def config(mods):
@@ -376,8 +380,12 @@ def _as_before(mods, before):
             o.blocks(at)
             o.fx(0, old)
             want = o.blocks(n - at)
-            r, got = play(mods, e, blocks=n, at=at, slots=new)
+            # the phase 1 build hears it BEFORE_LATENCY - LATENCY blocks later: line the two up
+            lag = BEFORE_LATENCY - LATENCY
+            want = (want[0][lag * BLOCK:], want[1][lag * BLOCK:])
+            r, got = play(mods, e, blocks=n - lag, at=at, slots=new)
             got = (got[0][at * BLOCK:], got[1][at * BLOCK:])
+            n -= lag
             diffs = [max(max_diff(blk(got[0], b), blk(want[0], b)), max_diff(blk(got[1], b), blk(want[1], b)))
                      for b in range(n - at)]
             # the first block from which they agree to the end: within the last bit, and exactly
