@@ -40,6 +40,7 @@ enum class Mod : uint8_t
     chords = 14, // retired: CE has these chords; the id stays unused
     synthfx = 15,
     templates = 16, // device-wide: only its Config -> Mods switch counts
+    pnemqol = 17,   // device-wide, as templates: PNEM QoL
     kCount
 };
 
@@ -87,6 +88,9 @@ constexpr size_t kBuiltModCount = 0
                                   + 1
 #endif
 #if MT_HAS_VISUALIZER
+                                  + 1
+#endif
+#if MT_HAS_PNEMQOL
                                   + 1
 #endif
   ;

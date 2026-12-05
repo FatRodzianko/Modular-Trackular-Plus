@@ -132,6 +132,7 @@ def jobs_for(args, projects):
         Job("legato sound", e / "test_legato_sound.py", mods, inputs=[mods, ROOT / "build" / "Synths"]),
         Job("visualizer", e / "test_visualizer.py", mods, ref, inputs=both),
         Job("resample", e / "test_resample.py", mods, ref, inputs=both),
+        Job("pnemqol", e / "test_pnemqol.py", mods, ref, inputs=[mods, ref, ROOT / "build" / "Synths"]),
         Job("sound rig", e / "test_sound_rig.py", mods, ref, inputs=both),
         # the simulator's clock on synthetic code, no firmware (docs/mt/SIMULATOR_STAGE1.md 2.4)
         Job("sim kernel", e / "test_sim_kernel.py"),

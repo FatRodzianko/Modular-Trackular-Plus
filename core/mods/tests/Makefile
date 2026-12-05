@@ -3,11 +3,11 @@
 
 CXX      ?= g++
 CXXFLAGS := -std=gnu++20 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DMT_HOST_TEST -I..
-COMMON   := ../modsStore.cpp ../modsSwitches.cpp ../modsProject.cpp ../humanize.cpp ../swing.cpp ../colorsong.cpp ../masterfx.cpp ../tracklen.cpp ../copypattern.cpp ../songloop.cpp ../synthfx/synthfxSettings.cpp ../masterfx/masterfxPlugins.cpp ../masterfx/masterfxPack.cpp ../resample.cpp ../templates.cpp ../slicethru.cpp
+COMMON   := ../modsStore.cpp ../modsSwitches.cpp ../modsProject.cpp ../humanize.cpp ../swing.cpp ../colorsong.cpp ../masterfx.cpp ../tracklen.cpp ../copypattern.cpp ../songloop.cpp ../synthfx/synthfxSettings.cpp ../masterfx/masterfxPlugins.cpp ../masterfx/masterfxPack.cpp ../resample.cpp ../templates.cpp ../slicethru.cpp ../pnemqol.cpp
 BUILD    := build
-TESTS    := test_mods test_registry test_registry_partial test_humanize test_swing test_colorsong test_masterfx test_tracklen test_copypattern test_songloop test_synthfx test_synthfx_plugins test_masterfx_plugins test_cardguard test_resample test_templates test_slicethru test_legato test_visualizer
+TESTS    := test_mods test_registry test_registry_partial test_humanize test_swing test_colorsong test_masterfx test_tracklen test_copypattern test_songloop test_synthfx test_synthfx_plugins test_masterfx_plugins test_cardguard test_resample test_templates test_slicethru test_legato test_visualizer test_pnemqol
 # The registry again with some mods left out of the build.
-PARTIAL  := -DMT_HAS_SWING=0 -DMT_HAS_COLORSONG=0 -DMT_HAS_RESAMPLE=0 -DMT_HAS_TEMPLATES=0 -DMT_HAS_SLICETHRU=0 -DMT_HAS_LEGATO=0 -DMT_HAS_VISUALIZER=0
+PARTIAL  := -DMT_HAS_SWING=0 -DMT_HAS_COLORSONG=0 -DMT_HAS_RESAMPLE=0 -DMT_HAS_TEMPLATES=0 -DMT_HAS_SLICETHRU=0 -DMT_HAS_LEGATO=0 -DMT_HAS_VISUALIZER=0 -DMT_HAS_PNEMQOL=0
 
 .PHONY: all clean
 
@@ -63,6 +63,10 @@ $(BUILD)/test_resample: $(COMMON) test_resample.cpp $(wildcard ../*.h)
 	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 
 $(BUILD)/test_templates: $(COMMON) test_templates.cpp $(wildcard ../*.h)
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
+
+$(BUILD)/test_pnemqol: $(COMMON) test_pnemqol.cpp $(wildcard ../*.h)
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -o $@ $(filter %.cpp,$^)
 

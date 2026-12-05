@@ -94,6 +94,10 @@ static void functSelectSynth2(uint8_t state);
 static void functSelectSynth3(uint8_t state);
 #endif
 
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Synth Mute
+#include "pnemqol.h"
+#endif
+
 #if MT_HAS_MASTERFX // MT:
 #include "masterfx.h"
 static void changeMasterfxReverb(int16_t value);
@@ -2310,6 +2314,9 @@ static void functSelectSynth1(uint8_t state)
     else if (state == buttonRelease)
     {
         MP->synthGainIsEdited[0] = false;
+#if MT_HAS_PNEMQOL // MT: Synth Mute: the release mutes or solos, unless the gain was turned
+        mods::pnemqol::synthButtonReleased(0);
+#endif
     }
 }
 
@@ -2327,6 +2334,9 @@ static void functSelectSynth2(uint8_t state)
     else if (state == buttonRelease)
     {
         MP->synthGainIsEdited[1] = false;
+#if MT_HAS_PNEMQOL // MT: Synth Mute: the release mutes or solos, unless the gain was turned
+        mods::pnemqol::synthButtonReleased(1);
+#endif
     }
 }
 
@@ -2344,6 +2354,9 @@ static void functSelectSynth3(uint8_t state)
     else if (state == buttonRelease)
     {
         MP->synthGainIsEdited[2] = false;
+#if MT_HAS_PNEMQOL // MT: Synth Mute: the release mutes or solos, unless the gain was turned
+        mods::pnemqol::synthButtonReleased(2);
+#endif
     }
 }
 #endif
@@ -3128,6 +3141,9 @@ void cMasterParams::changeSynthGain(int synthIdx, int16_t val)
                          audioEngine::SynthValuesSource::kInstrument);
 
     showSynthGain(synthIdx);
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a gain change while the button is held is not a mute
+    mods::pnemqol::synthGainEdited(synthIdx);
+#endif
 
     newFileManager.setProjectStructChanged();
 }
@@ -3143,6 +3159,9 @@ void cMasterParams::setDefaultSynthGain(int synthIdx)
                          audioEngine::SynthValuesSource::kInstrument);
 
     showSynthGain(synthIdx);
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a gain change while the button is held is not a mute
+    mods::pnemqol::synthGainEdited(synthIdx);
+#endif
 
     newFileManager.setProjectStructChanged();
 }

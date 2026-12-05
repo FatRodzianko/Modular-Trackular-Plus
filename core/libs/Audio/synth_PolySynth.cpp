@@ -16,6 +16,9 @@
 #if MT_HAS_SYNTHFX
 #include "synthfx/synthfxMod.h" // MT: Synth FX
 #endif
+#if MT_HAS_PNEMQOL
+#include "pnemqolMute.h" // MT: PNEM QoL's Synth Mute
+#endif
 //#include "Audio.h"
 //#include "dspinst.h'
 //#include "util_math.h"
@@ -34,6 +37,9 @@ AUDIO_CORE_RAM void PolySynth::update(void)
     if (!AudioStream::renderMode && overloadCooldownBlocks > 0)
     {
         --overloadCooldownBlocks;
+#if MT_HAS_PNEMQOL // MT: Synth Mute: no part sent, so a mute set now takes effect at once
+        mods::pnemqol::mute::skippedFrom(0);
+#endif
         return;
     }
 
@@ -60,6 +66,9 @@ AUDIO_CORE_RAM void PolySynth::update(void)
 
         if (part.loading.load(std::memory_order_acquire) || part.instrument->getVoiceCount() == 0)
         {
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a skipped part takes its mute at once
+            mods::pnemqol::mute::skipped(partIdx);
+#endif
             if (!AudioStream::renderMode)
             {
                 continue;
@@ -86,6 +95,9 @@ AUDIO_CORE_RAM void PolySynth::update(void)
 #endif
             trackerSynth->synth->prepareSilentInstrument(partIdx))
         {
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a skipped part takes its mute at once
+            mods::pnemqol::mute::skipped(partIdx);
+#endif
             continue;
         }
 #endif
@@ -94,6 +106,9 @@ AUDIO_CORE_RAM void PolySynth::update(void)
         {
 #if MT_LOCKUP_RECORDER // MT:
             mods::lockup::synthOverBudget();
+#endif
+#if MT_HAS_PNEMQOL // MT: Synth Mute: the parts not sent take their mute at once
+            mods::pnemqol::mute::skippedFrom(partIdx);
 #endif
             overloadCooldownBlocks = kOverloadCooldownBlocks;
             return;
@@ -170,6 +185,38 @@ AUDIO_CORE_RAM void PolySynth::update(void)
 #endif
             overloadCooldownBlocks = kOverloadCooldownBlocks;
         }
+
+#if MT_HAS_PNEMQOL // MT: Synth Mute, after Synth FX: the output and both sends fade over the block
+                   // a mute changes; a muted part's blocks then go unsent (silence downstream)
+        {
+            float* const mtMute[4] = { tempBufSendsCommonLeft.data(),
+                                       tempBufSendsCommonRight.data(),
+                                       tempBufSend[0].data(),
+                                       tempBufSend[1].data() };
+            if (!mods::pnemqol::mute::apply(partIdx,
+                                            mtMute,
+                                            hasSends ? 4 : 2,
+                                            polysynth::kAudioBufferSize,
+                                            AudioStream::renderMode))
+            {
+                release(blockPostFaderLeft);
+                if (blockPostFaderRight != NULL)
+                {
+                    release(blockPostFaderRight);
+                }
+                release(blockSendsCommonOrSend1);
+                if (blockSend2 != NULL)
+                {
+                    release(blockSend2);
+                }
+                if (budgetExceeded)
+                {
+                    break;
+                }
+                continue;
+            }
+        }
+#endif
 
         if (!hasSends && !isStereo)
         {

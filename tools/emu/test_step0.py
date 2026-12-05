@@ -88,10 +88,16 @@ def test_menu(m: Machine) -> None:
 
     project = m.addr("menuProject")
     project_children = group_children(m, project)
-    # CE's 11 items since its 6ff1eaa (Max tracks, the last of them)
-    check(len(project_children) == 15 and len(group_names(m, project)) == 15,
-          "Project Settings has CE's 11 items plus Mods, Global Swing, Humanize and Master FX",
-          f"{len(project_children)} items")
+    # CE's 11 items since its 6ff1eaa (Max tracks, the last of them); PNEM QoL's Transpose group
+    # comes last when it's built (configMenu.cpp, menuProjectPnemqol).
+    pnemqol = "menuProjectPnemqol" in m.elf.symbols
+    want = 16 if pnemqol else 15
+    check(len(project_children) == want and len(group_names(m, project)) == want,
+          "Project Settings has CE's 11 items plus Mods, Global Swing, Humanize, Master FX"
+          + (" and PNEM QoL" if pnemqol else ""), f"{len(project_children)} items")
+    if pnemqol:
+        check(project_children[15:16] == [m.addr("menuProjectPnemqol")]
+              and group_names(m, project)[15:16] == ["PNEM QoL"], "then PNEM QoL")
     check(project_children[10:11] == [m.addr("melMaxTracks")], "CE's last item is Max tracks")
     project_mods = m.addr("menuProjectMods")
     check(project_children[11:12] == [project_mods], "after CE's items comes the Mods group")
@@ -102,9 +108,11 @@ def test_menu(m: Machine) -> None:
     check(m.r32(project_mods) == MENU_TYPE_GROUP and m.r32(project_mods + 4) == project,
           "a group inside Project Settings")
     pm_children = group_children(m, project_mods)
-    # Templates is one switch for the whole unit (docs/mt/TEMPLATES_PLAN.md), so it has a line in
-    # Config -> Mods and none in Project Settings -> Mods.
-    device_wide = sum(1 for i in mods_children if m.cstr(m.r32(i + 4)) == "Templates")
+    # Templates and PNEM QoL are one switch for the whole unit (docs/mt/TEMPLATES_PLAN.md,
+    # docs/mt/PNEM_QOL_PORT_PLAN.md), so each has a line in Config -> Mods and none in Project
+    # Settings -> Mods. PNEM QoL's line is a group, so the names come from the list the screen
+    # shows (childsNames), not from each child's own name.
+    device_wide = sum(1 for n in group_names(m, mods) if n in ("Templates", "PNEM QoL"))
     per_project = built - device_wide
     check(len(pm_children) == per_project + 1 and len(group_names(m, project_mods)) == per_project + 1,
           "Project Settings -> Mods holds one item per project mod and Defaults",

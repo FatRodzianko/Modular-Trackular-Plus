@@ -21,6 +21,7 @@
 #include "swing.h"
 #include "synthfx/synthfxMod.h"
 #include "synths/synthsMod.h"
+#include "pnemqol.h"
 #include "templates.h"
 #include "tracklen.h"
 #include "visualizer.h"
@@ -224,6 +225,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .apply = nullptr,
     .reset = nullptr,
     .storeIfEdited = nullptr,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_PNEMQOL
+  {
+    .id = Mod::pnemqol,
+    .name = "PNEM QoL",          // the unit's switch and items (mods.cfg); the project's Transpose (mods.bin)
+    .record = pnemqol::kRecord,
+    .recordVersion = pnemqol::kRecordVersion,
+    .init = nullptr,
+    .load = pnemqol::load,
+    .apply = nullptr,
+    .reset = pnemqol::reset,     // every synth plays again in the next project
+    .storeIfEdited = pnemqol::storeIfEdited,
     .stored = nullptr,
   },
 #endif
