@@ -1,7 +1,8 @@
 # PNEM QoL
 
-Small workflow features for the Global Mixer and the Pattern screen. Designed by P-N-E-M for their CE
-fork.
+Small workflow features for the Global Mixer and the Pattern screen. Designed and written by
+[P-N-E-M](https://github.com/P-N-E-M) for their CE fork,
+[PNEM CE](https://github.com/P-N-E-M/tracker-ce), and ported here as one mod. See [Credits](#credits).
 
 | Item | What it does | Starts |
 |---|---|---|
@@ -134,3 +135,11 @@ every track. On the other columns Delete works as in CE.
 
 With **Chromatic**, or a **Notes scale** of **Chromatic**, the jog moves by semitones as in CE.
 Transpose is saved with the project. CE opens a project saved with it and ignores the setting.
+
+## Credits
+
+Every item here is P-N-E-M's design and code, from [PNEM CE](https://github.com/P-N-E-M/tracker-ce)
+(PNEMv2), P-N-E-M's firmware for the Tracker+ built on Polyend's Tracker CE. Modular-Trackular Plus
+ports them as one mod, with a switch for each item in Config > Mods. P-N-E-M's code is under CE's
+license, as is this port; see [NOTICE.md](../../NOTICE.md), section 10. PNEM CE has more features
+than these; get it from [its releases](https://github.com/P-N-E-M/tracker-ce/releases/latest).
