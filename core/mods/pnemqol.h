@@ -2,6 +2,7 @@
 //
 // PNEM QoL: small workflow features after P-N-E-M's PNEM CE (github.com/P-N-E-M/tracker-ce,
 // PNEMv2), designed and written by P-N-E-M for their CE fork and ported here as one mod.
+// P-N-E-M's code is under CE's license (LICENSE), as is this port; credit: NOTICE.md, section 10.
 // Plan: docs/mt/PNEM_QOL_PORT_PLAN.md; user page: docs/mods/pnemqol.md.
 //
 // One switch for the unit, as Project Templates: Config > Mods > PNEM QoL. Under it one On/Off per

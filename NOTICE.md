@@ -57,3 +57,9 @@ Polyend Tracker Community Edition (CE) incorporates or links against the followi
 * **Location**: `synth/prebuilt/`
 * **License**: Polyend Precompiled Factory Synthesizer Plugins License (`synth/prebuilt/LICENSE-PROPRIETARY.txt`)
 * **Copyright**: Copyright (c) 2023-2026 Polyend Sp. z o.o. All rights reserved.
+
+## 10. P-N-E-M's PNEM CE and Song Loop (Modular-Trackular Plus mods)
+* **Location**: `core/mods/pnemqol.{h,cpp}`, `core/mods/pnemqolCe.cpp`, `core/mods/pnemqolMute.h` and the `MT_HAS_PNEMQOL` hooks in CE's files (PNEM QoL); `core/mods/songloop.*` (Song Loop)
+* **Source**: PNEM CE, [github.com/P-N-E-M/tracker-ce](https://github.com/P-N-E-M/tracker-ce) (PNEMv2), and P-N-E-M's Song Loop for firmware 1.2.0. PNEM QoL ports PNEM CE's Synth Mute, Align mute keys, Track wrap, Navigate within track, 8 track view, Delete note: full row and Transpose in scale.
+* **License**: the Polyend Tracker Community Edition License (`LICENSE`), which PNEM CE keeps unchanged
+* **Credit**: designed and written by P-N-E-M ([github.com/P-N-E-M](https://github.com/P-N-E-M)).
