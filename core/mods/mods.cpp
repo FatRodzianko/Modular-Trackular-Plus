@@ -18,6 +18,7 @@
 #include "modsProject.h"
 #include "modsRegistry.h"
 #include "modsSwitches.h"
+#include "pnemqol.h"
 #include "resample.h"
 #include "slicethru.h"
 #include "songloop.h"
@@ -211,6 +212,9 @@ void init(FileSystem* fileSystem)
     registry::init();
     project::setChangedCallback(markProjectChanged);
     config::load(fileIo, configStore, defaults.data(), kModCount);
+#if MT_HAS_PNEMQOL
+    pnemqol::readItems(configStore, pnemqol::items); // the unit's items, from the same file
+#endif
 #if MT_HAS_SYNTHFX
     if (defaults[static_cast<size_t>(Mod::synthfx)] != 0)
     {
@@ -465,6 +469,18 @@ void onProjectSaved()
         project::saveToProject(fileIo, projectStore, folder);
     }
 }
+
+#if MT_HAS_PNEMQOL
+void pnemqol::itemsChanged()
+{
+    if (!itemOn(kSynthMute))
+    {
+        reset(); // Off: every synth plays
+    }
+    writeItems(configStore, items);
+    config::save(fileIo, configStore, defaults.data(), kModCount);
+}
+#endif
 
 bool templatesOn()
 {

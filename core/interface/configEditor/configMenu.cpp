@@ -11,6 +11,7 @@
 #include "humanize.h" // MT:
 #include "masterfx.h" // MT:
 #include "mods.h"     // MT:
+#include "pnemqol.h"  // MT:
 #include "swing.h"    // MT:
 
 #include <array>
@@ -248,6 +249,16 @@ cMenuItem melMasterfxDelay(menuProjectMasterfx, "Delay", masterfxDelayDesc, menu
                            mods::masterfx::menuSetup(mods::masterfx::kDelay));
 cMenuItem melMasterfxLimiter(menuProjectMasterfx, "Limiter", masterfxLimiterDesc, menuTypeItemListTextWithAction,
                              mods::masterfx::menuSetup(mods::masterfx::kDynamics));
+#endif
+
+#if MT_HAS_PNEMQOL // MT: Project Settings -> PNEM QoL
+cMenuGroup menuProjectPnemqol(menuProject, "PNEM QoL");
+const char pnemqolTransposeDesc[] = { "In scale: the jog moves notes in the Pattern screen by steps of the "
+                                      "Notes scale from the Root note, a chord to the next chord of the scale. "
+                                      "Used when PNEM QoL is On in Config > Mods. " };
+const char* const pnemqolTransposeTexts[2] = { "Chromatic", "In scale" };
+const strItemTypeListTextWithAction pnemqolTransposeSetup{ &mods::pnemqol::settings.transpose, 2, pnemqolTransposeTexts, mods::projectSettingEdited };
+cMenuItem melPnemqolTranspose(menuProjectPnemqol, "Transpose", pnemqolTransposeDesc, menuTypeItemListTextWithAction, &pnemqolTransposeSetup);
 #endif
 #endif
 
@@ -538,6 +549,45 @@ const char modsMasterfxDesc[] = { "Whether new projects start with Master FX on.
 const strItemTypeListTextWithAction modsMasterfxSetup{
     &mods::defaults[static_cast<size_t>(mods::Mod::masterfx)], 2, onOffStateTexts, mods::defaultsChanged };
 cMenuItem melModsMasterfx(menuMods, "Master FX", modsMasterfxDesc, menuTypeItemListTextWithAction, &modsMasterfxSetup);
+#endif
+
+#if MT_HAS_PNEMQOL // MT: Config -> Mods -> PNEM QoL: one switch for the unit, then one per item
+cMenuGroup menuModsPnemqol(menuMods, "PNEM QoL");
+const char modsPnemqolDesc[] = { "PNEM QoL for every project, by P-N-E-M: small workflow features, each "
+                                 "with its own switch below. Off: every one works as in CE. " };
+const strItemTypeListTextWithAction modsPnemqolSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::pnemqol)], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melModsPnemqol(menuModsPnemqol, "PNEM QoL", modsPnemqolDesc, menuTypeItemListTextWithAction, &modsPnemqolSetup);
+const char pnemqolSynthMuteDesc[] = { "Global Mixer: the button under Synth 1-3 mutes or unmutes it, Shift + "
+                                      "the button solos it. The synth runs on silently. Mutes aren't saved. " };
+const strItemTypeListTextWithAction pnemqolSynthMuteSetup{
+    &mods::pnemqol::items[mods::pnemqol::kSynthMute], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melPnemqolSynthMute(menuModsPnemqol, "Synth Mute", pnemqolSynthMuteDesc, menuTypeItemListTextWithAction, &pnemqolSynthMuteSetup);
+const char pnemqolAlignDesc[] = { "Pattern screen: Shift + a button under the screen mutes (with Rec: arms) "
+                                  "the tracks on screen. The last track on screen is the last button. " };
+const strItemTypeListTextWithAction pnemqolAlignSetup{
+    &mods::pnemqol::items[mods::pnemqol::kAlignMuteKeys], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melPnemqolAlign(menuModsPnemqol, "Align mute keys", pnemqolAlignDesc, menuTypeItemListTextWithAction, &pnemqolAlignSetup);
+const char pnemqolWrapDesc[] = { "Pattern screen: Left on the first track goes to the last one, and Right "
+                                 "on the last track to the first. " };
+const strItemTypeListTextWithAction pnemqolWrapSetup{
+    &mods::pnemqol::items[mods::pnemqol::kTrackWrap], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melPnemqolWrap(menuModsPnemqol, "Track wrap", pnemqolWrapDesc, menuTypeItemListTextWithAction, &pnemqolWrapSetup);
+const char pnemqolNavigateDesc[] = { "Pattern screen: the arrows go through a track's columns (Note, Instr, "
+                                     "FX1, FX2) before moving on to the next track. " };
+const strItemTypeListTextWithAction pnemqolNavigateSetup{
+    &mods::pnemqol::items[mods::pnemqol::kNavigateWithinTrack], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melPnemqolNavigate(menuModsPnemqol, "Navigate within track", pnemqolNavigateDesc, menuTypeItemListTextWithAction, &pnemqolNavigateSetup);
+const char pnemqolEightDesc[] = { "Pattern screen: it opens with 8 tracks after the Tracker starts, and a "
+                                  "tap on Pattern switches between 8 and 4 tracks. " };
+const strItemTypeListTextWithAction pnemqolEightSetup{
+    &mods::pnemqol::items[mods::pnemqol::kEightTrackView], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melPnemqolEight(menuModsPnemqol, "8 track view", pnemqolEightDesc, menuTypeItemListTextWithAction, &pnemqolEightSetup);
+const char pnemqolDeleteDesc[] = { "Pattern screen: Delete on the Note column clears the whole row on synth "
+                                   "and MIDI steps too, as on sample steps. " };
+const strItemTypeListTextWithAction pnemqolDeleteSetup{
+    &mods::pnemqol::items[mods::pnemqol::kDeleteNoteRow], 2, onOffStateTexts, mods::pnemqol::itemsChanged };
+cMenuItem melPnemqolDelete(menuModsPnemqol, "Delete note: full row", pnemqolDeleteDesc, menuTypeItemListTextWithAction, &pnemqolDeleteSetup);
 #endif
 
 #if MT_HAS_RESAMPLE

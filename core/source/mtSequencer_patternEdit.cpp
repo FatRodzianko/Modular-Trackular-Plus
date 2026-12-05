@@ -5,6 +5,7 @@
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
 #include "tracklen.h" // MT:
+#include "pnemqol.h"  // MT:
 
 #include "ctype.h"
 #include "util_math.h"
@@ -648,6 +649,13 @@ void Sequencer::changeSelectionNote(int16_t value, bool octaveShift)
     if (octaveShift)
         value = value * 12;
 
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Transpose in scale: notes move by steps of the project's scale
+                   // (Notes scale and Root note); octaves stay octaves
+    const uint16_t mtScale = mods::pnemqol::transposeInScale() && value % 12 != 0
+                               ? mods::pnemqol::projectPitchClasses()
+                               : 0;
+#endif
+
     for (uint8_t t = sel->firstTrack; t <= sel->lastTrack; t++)
     {
         for (uint8_t s = sel->firstStep, offset = 0; s <= sel->lastStep; s++, offset++)
@@ -680,7 +688,13 @@ void Sequencer::changeSelectionNote(int16_t value, bool octaveShift)
                 }
                 else
                 {
+#if MT_HAS_PNEMQOL // MT: Transpose in scale (a note, not a Note Off or the like)
+                    step->note = mtScale != 0 && step->note >= 0
+                                   ? mods::pnemqol::scaleStep(step->note, value, mtScale)
+                                   : clamp<int>(step->note + value, -4, STEP_NOTE_MAX);
+#else
                     step->note = clamp<int>(step->note + value, -4, STEP_NOTE_MAX);
+#endif
 
                     mtProject.values.lastUsedNote = step->note;
 
@@ -691,7 +705,13 @@ void Sequencer::changeSelectionNote(int16_t value, bool octaveShift)
             {
                 if (step->note >= 0)
                 {
+#if MT_HAS_PNEMQOL // MT: Transpose in scale
+                    step->note = mtScale != 0
+                                   ? mods::pnemqol::scaleStep(step->note, value, mtScale)
+                                   : clamp<int>(step->note + value, 0, STEP_NOTE_MAX);
+#else
                     step->note = clamp<int>(step->note + value, 0, STEP_NOTE_MAX);
+#endif
                     sometingWasChanged = true;
                 }
             }

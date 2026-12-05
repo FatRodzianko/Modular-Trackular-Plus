@@ -29,6 +29,7 @@ Off/On switch, so there's no separate build for each mix of mods.
 | **[Slice Loop](docs/mods/slicethru.md)** | A Loop button next to CE's Play Thru on page 2 of the Sample Playback screen, for Slice and Beat Slice instruments. With Loop on, a slice plays on to the end of the sample, then loops the whole sample until the note ends. Reverse plays once. Loop needs Play Thru, so turning one on or off follows the other. Set per instrument and saved with the project; a 1.2.0 project that used Beat Slice Thru keeps its Thru and Loop. | Sample Playback → page 2 → Loop |
 | **[Legato](docs/mods/legato.md)** | A Glide FX (`G`, any value) on a MIDI or synth note plays it legato: the new note-on goes before the track's previous note-off, so a mono synth slides into the note or keeps its envelopes going. A Tracker synth does it with Polyphony 1 and Glide Mode Legato or Legato O. No CC is sent. Same pitch, Chord, Arp, an ended note or a different kind of instrument keep CE's order. Sample notes keep CE's glide. | On/Off only |
 | **[Visualizer](docs/mods/visualizer.md)** | While a pattern or a song plays on the Pattern screen, the 48 pads show a slow, drifting cloud of smoke. Each project has its own smoke, from its name, and it starts the same way at every Play; the steps, notes and FX1/FX2 values that play change it slowly, over seconds. Turn it on with Shift + Pattern (the Pattern button next to FX2) or Visual on page 3 of the bottom bar; it's off whenever a project opens. While it shows, the pads show only the smoke and the pads you hold; edit mode, Rec and anything else that needs the pads get them back at once. It runs between screen updates, never in the audio processing. | Project Settings → Visualizer |
+| **[PNEM QoL](docs/mods/pnemqol.md)** | Small workflow features by P-N-E-M, each with its own switch. **Synth Mute**: on the Global Mixer's third page the button under Synth 1–3 mutes it, Shift + the button solos it, and the headers show each synth's model; mutes aren't saved. **Align mute keys**: Shift + a button under the screen mutes the tracks on screen, not always tracks 1–8. **Track wrap**: Left and Right wrap between the first and last track. **Navigate within track**: Left and Right go through a track's columns first. **8 track view**: the Pattern screen opens with 8 tracks, and a tap on Pattern switches between 8 and 4. **Delete note: full row**: Delete on the Note column clears the whole step on synth and MIDI tracks too. **Transpose in scale**: the jog moves notes along the project's scale. Designed by P-N-E-M for their CE fork. | Config → Mods → PNEM QoL; Transpose in Project Settings → PNEM QoL |
 
 Every mod is tested on hardware.
 
@@ -42,8 +43,9 @@ dates: FX Interpolation. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_P
 - **Config → Mods** sets which mods are on in new projects.
 - **Project Settings → Mods** sets which are on in the open project. The choice is saved
   with the project, so each project can have its own set.
-- **Project Templates** is the exception: one switch for the whole unit, in Config → Mods.
-  It has no line in Project Settings → Mods.
+- **Project Templates** and **PNEM QoL** are the exceptions: one switch for the whole unit, in
+  Config → Mods. They have no line in Project Settings → Mods. PNEM QoL's Transpose is the one
+  setting saved with each project, in Project Settings → PNEM QoL.
 - With a mod Off, its code doesn't run and that part of the firmware is CE's. One thing
   differs in every MT+ build, whichever mods are on: the mods get 1 MiB of sample memory,
   so the longest stereo recording is 5:50 instead of 5:56.

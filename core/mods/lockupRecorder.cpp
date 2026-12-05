@@ -315,8 +315,9 @@ void describeRecord()
     textWaiting = used > 0;
 }
 
-// The mods that are On, by the names Config shows, e.g. "Master FX, Synths", or "none". Templates is
-// device-wide, so its Config -> Mods switch counts rather than the project's (mods.cpp, templatesOn).
+// The mods that are On, by the names Config shows, e.g. "Master FX, Synths", or "none". Templates and
+// PNEM QoL are device-wide, so their Config -> Mods switch counts rather than the project's (mods.cpp,
+// templatesOn; pnemqol.cpp, on).
 void modsOnText(char* out, size_t size)
 {
     size_t used = 0;
@@ -324,7 +325,8 @@ void modsOnText(char* out, size_t size)
     for (const mods::ModDescriptor& mod : mods::registry::kMods)
     {
         const size_t id = static_cast<size_t>(mod.id);
-        const bool on = mod.id == mods::Mod::templates ? mods::defaults[id] != 0 : mods::switches[id] != 0;
+        const bool deviceWide = mod.id == mods::Mod::templates || mod.id == mods::Mod::pnemqol;
+        const bool on = deviceWide ? mods::defaults[id] != 0 : mods::switches[id] != 0;
         if (!on)
         {
             continue;

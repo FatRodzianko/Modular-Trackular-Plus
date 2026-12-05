@@ -15,6 +15,7 @@
 #include "masterfx.h"
 #include "modsProject.h"
 #include "modsStore.h"
+#include "pnemqol.h"
 #include "resample.h"
 #include "songloop.h"
 #include "swing.h"
@@ -169,6 +170,10 @@ const std::vector<Expected> kExpected = {
     { Mod::templates, templates::kRecord, templates::kRecordVersion, nullptr, nullptr, nullptr, nullptr, nullptr,
       nullptr },
 #endif
+#if MT_HAS_PNEMQOL
+    { Mod::pnemqol, pnemqol::kRecord, pnemqol::kRecordVersion, nullptr, pnemqol::load, nullptr, pnemqol::reset,
+      pnemqol::storeIfEdited, nullptr },
+#endif
 };
 
 bool built(Mod id)
@@ -189,6 +194,7 @@ bool built(Mod id)
     case Mod::slicethru: return MT_HAS_SLICETHRU != 0;
     case Mod::legato: return MT_HAS_LEGATO != 0;
     case Mod::visualizer: return MT_HAS_VISUALIZER != 0;
+    case Mod::pnemqol: return MT_HAS_PNEMQOL != 0;
     default: return false; // not ported, or retired
     }
 }

@@ -1851,6 +1851,21 @@ results are in [TEMPLATES_PLAN.md](TEMPLATES_PLAN.md), the user page is
   out (`core/mods/templates.{h,cpp}`).
 - **Memory:** flash +4,520 B, DTCM +328 B, SDRAM +10,496 B (`copyBuffer`).
 
+### 3.19 pnemqol (PNEM QoL)
+
+New for CE, after P-N-E-M's CE fork. Planned and built 2026-12-04; the survey, plan, tests, memory
+and what wasn't checked are in [PNEM_QOL_PORT_PLAN.md](PNEM_QOL_PORT_PLAN.md), the user page is
+[docs/mods/pnemqol.md](../mods/pnemqol.md).
+
+- **What it does:** six items with a switch each. Synth Mute (Global Mixer 3/3: mute and solo
+  Synth 1-3, the model in the headers, not saved), Align mute keys, Track wrap, Navigate within
+  track, 8 track view, Delete note: full row. Transpose in scale is a project setting.
+- **Switch:** one for the whole unit (`mods::Mod::pnemqol`, id 17, `mods.cfg`'s defaults) and the
+  items in its own `mods.cfg` record (18), in Config -> Mods -> PNEM QoL. Transpose is per project
+  (`mods.bin`), in Project Settings -> PNEM QoL.
+- **Interrupt:** only Synth Mute, in `PolySynth::update` (`pnemqolMute.h`, after `synthfx::run`).
+- **Memory:** the mod's own symbols: flash 4,039 B, DTCM 392 B, ITCM 122 B.
+
 ## 4. Order and why
 
 | # | Mod | Proves | Effort |

@@ -6,6 +6,9 @@
 #include "util_math.h"
 #include <cmath>
 #include <masterParams/masterParams.h>
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Synth Mute
+#include "pnemqol.h"
+#endif
 
 #if MT_HAS_MASTERFX // MT:
 #include "cr_section_macros.h"
@@ -2086,7 +2089,13 @@ void cMasterParams::showMixerDelayReverbScreen()
 #ifdef FEATURE_SYNTH
             else if (i >= synthVolumeScreenPositionStart && i <= synthVolumeScreenPositionEnd)
             {
+#if MT_HAS_PNEMQOL // MT: Synth Mute: Solo / Unsolo under the synths too
+                const char* mtText =
+                  mods::pnemqol::synthLabel(i - synthVolumeScreenPositionStart, true);
+                sprintf(mixerLabel[i], mixerLabelFormat, mtText != nullptr ? mtText : " ");
+#else
                 sprintf(mixerLabel[i], mixerLabelFormat, " ");
+#endif
             }
 #endif
         }
@@ -2125,7 +2134,13 @@ void cMasterParams::showMixerDelayReverbScreen()
 #ifdef FEATURE_SYNTH
             else if (i >= synthVolumeScreenPositionStart && i <= synthVolumeScreenPositionEnd)
             {
+#if MT_HAS_PNEMQOL // MT: Synth Mute: Mute / Unmute under the synths too
+                const char* mtText =
+                  mods::pnemqol::synthLabel(i - synthVolumeScreenPositionStart, false);
+                sprintf(mixerLabel[i], mixerLabelFormat, mtText != nullptr ? mtText : " ");
+#else
                 sprintf(mixerLabel[i], mixerLabelFormat, " ");
+#endif
             }
 #endif
         }
@@ -2170,13 +2185,24 @@ void cMasterParams::showMixerDelayReverbScreen()
         {
             int synthIdx = labelIdx - synthVolumeScreenPositionStart;
 
+#if MT_HAS_PNEMQOL // MT: Synth Mute: the synth's model in the header ("ACD", "ACD 2")
+            if (!mods::pnemqol::synthHeaderText(
+                  synthIdx, &synthVoiceLabel[synthIdx][0], sizeof(synthVoiceLabel[synthIdx])))
+#endif
             snprintf(&synthVoiceLabel[synthIdx][0],
                      sizeof(synthVoiceLabel[synthIdx]),
                      "Synth %d",
                      synthIdx + 1);
 
             display.setControlText(trackNameLabel[labelIdx], &synthVoiceLabel[synthIdx][0]);
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a muted synth's value grays, as a muted track's
+            display.setControlColors(label[labelIdx],
+                                     mods::pnemqol::synthGrey(synthIdx)
+                                       ? display.getTheme().inactiveLabelsColors
+                                       : display.getTheme().activeLabelsColors);
+#else
             display.setControlColors(label[labelIdx], display.getTheme().activeLabelsColors);
+#endif
 
             showSynthGain(synthIdx);
         }
@@ -2320,6 +2346,13 @@ void cMasterParams::showLevelBar(uint8_t n, strTrackLevel* level)
             if (mtProject.values.lineInMute)
                 barData[n].value = display.getTheme().grey_22;
         }
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a muted synth's meter grays (the synths' meters are 8-10)
+        else if (n >= 8 && n < 8 + kSynthParts)
+        {
+            if (mods::pnemqol::synthGrey(n - 8))
+                barData[n].value = display.getTheme().grey_22;
+        }
+#endif
     }
     else
     {
@@ -2471,6 +2504,16 @@ void cMasterParams::showSynthGain(int synthIdx)
     display.refreshControl(label[position]);
 
     display.setControlShow(trackVolumeBar[position]);
+#if MT_HAS_PNEMQOL // MT: Synth Mute: a muted synth's fader grays, as a muted track's (CE's own
+                   // colors are left alone while the item is off)
+    if (mods::pnemqol::itemOn(mods::pnemqol::kSynthMute))
+    {
+        display.setControlColors(trackVolumeBar[position],
+                                 mods::pnemqol::synthGrey(synthIdx)
+                                   ? display.getTheme().inactiveBarColors
+                                   : display.getTheme().activeBarColors);
+    }
+#endif
     display.setControlValue(trackVolumeBar[position],
                             map<int>(value, Synth::kGainSilence, Synth::kGainMax, 0, 100));
     display.refreshControl(trackVolumeBar[position]);

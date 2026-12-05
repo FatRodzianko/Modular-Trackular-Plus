@@ -6,6 +6,7 @@
 #include "patternEditor/patternEditor.h"
 #include "performanceMode/performanceMode.h"
 #include "modsPatternButtons.h" // MT:
+#include "pnemqol.h"            // MT:
 #include "scales.h"
 
 #ifdef GUI_HANDLE_SYNTH
@@ -1195,6 +1196,18 @@ void cPatternEditor::showMuteButtons(uint8_t state, bool midiTracks)
             char* bottomText = (char*)"";
             auto colors = display.getTheme().inactiveLabelsColors;
 
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: the button's track, sample or MIDI (CE's when off)
+            const int mtTrack = mods::pnemqol::softkeyTrackNow(i, midiTracks);
+            const bool mtMidi = mtTrack >= kSampleTracks;
+            const int mtIdx = mtMidi ? mtTrack - kSampleTracks : mtTrack;
+            bool showButton = mtTrack >= 0;
+            if (showButton)
+            {
+                int mute =
+                  mtMidi ? mtProject.values.midiTrackMute[mtIdx] : mtProject.values.trackMute[mtIdx];
+                topText =
+                  mtMidi ? mtProject.values.midiTrackNames[mtIdx] : mtProject.values.TrackNames[mtIdx];
+#else
             const int trackIdx = midiTracks ? (i + kSampleTracks) : i;
             bool showButton = (trackIdx < getProjectMaxTracks());
             if (showButton)
@@ -1203,6 +1216,7 @@ void cPatternEditor::showMuteButtons(uint8_t state, bool midiTracks)
                   midiTracks ? mtProject.values.midiTrackMute[i] : mtProject.values.trackMute[i];
                 topText =
                   midiTracks ? mtProject.values.midiTrackNames[i] : mtProject.values.TrackNames[i];
+#endif
                 bottomText = mute ? (char*)"Unmute" : (char*)"Mute";
                 colors = mute ? display.getTheme().inactiveLabelsColors
                               : display.getTheme().activeLabelsColors;
@@ -1216,6 +1230,9 @@ void cPatternEditor::showMuteButtons(uint8_t state, bool midiTracks)
         }
 
         display.synchronizeRefresh();
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: they follow a scroll while Shift is held
+        mods::pnemqol::softkeyLabelsShown(false);
+#endif
     }
     else
     {
@@ -1233,7 +1250,15 @@ void cPatternEditor::showRecordArmingButtons(uint8_t state, bool midiTracks)
     {
         for (int buttonIdx = 0; buttonIdx < 8; buttonIdx++)
         {
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: the button's track (CE's when off)
+            int trackIdx = mods::pnemqol::softkeyTrackNow(buttonIdx, midiTracks);
+            if (trackIdx < 0)
+            {
+                trackIdx = getProjectMaxTracks(); // no track: no label
+            }
+#else
             int trackIdx = midiTracks ? buttonIdx + 8 : buttonIdx;
+#endif
 
             display.setControlValue(label[buttonIdx], 1);
             display.setControlStyle(label[buttonIdx],
@@ -1266,6 +1291,9 @@ void cPatternEditor::showRecordArmingButtons(uint8_t state, bool midiTracks)
         }
 
         display.synchronizeRefresh();
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: they follow a scroll while Shift is held
+        mods::pnemqol::softkeyLabelsShown(true);
+#endif
     }
     else
     {

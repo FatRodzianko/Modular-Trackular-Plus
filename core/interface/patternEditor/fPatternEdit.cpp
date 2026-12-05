@@ -25,6 +25,7 @@
 #include "humanize.h"           // MT:
 #include "mods.h"               // MT:
 #include "modsPatternButtons.h" // MT:
+#include "pnemqol.h"            // MT:
 #include "tracklen.h"           // MT:
 #include "visualizer.h"         // MT:
 
@@ -350,6 +351,9 @@ void cPatternEditor::start(uint32_t options)
 
     moduleRefresh = 1;
     patternButtonReleaseActive = 0;
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's 8 track view: the first start since power-on opens with 8 tracks
+    mods::pnemqol::patternScreenStarted();
+#endif
 
     undoRedoButtonReleaseBlocker = 1;
 
@@ -1521,6 +1525,17 @@ static void functMuteTrack(uint8_t button, uint8_t state)
     if (state == buttonPress)
     {
         bool midiTrack = !isSampleTrack(PTE->trackerPattern.actualTrack);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: the button's track, sample or MIDI (CE's when off)
+        {
+            const int mtTrack = mods::pnemqol::softkeyTrackNow(button, midiTrack);
+            if (mtTrack < 0)
+            {
+                return;
+            }
+            midiTrack = mtTrack >= kSampleTracks;
+            button = static_cast<uint8_t>(midiTrack ? mtTrack - kSampleTracks : mtTrack);
+        }
+#endif
         int trackIdx = midiTrack ? button + 8 : button;
 
         if (trackIdx >= getProjectMaxTracks())
@@ -1551,6 +1566,17 @@ static void functRecArmTrack(uint8_t button, uint8_t state)
     if (state == buttonPress)
     {
         bool midiTrack = !isSampleTrack(PTE->trackerPattern.actualTrack);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: the button's track, sample or MIDI (CE's when off)
+        {
+            const int mtTrack = mods::pnemqol::softkeyTrackNow(button, midiTrack);
+            if (mtTrack < 0)
+            {
+                return;
+            }
+            midiTrack = mtTrack >= kSampleTracks;
+            button = static_cast<uint8_t>(midiTrack ? mtTrack - kSampleTracks : mtTrack);
+        }
+#endif
         int trackIdx = midiTrack ? button + 8 : button;
 
         if (trackIdx >= getProjectMaxTracks())
@@ -2243,6 +2269,9 @@ static void functShift(uint8_t state)
         //		}
 
         // PTE->showMuteButtons(0);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: the labels are gone
+        mods::pnemqol::softkeyLabelsGone();
+#endif
         PTE->refreshEditState(); // <<== zawiera PTE->refreshActualActionButtonPage();
 
         if (mtPopups.isNoteKeyboardPopupActive())
@@ -2438,8 +2467,23 @@ void cPatternEditor::changeActualStep(uint8_t direction)
     {
         case moveUp: previousStep(); break;
         case moveDown: nextStep(); break;
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Navigate within track: through the track's columns first
+        case moveRight:
+            if (!mods::pnemqol::navigateNow(true))
+            {
+                nextTrack();
+            }
+            break;
+        case moveLeft:
+            if (!mods::pnemqol::navigateNow(false))
+            {
+                previousTrack();
+            }
+            break;
+#else
         case moveRight: nextTrack(); break;
         case moveLeft: previousTrack(); break;
+#endif
         default: break;
     }
 }
@@ -2447,6 +2491,12 @@ void cPatternEditor::changeActualStep(uint8_t direction)
 void cPatternEditor::previousTrack()
 {
     uint8_t shiftPressed = buttons->isButtonPressed(interfaceButtonShift);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Track wrap: past the last track to the first, and back
+    if (mods::pnemqol::wrapTrackNow(false))
+    {
+        return;
+    }
+#endif
 
     if (PTE->editMode || sequencer.isStop())
     {
@@ -2511,12 +2561,21 @@ void cPatternEditor::previousTrack()
 
     PTE->lightUpPadBoard();
     display.refreshControl(PTE->patternControl);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: Shift + arrow scrolled, the labels follow
+    mods::pnemqol::trackMoved();
+#endif
 }
 
 void cPatternEditor::nextTrack()
 {
 
     uint8_t shiftPressed = buttons->isButtonPressed(interfaceButtonShift);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Track wrap: past the last track to the first, and back
+    if (mods::pnemqol::wrapTrackNow(true))
+    {
+        return;
+    }
+#endif
 
     if (PTE->editMode || sequencer.isStop())
     {
@@ -2581,6 +2640,9 @@ void cPatternEditor::nextTrack()
 
     PTE->lightUpPadBoard();
     display.refreshControl(PTE->patternControl);
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Align mute keys: Shift + arrow scrolled, the labels follow
+    mods::pnemqol::trackMoved();
+#endif
 }
 
 void cPatternEditor::previousStep()
@@ -2974,6 +3036,9 @@ static void functPattern(uint8_t state)
 {
     if (state == buttonPress)
     {
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's 8 track view: Shift + Pattern is no tap
+        mods::pnemqol::patternPressed();
+#endif
         if (PTE->fillState == 1)
         {
             return;
@@ -2992,6 +3057,9 @@ static void functPattern(uint8_t state)
     }
     else if (state == buttonRelease && PTE->patternButtonReleaseActive)
     {
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's 8 track view: a tap in the 4-track view goes to 8 tracks
+        if (!mods::pnemqol::patternTapReleased())
+#endif
         PTE->setPatternViewMode(0);
         if (sequencer.sequencialSwitch_GetNext() > 0)
         {
@@ -3307,7 +3375,13 @@ static void functDeleteBackspace(uint8_t state)
                 }
                 else if (PTE->editParam == cPatternEditor::EditNote)
                 {
+#if MT_HAS_PNEMQOL // MT: PNEM QoL's Delete note: full row, on synth and MIDI steps too
+                    sequencer.clearSelected(mods::pnemqol::deleteNoteFullRow()
+                                              ? Sequencer::ELEMENTS_ALL_NO_PREFERENCES
+                                              : Sequencer::ELEMENTS_NOTES);
+#else
                     sequencer.clearSelected(Sequencer::ELEMENTS_NOTES);
+#endif
                 }
                 else
                 {
