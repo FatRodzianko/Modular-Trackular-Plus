@@ -394,18 +394,21 @@ named. Everything below ran in the emulator or on the host. Nothing has run on t
 
 ### 12.4 Not checked
 
-- **Device:**
-  - clicks when muting and unmuting;
-  - CPU with Synth Mute (the recorder log of QOL1);
-  - the buttons and screens as they really respond.
-  All are in the device list.
-- **Device:** 8 track view's first start after a power cycle. In the list.
+- **Device (ran 2026-12-05, 12.5):** clicks, CPU, the buttons and screens, 8 track view after a power
+  cycle, Delete, Rec arming and Synth FX on a muted synth. All passed by the user's run; the log's limits
+  are in 12.5.
+- **Device gap:** no reading of the same project on the same base without PNEM QoL, so the mute's own CPU
+  cost isn't separated (analysis: a gain per sample over 4 buffers, only on a block where the mute
+  changes).
+- **Analysis gap:** max stack 8,469 B is higher than the last reading in `CE_FIRMWARE_MAP.md`, 7,733 B on
+  2026-11-18. Two CE merges and Visualizer came in since, so the rise isn't pinned on PNEM QoL. It is 41 %
+  of the 20,480 B stack.
 - **Emulator gap:** Delete note: full row isn't run in the emulator. It's one argument to CE's
-  `deleteStep` (`ELEMENTS_ALL_NO_PREFERENCES`), read by analysis only. In the device list (QOL2 step 0x0C).
+  `deleteStep` (`ELEMENTS_ALL_NO_PREFERENCES`), read by analysis only. Passed on the unit (QOL2 step 0x0C).
 - **Emulator gap:** Rec + Shift arming the aligned tracks. Only the mute targets run. Analysis: the same
-  mapping feeds both. In the device list.
+  mapping feeds both. Passed on the unit (QOL2).
 - **Emulator gap:** Synth FX on a muted part. The fade is applied after `synthfx::run`, by analysis.
-  QOL1 has Overdrive on Synth 3 for the device.
+  Passed on the unit with Overdrive on Synth 3 (QOL1).
 - **Emulator gap:** render mode (Export), where a muted part sends a zeroed block. Not run. Export is
   left out of the device lists.
 - **Analysis gap:** QOL1 is loud: per-block peaks of 14k–32k at −21 dB gain. The cause wasn't found;
@@ -413,3 +416,23 @@ named. Everything below ran in the emulator or on the host. Nothing has run on t
 - **Analysis gap:** the hooks' size inside CE's functions (12.2).
 - **Emulator gap:** Navigate within track on the Pattern screen's other views (m/V). Only the 4- and
   8-track views ran.
+
+### 12.5 Device run (2026-12-05)
+
+Recorder build `TrackerPlus_MT_diag.ptf` from this branch's `d90bfa5` source, the 30-step list with the
+projects from `tools/emu/make_pnemqol_test_projects.py` (QOL1 synth mute, QOL2 16 tracks, QOL3 8 tracks),
+every PNEM QoL line On. The user reported every step passed. `/mfx_log.txt`, 39 lines:
+
+- **QOL1 synth mute**, 5 plays (10, 26, 16, 6, 23 s), voices 4 2 2, Synth FX On: audio interrupt average
+  36–37 %, slowest 54–57 %, 0 of 28,670 blocks over time, the synth never over its limit, pool peak 19 of
+  80, longest main-loop gap 58 ms (play 2, the others 1–10 ms), free heap 71,156–72,844 B, max stack
+  8,469 B. The first play read no higher than the rest.
+- **QOL2 16 tracks**, 34 lines of "play 0 s" (39–219 blocks each): average 12–13 %, slowest 24–27 %,
+  0 over time, free heap 73,376 B. These are short starts while editing with Rec on, not long plays.
+- **QOL3 8 tracks:** no line. Its steps play nothing, so the log confirms nothing there beyond the user's
+  report.
+- The log's "mods on" listed Synth FX and Templates but not PNEM QoL: the recorder read PNEM QoL's
+  per-project switch, which is always 0. Fixed after the run (`lockupRecorder.cpp` counts it from
+  Config > Mods like Templates; `test_lockup_recorder.py` now checks both device-wide mods with their
+  project switches at 0; it passed on the rebuilt recorder build). The run's figures are unaffected.
+- No lockup, fault or block over time in any line.

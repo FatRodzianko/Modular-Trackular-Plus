@@ -131,6 +131,10 @@ def main():
     saved = (bytes(r.m.read(switches.addr, switches.size)), bytes(r.m.read(defaults.addr, defaults.size)))
     r.m.write(switches.addr, b"" * switches.size)
     r.m.write(defaults.addr, b"" * defaults.size)
+    # Templates (16) and PNEM QoL (17) are device-wide: their project switch stays 0, and the line
+    # still lists them, from Config -> Mods (lockupRecorder.cpp, modsOnText)
+    for mod in (16, 17):
+        r.m.write(switches.addr + mod, b"\x00")
     r.press(PLAY)
     r.loop()
     r.interrupt()
@@ -143,7 +147,8 @@ def main():
     print("     " + log.strip())
     check(log.startswith("play ") and "Audio interrupt" in log and "voices" in log, "Stop writes the Play's line")
     check(', project "' in log and "Polyphony " in log, "the line names the project and each part's Polyphony")
-    names = ("Humanize", "Global Swing", "Master FX", "Color Song", "Synths", "Synth FX", "Templates")
+    names = ("Humanize", "Global Swing", "Master FX", "Color Song", "Synths", "Synth FX", "Templates",
+             "PNEM QoL")
     check("mods on: " in log and all(n in log.split(". Master FX")[0] for n in names),
           "and lists the mods that are On, by the names Config shows")
 
