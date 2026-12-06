@@ -227,7 +227,7 @@
 <text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Continue</text>
 <text class="lbl" x="50" y="461" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Song</text>
 <text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Stop</text>
-<text class="lbl" x="250" y="451" font-size="14" font-weight="400" fill="#333333" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Undo</text>
+<text class="lbl" x="250" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Undo</text>
 <text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#333333" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Add</text>
 <text class="lbl" x="350" y="461" font-size="14" font-weight="400" fill="#333333" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Slot</text>
 <text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#333333" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Delete</text>

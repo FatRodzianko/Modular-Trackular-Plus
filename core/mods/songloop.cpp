@@ -243,12 +243,10 @@ bool labels(Ce& ce)
     {
         forgetDecision(); // a decision taken while playing holds only then
     }
+    // The block stays while the cursor is in the grid or on the tempo, and with Rec off (1.2, as
+    // PNEM CE): select, edit the patterns, then play. Up/Down without Shift in the column, Play Song
+    // and Continue Song drop it.
     const bool columnAndRec = ce.focus() == kFocusPatterns && ce.rec();
-    if (state.sel && !state.loop && !columnAndRec)
-    {
-        state.sel = 0; // Rec off or another focus: no selection (not during the loop)
-        ce.showCursor();
-    }
     if (!columnAndRec)
     {
         state.snap = 0;
@@ -351,6 +349,7 @@ void move(Ce& ce, int delta)
         state.sel = state.first != state.last || state.loop; // during the loop one row stays a block
         SONGLOOP_UNLOCK();
         state.snap = 1;
+        state.statusDirty = 1;
         ce.setCursor(static_cast<uint8_t>(end));
         ce.showCursor();
         return;
@@ -377,6 +376,7 @@ void move(Ce& ce, int delta)
             state.last = state.end;
             SONGLOOP_UNLOCK();
             state.snap = 1;
+            state.statusDirty = 1; // the play position may now be outside the block: |:
             ce.setCursor(state.end);
             ce.showCursor();
         }
@@ -385,6 +385,20 @@ void move(Ce& ce, int delta)
     state.sel = 0; // without Shift: no selection
     state.snap = 0;
     ce.stockMove(static_cast<int16_t>(delta));
+}
+
+void playSongPressed(Ce& ce)
+{
+    if (!ce.stopped() || !selectionUsable(ce.slots()))
+    {
+        return;
+    }
+    // Play Song with a block, stopped: the song from the block's first position, the block gone
+    // (1.2, as PNEM CE). CE's own Play Song then plays from the cursor.
+    ce.setCursor(state.first);
+    state.sel = 0;
+    state.snap = 0;
+    ce.showCursor();
 }
 
 void tick(Ce& ce)
@@ -412,7 +426,9 @@ const char* statusIcon(const char* stock, bool songPlaying, uint8_t pos)
     if (state.loop && songPlaying)
     {
         noteEntered(pos);
-        return state.entered ? kIconLooping : kIconArmed;
+        // |: :| only while the position playing is in the block: before it, or after the block
+        // moved away from it, the song heads for the block (1.2, as PNEM CE)
+        return inBlock(pos) ? kIconLooping : kIconArmed;
     }
     return stock;
 }
@@ -452,7 +468,9 @@ bool cursorFrame(const FrameIn& in, int& yTop, int& yBottom)
 
 bool greyFrame(const FrameIn& in, int& yTop, int& yBottom)
 {
-    if (in.focus == kFocusPatterns || !state.loop || !state.sel)
+    // The block, looping or not (1.2): it stays while the cursor is in the grid or on the tempo.
+    if (in.focus == kFocusPatterns || !state.sel || state.last >= in.slots ||
+        (!state.loop && state.first == state.last))
     {
         return false;
     }
@@ -684,9 +702,10 @@ class CeSide : public Ce
 
     void recolorSoftkeys() override
     {
-        const bool grey = locked(songEditor.songLength) || !songEditor.editMode;
-        for (uint8_t i = 2; i < 6; i++)
+        const bool isLocked = locked(songEditor.songLength);
+        for (uint8_t i = 2; i < 6; i++) // Undo, Add, Delete, Pattern; Undo isn't locked (1.2)
         {
+            const bool grey = !songEditor.editMode || (i != 2 && isLocked);
             display.setControlColors(songEditor.label[i],
                                      grey ? display.getTheme().inactiveButtonLabelsColors
                                           : display.getTheme().activeButtonLabelsColors);
@@ -777,7 +796,7 @@ bool drawListIcon(int x, int y)
         return false;
     }
     noteEntered(mtProject.song.playlistPos);
-    API_BITMAP_SOURCE(state.entered ? kListIconAddress : kListIconArmedAddress);
+    API_BITMAP_SOURCE(inBlock(mtProject.song.playlistPos) ? kListIconAddress : kListIconArmedAddress);
     API_BITMAP_LAYOUT(L4, 10, 20);
     API_BITMAP_SIZE(NEAREST, BORDER, BORDER, 20, 20);
     API_BEGIN(BITMAPS);

@@ -54,11 +54,12 @@ def song_screen(title: str, playlist: list[int], masks: dict[int, int], fill=Non
                 edit_mode: bool = False, focus: str = "grid", locked: bool = False,
                 labels01: tuple[str, str, str, str] = ("Play", "Pattern", "Play", "Song"),
                 timer: dict | None = None, playing: tuple[int, float] | None = None,
-                list_icon: tuple[int, str] | None = None) -> Screen:
+                list_icon: tuple[int, str] | None = None, grey_frame: tuple[int, int] | None = None) -> Screen:
     """playlist: the song's patterns; masks: each pattern's used tracks; fill(position, track): the
     colour of a filled block (None: CE's white or grey); selected: (position, track) in the grid;
     cursor: the list's position; list_frame: (top, bottom) y of the list's frame, if not the cursor's
-    row; locked: Song Loop greys Undo .. Pattern; timer: song_timer's arguments, with icon "stop",
+    row; locked: Song Loop greys Add .. Pattern (Undo stays as Rec has it); grey_frame: (top, bottom) y
+    of Song Loop's grey frame over the block, drawn under the list's own frame; timer: song_timer's arguments, with icon "stop",
     "play", "loop" or "armed"; playing: (position, fraction of the pattern) for the playhead line;
     list_icon: (position, "play" | "loop" | "armed")"""
     s = Screen(title)
@@ -110,6 +111,8 @@ def song_screen(title: str, playlist: list[int], masks: dict[int, int], fill=Non
     w_bar = LIST_W - 6 if len(playlist) <= ROWS else LIST_W - 13
     top, bottom = list_frame or (list_row_y(cursor), list_row_y(cursor) + ROW_H)
     frame_color = WHITE if focus != "list" else (RED if edit_mode else GREEN)
+    if grey_frame:
+        s.outline(LIST_X + 3, grey_frame[0], w_bar, grey_frame[1] - grey_frame[0], GREY_33, 1.5)
     s.outline(LIST_X + 3, top, w_bar, bottom - top, frame_color, 1.5)
     for i, pattern in enumerate(playlist[:ROWS]):
         s.text(LIST_X + 7 + 25, list_row_y(i) + ROW_H / 2, str(pattern), 1, WHITE, kind="val")
@@ -129,7 +132,7 @@ def song_screen(title: str, playlist: list[int], masks: dict[int, int], fill=Non
     s.button(0, labels01[0], labels01[1], 1)
     s.button(1, labels01[2], labels01[3], 1)
     c = GREY_77 if edit_mode and not locked else GREY_33
-    s.button(2, "Undo", color=c)
+    s.button(2, "Undo", color=GREY_77 if edit_mode else GREY_33)
     s.button(3, "Add", "Slot", 1, color=c, color2=c)
     s.button(4, "Delete", "Slot", 1, color=c, color2=c)
     s.button(5, "Pattern", x=COL * 6, color=c)
