@@ -27,8 +27,15 @@
 //
 // Nothing is saved. Off: none of this, CE's Song screen.
 //
-// Where it runs: preload(), atPatternEnd(), noteEntered() and stopped() in the audio
-// interrupt (they only read and write the state below). Everything else in the main loop.
+// The next position is decided once per pattern, at the first preload of its last steps (CE's
+// lookahead, about 200 ms ahead), and kept to the pattern end. A move of the block, Play Selection
+// or Continue Song after that takes effect one pattern later. Deciding again would ask for a
+// pattern with no time left to load it, and CE then stops the song (1.1; P-N-E-M's PNEM CE does
+// the same).
+//
+// Where it runs: preload(), atPatternEnd(), expectedNext(), noteEntered(), stopped() and
+// songPositionSet() in the audio interrupt (they only read and write the state below).
+// Everything else in the main loop.
 
 #ifndef MODS_SONGLOOP_H_
 #define MODS_SONGLOOP_H_
@@ -78,13 +85,16 @@ struct State
     uint8_t anchor;      // where Shift-selecting started
     uint8_t first, last; // the block, inclusive
     uint8_t loop;        // Play Selection on; off after Continue Song
-    uint8_t wrapPending; // decided at the preload: the next position is the block's first
+    uint8_t wrapPending; // the decision: the pattern end goes to nextPos, not CE's next
     uint8_t snap;        // Shift-selecting: the frame is the mod's, even for one row
     uint8_t end;         // the edge Shift + Up/Down moves
     uint8_t entered;     // the loop reached the block
     uint8_t dimmed;      // the softkeys Undo..Pattern are greyed by the mod
     uint8_t preloaded;   // the main loop's own preload done for this pattern end
     uint8_t statusDirty; // the status bar must redraw its text
+    uint8_t decided;     // the preload decided for the pattern at decidedFrom
+    uint8_t decidedFrom; // the play position it decided at
+    uint8_t nextPos;     // with wrapPending: the block's first position when it decided
 };
 
 // Read and written by the interrupt and the main loop: small, so in DTCM.
@@ -94,16 +104,22 @@ extern volatile State state;
 
 // The pattern to preload after position `pos`; `stockNext` is CE's choice. At the block's end
 // (or outside the block once it was reached) the block's first pattern, and the pattern end
-// then goes to the block's start.
+// then goes to the block's start. The first call for a pattern decides; later calls at the same
+// position give the same answer.
 uint8_t preload(uint8_t pos, const uint8_t* playlist, uint8_t stockNext);
 
-// The pattern end: true when the preload decided on the block's start, with `pos` set to it.
-// False: CE's own next position, and the caller calls noteEntered after it.
+// The pattern end at `pos`: true when the preload decided on the block's start, with `pos` set
+// to it. False: CE's own next position, and the caller calls noteEntered after it. Either way
+// the decision is used up.
 bool atPatternEnd(uint8_t& pos);
 
-// The pattern the coming pattern end switches to, as preload() decided: the block's first
+// The pattern the pattern end at `pos` switches to, as preload() decided: the block's first
 // pattern, or `stockNext`. Changes nothing, so CE can check that this pattern was preloaded.
-uint8_t expectedNext(const uint8_t* playlist, uint8_t stockNext);
+uint8_t expectedNext(uint8_t pos, const uint8_t* playlist, uint8_t stockNext);
+
+// CE set the song position (Play Song, MIDI Start, Loop or Continue Pattern): a decision taken
+// before is dropped.
+void songPositionSet();
 
 // The play position is in the block: the loop follows it from now.
 void noteEntered(uint8_t pos);

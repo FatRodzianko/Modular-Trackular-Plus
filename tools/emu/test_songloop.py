@@ -14,6 +14,9 @@ display calls caught.
    then the song goes on;
    Play Selection while playing waits for the block, or jumps to it at the pattern end when it is
    behind. A Break FX cuts the pattern short and the order holds.
+   Late changes (1.1), with pattern loads that take 40 ms, longer than a step at 400 BPM: a move of
+   the block, Continue Song or Play Selection after the preload decided takes effect a pattern
+   later, and the song never stops for a pattern that isn't loaded. Before 1.1 the move stopped it.
 3. Off = CE: the switch Off, and On with no block, play note for note, load for load, as the
    reference build. The reference build has none of the mod.
 4. Performance: the loop keeps Performance on at the pattern end; Continue Song turns it off at
@@ -56,7 +59,7 @@ DEFAULTS = "_ZN4mods8defaultsE"
 STATE = "_ZN4mods8songloop5stateE"
 CE_SIDE = "_ZN4mods8songloop12_GLOBAL__N_16CeSide"
 FIELDS = ("sel", "anchor", "first", "last", "loop", "wrapPending", "snap", "end", "entered", "dimmed",
-          "preloaded", "statusDirty")
+          "preloaded", "statusDirty", "decided", "decidedFrom", "nextPos")
 FM = "newFileManager"
 TRACK0, TRACK_STRIDE = 28, 1025
 DT = 0.0005
@@ -117,7 +120,11 @@ class SongRig:
     pattern = TracklenRig.pattern               # the two RAM patterns, as Track Length's rig has them
     step_at = TracklenRig.step_at
 
-    def __init__(self, axf: Path, on: bool = True, slots: int = 8, real_fonts: bool = False):
+    def __init__(self, axf: Path, on: bool = True, slots: int = 8, real_fonts: bool = False, load_blocks: int = 0):
+        # load_blocks: how many blocks a pattern load takes (0: at once). A new request replaces the one
+        # loading and empties the buffer, as the file manager's single preload buffer.
+        self.load_blocks = load_blocks
+        self.request = None                          # (pattern, the block it is loaded at)
         self.m = m = Machine(axf)
         self.mods = STATE in m.elf.symbols
         self.now = 1000
@@ -159,7 +166,8 @@ class SongRig:
         # so a pattern asked for is the preloaded one.
         if "_ZN12cFileManager23isPatternReadyOrLoadingEh" in m.elf.symbols:
             m.stub_function(m.addr("_ZN12cFileManager23isPatternReadyOrLoadingEh"),
-                            lambda mm: 1 if mm.arg(1) and mm.arg(1) == self.preloaded else 0)
+                            lambda mm: 1 if mm.arg(1) and (mm.arg(1) == self.preloaded or
+                                                           (self.request and self.request[0] == mm.arg(1))) else 0)
         m.stub_function(m.addr("_ZN12cFileManager21getLoadedPatternIndexEv"), lambda mm: self.last_loaded)
         m.stub_function(m.addr("_ZN9Sequencer10sendNoteOnEhPNS_9strPlayer14strPlayerTrack11strSendStepE"),
                         lambda mm: self.notes.append((self.block, mm.arg(1))))
@@ -208,9 +216,18 @@ class SongRig:
 
     def _load(self, m: Machine) -> int:
         self.loads.append((self.block, m.arg(1), self.in_main, self.interrupts_off))
+        if self.load_blocks:
+            self.request = (m.arg(1), self.block + self.load_blocks)
+            self.preloaded = 0
+            return 1
         self.last_loaded = m.arg(1)
         self.preloaded = m.arg(1)
         return 1
+
+    def _finish_load(self) -> None:
+        if self.request and self.block >= self.request[1]:
+            self.last_loaded = self.preloaded = self.request[0]
+            self.request = None
 
     def _load_now(self, m: Machine) -> int:
         self.calls.append(("loadNow", m.arg(1), 0))
@@ -351,6 +368,7 @@ class SongRig:
             self.m.uc.reg_write(UC_ARM_REG_S0, f32(DT))
             self.m.call(self.m.addr("_ZN9Sequencer4tickEf"), self.seq, max_insns=20_000_000)
             self.block += 1
+            self._finish_load()
             if tick_fn:
                 self.in_main = True
                 self.m.call(tick_fn, self.ce)
@@ -469,7 +487,8 @@ def test_song_order(mt: Path) -> None:
     loads = preloaded(r)
     check(all(a == b for a, b in zip(loads, [4, 5, 3] * 8)), "Break FX: the preloads too", str(loads[:12]))
 
-    # The block moved during the loop: the next preload goes to the new block.
+    # The block moved during the loop, halfway through its last pattern: the preload had decided on
+    # its start (1.1: once per pattern), so the song goes there first, then to the moved block.
     r = SongRig(mt)
     select_block(r, 1, 2)
     r.play_pattern()
@@ -480,7 +499,82 @@ def test_song_order(mt: Path) -> None:
     st = r.state()
     check((st["first"], st["last"]) == (4, 5), "Down x3 during the loop: the block moves to 5-6")
     order = r.run_patterns(6)
-    check(ones(order)[-4:] in ([5, 6, 5, 6], [6, 5, 6, 5]), "the loop follows the block", str(ones(order)))
+    check(ones(order)[:3] == [3, 2, 5] and ones(order)[-4:] in ([5, 6, 5, 6], [6, 5, 6, 5]),
+          "after the decided pattern end, the loop follows the block", str(ones(order)))
+
+
+def late_rig(mt: Path, change_at_step: int, tempo: float = TEMPO, extra: int = 5) -> SongRig:
+    """Block 2-3 looping with 40 ms pattern loads, run to `extra` blocks into step `change_at_step`
+    (0-based) of position 3, the block's last pattern. The preload is called a few blocks into each of
+    the last 1 + BPM/75 steps: from step 2 at 400 BPM, from step 6 at 120."""
+    r = SongRig(mt, load_blocks=80)
+    if tempo != TEMPO:
+        TracklenRig._set_tempo(r, tempo)
+    step_blocks = 312500.0 / tempo * 48 / 1e6 / DT
+    select_block(r, 1, 2)
+    r.play_pattern()
+    r.preloaded = 2                                 # Play Selection loaded the block's first pattern itself
+    for _ in range(int(8 * LENGTH * step_blocks)):
+        if r.pos() == 2:
+            break
+        r.run_blocks(1)
+    r.run_blocks(int(change_at_step * step_blocks) + extra)
+    return r
+
+
+def playing(r: SongRig) -> bool:
+    return r._ce("11songPlayingEv") & 0xFF != 0
+
+
+def test_late(mt: Path) -> None:
+    for step, name in ((6, "step 7 of 8"), (7, "step 8 of 8")):
+        r = late_rig(mt, step)
+        r.set_editor(cursor=r.state()["end"])
+        r.down()                                    # the block 2-3 to 3-4
+        st = r.state()
+        check((st["first"], st["last"], st["decided"], st["nextPos"]) == (2, 3, 1, 1),
+              f"late move at {name}: the block moved, the decision (back to 2) kept", str(st))
+        notes = len(r.notes)
+        order = r.run_patterns(4)
+        check(playing(r) and len(r.notes) - notes >= 3 * 2 * 3,                # 3 whole patterns at least
+              f"late move at {name}, 40 ms loads: the song plays on", f"notes {len(r.notes) - notes}")
+        check(ones(order)[:5] == [3, 2, 3, 4, 3], f"late move at {name}: once more from 2, then the moved block 3-4",
+              str(ones(order)))
+
+    # 120 BPM, after the last step's preload call: before 1.1 the pattern end read the moved block's
+    # start, whose pattern wasn't loaded, and stopped. Moved by two, so it isn't the pattern playing.
+    r = late_rig(mt, 7, tempo=120.0, extra=40)
+    r.set_editor(cursor=r.state()["end"])
+    r.down()
+    r.down()                                        # the block 2-3 to 4-5
+    order = r.run_blocks(4 * LENGTH * 312500.0 / 120.0 * 48 / 1e6 / DT)
+    check(playing(r) and ones(order)[:5] == [3, 2, 4, 5, 4],
+          "late move on the last step at 120 BPM: plays on, once more from 2, then 4-5", str(ones(order)))
+
+    r = late_rig(mt, 1)                             # before the first decision
+    r.set_editor(cursor=r.state()["end"])
+    r.down()
+    order = r.run_patterns(3)
+    check(playing(r) and ones(order)[:4] == [3, 4, 3, 4], "move before the decision: the moved block at once",
+          str(ones(order)))
+
+    r = late_rig(mt, 6)
+    r.play_pattern()                                # Continue Song
+    check(r.state()["loop"] == 0, "late Continue Song: the loop off")
+    order = r.run_patterns(4)
+    check(playing(r) and ones(order)[:5] == [3, 2, 3, 4, 5],
+          "late Continue Song, 40 ms loads: the block once more, then the song goes on", str(ones(order)))
+
+    # Play Selection late in a pattern, the block behind: the loop starts a pattern later.
+    r = SongRig(mt, load_blocks=80)
+    r.play_song(5)
+    r.run_blocks(int(6 * STEP_BLOCKS) + 5)
+    select_block(r, 1, 2)
+    r.play_pattern()
+    check(r.state()["loop"] == 1, "late Play Selection: armed")
+    order = r.run_patterns(4)
+    check(playing(r) and ones(order)[:4] == [6, 7, 2, 3],
+          "late Play Selection, 40 ms loads: one more pattern, then the block", str(ones(order)))
 
 
 # -- 3 --------------------------------------------------------------------------------------
@@ -949,7 +1043,8 @@ def main() -> int:
         print(__doc__)
         return 2
     mt, ref = Path(sys.argv[1]), Path(sys.argv[2])
-    tests = {"config": lambda: test_config(mt), "order": lambda: test_song_order(mt), "off": lambda: test_off(mt, ref),
+    tests = {"config": lambda: test_config(mt), "order": lambda: test_song_order(mt), "late": lambda: test_late(mt),
+             "off": lambda: test_off(mt, ref),
              "performance": lambda: test_performance(mt), "stop": lambda: test_stop(mt),
              "screen": lambda: test_screen(mt), "status": lambda: test_status(mt), "fonts": lambda: test_fonts(mt),
              "frames": lambda: test_frames(mt)}

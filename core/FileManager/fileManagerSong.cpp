@@ -63,6 +63,9 @@ std::optional<int> cFileManager::getPatternPosInSong(uint8_t patternToSearch)
 void cFileManager::setSongPos(uint8_t pos)
 {
     strSong* song = &mtProject.song;
+#if MT_HAS_SONGLOOP // MT: Song Loop: a new position, so the preload's decision is stale
+    mods::songloop::songPositionSet();
+#endif
     song->playlistPos = pos;
 }
 

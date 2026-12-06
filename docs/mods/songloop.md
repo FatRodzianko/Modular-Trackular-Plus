@@ -54,6 +54,11 @@ Continue Song, and the **|: :|** sign in the status bar.*
 - **Continue Song** plays the block out, then the song goes on and the selection is gone.
 - **Stop**, on any screen, ends the loop.
 
+The Tracker loads the next pattern shortly before the current one ends: at 120 BPM, during the last
+two steps. A move, Continue Song or Play Selection pressed in that time takes effect one pattern
+later. A move then plays the block's old first position once more, and Continue Song plays the block
+once more. The song never stops for it.
+
 ## How it plays
 
 The loop is CE's Loop Performance for a block: Performance stays on for all of the block's patterns,

@@ -27,6 +27,15 @@
 void playSongFromSelectedPattern(); // fSongEdit.cpp
 #endif
 
+// The block's edges change from the main loop while the interrupt reads them.
+#ifdef MT_HOST_TEST
+#define SONGLOOP_LOCK()
+#define SONGLOOP_UNLOCK()
+#else
+#define SONGLOOP_LOCK() DISABLE_GLOBAL_INTERRUPTS()
+#define SONGLOOP_UNLOCK() ENABLE_GLOBAL_INTERRUPTS()
+#endif
+
 namespace mods
 {
 namespace songloop
@@ -124,8 +133,31 @@ void drawRepeat(const Canvas& c, int x0, int y0, int y1, int dy1, int dy2, int n
 
 // ---- the interrupt ---------------------------------------------------------------------------
 
+namespace
+{
+
+bool decidedAt(uint8_t pos)
+{
+    return state.decided && state.decidedFrom == pos;
+}
+
+void forgetDecision()
+{
+    state.decided = 0;
+    state.wrapPending = 0;
+}
+
+} // namespace
+
 uint8_t preload(uint8_t pos, const uint8_t* playlist, uint8_t stockNext)
 {
+    // Once per pattern: CE asked for the pattern this gave, and a later answer would come too late
+    // to load.
+    if (decidedAt(pos))
+    {
+        return state.wrapPending ? playlist[state.nextPos] : stockNext;
+    }
+    uint8_t wrap = 0;
     if (state.loop && state.sel && playlist[state.first])
     {
         const bool inside = inBlock(pos);
@@ -137,28 +169,36 @@ uint8_t preload(uint8_t pos, const uint8_t* playlist, uint8_t stockNext)
         // block's start. Not yet in the block: the song plays on up to it.
         if ((inside && pos == state.last) || (!inside && state.entered))
         {
-            state.wrapPending = 1;
-            return playlist[state.first];
+            wrap = 1;
         }
     }
-    state.wrapPending = 0;
-    return stockNext;
+    state.nextPos = state.first;
+    state.wrapPending = wrap;
+    state.decidedFrom = pos;
+    state.decided = 1;
+    return wrap ? playlist[state.nextPos] : stockNext;
 }
 
 bool atPatternEnd(uint8_t& pos)
 {
-    if (state.wrapPending)
+    const bool wrap = decidedAt(pos) && state.wrapPending;
+    forgetDecision();
+    if (wrap)
     {
-        state.wrapPending = 0;
-        pos = state.first;
+        pos = state.nextPos;
         return true;
     }
     return false;
 }
 
-uint8_t expectedNext(const uint8_t* playlist, uint8_t stockNext)
+uint8_t expectedNext(uint8_t pos, const uint8_t* playlist, uint8_t stockNext)
 {
-    return state.wrapPending ? playlist[state.first] : stockNext;
+    return decidedAt(pos) && state.wrapPending ? playlist[state.nextPos] : stockNext;
+}
+
+void songPositionSet()
+{
+    forgetDecision();
 }
 
 void noteEntered(uint8_t pos)
@@ -181,7 +221,7 @@ void stopped()
         state.statusDirty = 1;
     }
     state.loop = 0;
-    state.wrapPending = 0;
+    forgetDecision();
 }
 
 // ---- the main loop ---------------------------------------------------------------------------
@@ -201,7 +241,7 @@ bool labels(Ce& ce)
     ce.followPlayhead();
     if (ce.stopped())
     {
-        state.wrapPending = 0; // a decision taken while playing holds only then
+        forgetDecision(); // a decision taken while playing holds only then
     }
     const bool columnAndRec = ce.focus() == kFocusPatterns && ce.rec();
     if (state.sel && !state.loop && !columnAndRec)
@@ -258,15 +298,11 @@ bool playPatternPressed(Ce& ce)
     }
     if (selectionUsable(slots) && ce.songPlaying()) // play on, repeat the block at its end
     {
-        state.wrapPending = 0;
-        state.entered = 0;
-        state.loop = 1;
+        // The preload's decision for this pattern stays: past it, the loop starts a pattern later.
         const uint8_t pos = ce.playPosition();
-        noteEntered(pos);
-        if (pos > state.last) // the block behind: to its start at the end of this pattern
-        {
-            state.entered = 1;
-        }
+        // the block behind: to its start at the next decision
+        state.entered = (inBlock(pos) || pos > state.last) ? 1 : 0;
+        state.loop = 1; // last, so the interrupt never sees the loop without `entered`
         state.statusDirty = 1;
         labels(ce);
         return true;
@@ -274,7 +310,7 @@ bool playPatternPressed(Ce& ce)
     if (selectionUsable(slots) && ce.stopped()) // from the block's start
     {
         ce.setCursor(state.first);
-        state.wrapPending = 0;
+        forgetDecision();
         state.entered = 1;
         ce.playSong(); // as Play Song, from the cursor
         state.loop = 1;
@@ -308,10 +344,12 @@ void move(Ce& ce, int delta)
         {
             end = slots - 1;
         }
+        SONGLOOP_LOCK(); // the preload never sees one edge moved and not the other
         state.first = state.anchor;
         state.end = static_cast<uint8_t>(end);
         state.last = state.end;
         state.sel = state.first != state.last || state.loop; // during the loop one row stays a block
+        SONGLOOP_UNLOCK();
         state.snap = 1;
         ce.setCursor(static_cast<uint8_t>(end));
         ce.showCursor();
@@ -332,10 +370,12 @@ void move(Ce& ce, int delta)
             {
                 first = 0;
             }
+            SONGLOOP_LOCK();
             state.anchor = static_cast<uint8_t>(first);
             state.first = state.anchor;
             state.end = static_cast<uint8_t>(first + size);
             state.last = state.end;
+            SONGLOOP_UNLOCK();
             state.snap = 1;
             ce.setCursor(state.end);
             ce.showCursor();
@@ -447,6 +487,9 @@ void reset()
     state.dimmed = 0;
     state.preloaded = 0;
     state.statusDirty = 1;
+    state.decided = 0;
+    state.decidedFrom = 0;
+    state.nextPos = 0;
 }
 
 void init()
