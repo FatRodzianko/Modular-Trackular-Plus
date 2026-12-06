@@ -2264,7 +2264,7 @@ void Sequencer::switchRowStep(uint8_t row) // przełączamy stepy w zależności
                 const uint8_t* playlist = mtProject.song.playlist;
                 const uint8_t stockNext =
                   (pos >= SONG_MAX - 1 || playlist[pos + 1] == 0) ? playlist[0] : playlist[pos + 1];
-                nextPattern = mods::songloop::expectedNext(playlist, stockNext);
+                nextPattern = mods::songloop::expectedNext(pos, playlist, stockNext);
             }
             else
             {

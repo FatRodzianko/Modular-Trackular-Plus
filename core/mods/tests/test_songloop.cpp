@@ -3,7 +3,7 @@
 // Host tests for Song Loop, on a fake CE: the cases of the 1.2.0 patch's own tests (select,
 // Play Selection, the preload and the pattern end, Continue Song, stop, the locks, the block's
 // moves, the labels, the status icon, Performance kept on, the main loop's preload in
-// Performance) plus the frames and the drawn icons. What CE's own code does with it is in
+// Performance) plus the frames, the drawn icons and 1.1's one decision per pattern. What CE's own code does with it is in
 // tools/emu/test_songloop.py. Build and run with `make -C core/mods/tests`.
 
 #include "songloop.h"
@@ -241,12 +241,12 @@ void testPreload()
 
     setState(1, 0, 1, 3, 1, 3, 1);
     check(preload(3, pl.p, 5) == 2 && state.wrapPending, "loop 2-4 at its end: preload pattern 2");
-    check(expectedNext(pl.p, 5) == 2 && expectedNext(pl.p, 5) == 2 && state.wrapPending,
+    check(expectedNext(3, pl.p, 5) == 2 && expectedNext(3, pl.p, 5) == 2 && state.wrapPending,
           "expectedNext: the block's first, asked twice, the decision kept");
     uint8_t pos = 3;
     patternEnd(pos, 10);
     check(pos == 1 && !state.wrapPending, "pattern end: to position 2");
-    check(expectedNext(pl.p, 7) == 7, "expectedNext after the pattern end: stock again");
+    check(expectedNext(1, pl.p, 7) == 7, "expectedNext after the pattern end: stock again");
 
     setState(1, 5, 5, 7, 1, 7, 0);
     check(preload(2, pl.p, 4) == 4 && !state.wrapPending, "armed, block not reached: on as stock");
@@ -270,11 +270,103 @@ void testPreload()
         order.push_back(pos + 1);
         const uint8_t stock = pl.p[(pos + 1) % 8];
         const uint8_t next = preload(pos, pl.p, stock);
-        check(expectedNext(pl.p, stock) == next, "CE's check sees the preloaded pattern (" + std::to_string(i) + ")");
+        check(preload(pos, pl.p, stock) == next, "asked again in the same pattern: the same (" + std::to_string(i) + ")");
+        check(expectedNext(pos, pl.p, stock) == next, "CE's check sees the preloaded pattern (" + std::to_string(i) + ")");
         patternEnd(pos, 8);
         check(pl.p[pos] == next, "the preloaded pattern is the one that plays next (" + std::to_string(i) + ")");
     }
     check(order == std::vector<int>{ 1, 2, 3, 4, 5, 3, 4, 5, 3, 4, 5, 3 }, "song order: 1 2, then 3-5 over and over");
+}
+
+// 1.1: the first preload of a pattern decides, and nothing changes it before the pattern end.
+// A change after it would ask for a pattern too late to load, and CE would stop the song.
+void testDecidedOnce()
+{
+    Playlist pl;
+    FakeCe ce;
+    ce.songOn = true;
+    ce.shift = false;
+
+    // The block 2-3 (0-based 1-2) looping, position 2 at its end: the preload goes back to 1.
+    setState(1, 1, 1, 2, 1, 2, 1);
+    ce.playing = 2;
+    check(preload(2, pl.p, 4) == 2, "late move: the decision, back to the block's start");
+    move(ce, +1); // the block, now 2-3 (0-based), moved after the decision
+    check(state.first == 2 && state.last == 3, "late move: the block moved");
+    check(preload(2, pl.p, 4) == 2 && expectedNext(2, pl.p, 4) == 2,
+          "late move: the preload and CE's check keep the pattern asked for");
+    uint8_t pos = 2;
+    patternEnd(pos, 10);
+    check(pos == 1, "late move: the pattern end goes where it decided (the old start)");
+    std::vector<int> order;
+    for (int i = 0; i < 5; i++)
+    {
+        const uint8_t stock = pl.p[pos + 1];
+        const uint8_t next = preload(pos, pl.p, stock);
+        check(expectedNext(pos, pl.p, stock) == next, "late move, after: CE's check (" + std::to_string(i) + ")");
+        patternEnd(pos, 10);
+        check(pl.p[pos] == next, "late move, after: the preloaded pattern plays (" + std::to_string(i) + ")");
+        order.push_back(pos);
+    }
+    check(order == std::vector<int>{ 2, 3, 2, 3, 2 }, "late move: a pattern later the moved block loops");
+
+    // The same move before the decision: the new block from this pattern end.
+    setState(1, 1, 1, 2, 1, 2, 1);
+    move(ce, +1);
+    check(preload(2, pl.p, 4) == 4, "early move: position 2 inside the moved block, on to 3");
+    pos = 2;
+    patternEnd(pos, 10);
+    check(pos == 3, "early move: the next position follows the moved block");
+
+    // Continue Song after the decision: the block plays once more, then the song goes on.
+    setState(1, 1, 1, 2, 1, 2, 1);
+    ce.playing = 2;
+    check(preload(2, pl.p, 4) == 2, "late Continue: decided to go back");
+    playPatternPressed(ce);
+    check(!state.loop && preload(2, pl.p, 4) == 2 && expectedNext(2, pl.p, 4) == 2,
+          "late Continue: the decision stays");
+    pos = 2;
+    patternEnd(pos, 10);
+    check(pos == 1, "late Continue: once more from the block's start");
+    check(preload(1, pl.p, 3) == 3, "late Continue: then CE's next");
+    patternEnd(pos, 10);
+    check(pos == 2 && preload(2, pl.p, 4) == 4, "late Continue: the song goes on past the block's end");
+    patternEnd(pos, 10);
+    check(pos == 3, "late Continue: on to position 4");
+
+    // Play Selection after a decision to play on: the loop starts a pattern later.
+    setState(1, 1, 1, 2, 0, 2, 0);
+    ce.playing = 5;
+    check(preload(5, pl.p, 7) == 7, "late Play Selection: decided to play on");
+    playPatternPressed(ce);
+    check(state.loop && state.entered && preload(5, pl.p, 7) == 7 && expectedNext(5, pl.p, 7) == 7,
+          "late Play Selection: armed, the decision stays");
+    pos = 5;
+    patternEnd(pos, 10);
+    check(pos == 6 && preload(6, pl.p, 8) == 2, "late Play Selection: the next pattern goes back to the block");
+
+    // A decision for another position is never used.
+    setState(1, 1, 1, 2, 1, 2, 1);
+    check(preload(2, pl.p, 4) == 2, "stale: decided at position 2");
+    check(expectedNext(5, pl.p, 7) == 7, "stale: CE's check at another position: stock");
+    pos = 5;
+    check(!atPatternEnd(pos) && pos == 5, "stale: the pattern end at another position: CE's");
+
+    // CE setting the position drops the decision.
+    setState(1, 1, 1, 2, 1, 2, 1);
+    check(preload(2, pl.p, 4) == 2, "setSongPos: decided");
+    songPositionSet();
+    check(!state.decided && expectedNext(2, pl.p, 4) == 4, "setSongPos: the decision is gone");
+
+    // A block shrunk to one position during the loop: decided again at every pattern.
+    setState(1, 4, 4, 4, 1, 4, 1);
+    pos = 4;
+    for (int i = 0; i < 3; i++)
+    {
+        check(preload(pos, pl.p, 6) == 5, "one position: preload itself (" + std::to_string(i) + ")");
+        patternEnd(pos, 10);
+        check(pos == 4, "one position: repeats (" + std::to_string(i) + ")");
+    }
 }
 
 void testContinue()
@@ -577,6 +669,7 @@ int main()
     testFocus();
     testPlaySelection();
     testPreload();
+    testDecidedOnce();
     testContinue();
     testStop();
     testLocks();

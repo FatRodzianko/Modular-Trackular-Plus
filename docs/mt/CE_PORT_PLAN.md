@@ -658,6 +658,28 @@ switch in Project Settings > Mods and Config > Mods. Nothing is stored in projec
   labels, the status icon, both fonts and the frames. A deliberate wrong change in the logic, and
   another in the pattern-end hook, were both caught.
 - **Effort:** M.
+- **1.1 (2026-12-05): one decision per pattern.** The preload decided the next position again on
+  every call of CE's lookahead (once per step on the last `1 + BPM * 200 / 15000` steps: 6 at
+400 BPM, 2 at 120 BPM), and the
+  pattern end read the block as it was then. A move of the block, Continue Song or Play Selection
+  late in the block's last pattern then asked for a new pattern with one step or less to load it,
+  and CE's check at the pattern end (`isPatternPreloaded`, c476ce1) stopped the song if the load
+  wasn't done. Found by the PNEM survey (`PNEM_REMAINING_SURVEY.md` 2.1), confirmed in the emulator
+  with 40 ms loads at 400 BPM. Now, as P-N-E-M's PNEM CE does it: the first preload call of a
+  pattern decides (`decided`, `decidedFrom`, `nextPos`), later calls at the same position, CE's
+  check and the pattern end use that decision, and the pattern end uses it up. A late change takes
+  effect one pattern later. `cFileManager::setSongPos` drops the decision (a new hook; it also runs
+  in the interrupt for MIDI Start in song mode, and only clears two bytes), and so do a stop and
+  Play Selection from stopped. `move()` writes the block's edges with interrupts off, so the
+  preload never reads one edge moved and not the other. Play Selection while playing sets the loop
+  last. Memory against `modular` 4dc5baa (`tools/mem_budget.py`): 192 B more flash, 8 B of DTCM
+  (the state is 15 B, 3 more than 1.0, plus alignment), ITCM, SDRAM and OCRAM unchanged. Tests: host `testDecidedOnce` (late move, early move, late
+  Continue, late Play Selection, a decision at another position, `setSongPos`, a one-position
+  block); emulator `late` in `test_songloop.py`, with pattern loads that take 80 blocks (40 ms,
+  longer than a step at 400 BPM): a move at steps 7 and 8 of 8, a move before the decision, a late
+  Continue Song, a late Play Selection, and a move after the last preload call at 120 BPM, each
+playing on with no stop. On the 1.0 build the same test stopped the song in the move at step 7,
+the late Continue Song, the late Play Selection and the 120 BPM move.
 
 #### Song Loop hardware checklist
 
@@ -701,6 +723,11 @@ ladder, and a new project you make on the unit, called `SL test` here.
 16. Read `/mfx_log.txt`: no lockup or fault record.
 
 Not on the unit, emulator only: Break FX, performance mode and the track-1 play modes.
+
+1.1 adds one step, after step 7, on `SL test` at 120 BPM: select 2 to 3, press Play Selection, and
+while 3 plays press Down during its last step (the moment before 2 would start again), five times
+over a few loops. The song never stops. When the press was that late, 2 plays once more and then
+3 4 repeat; an earlier press goes straight to 3 4.
 
 **Result, 2026-11-09,** recorder build of the uncommitted port on `19a1f1a`: all 16 steps passed.
 `/mfx_log.txt`: 5 plays, 57,901 blocks, none over time, no stall and no lockup or fault record.
