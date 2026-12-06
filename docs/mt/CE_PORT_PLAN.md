@@ -729,6 +729,26 @@ while 3 plays press Down during its last step (the moment before 2 would start a
 over a few loops. The song never stops. When the press was that late, 2 plays once more and then
 3 4 repeat; an earlier press goes straight to 3 4.
 
+**Result 1.1, 2026-12-06,** recorder build `TrackerPlus_MT_diag.ptf` of modular `8f19b13` (the
+songloop-1.1 merge), with the release's System folder. The project, `SL1 late move`, comes from
+`tools/emu/make_songloop_test_projects.py`, in place of `SL test`: 120 BPM, a song of patterns 0x01
+to 0x0C. Patterns 0x01-0x06 are 16 rows, a rising note on 0x00 and 0x08 and a high click on 0x0D as
+the cue for a late press. Patterns 0x07-0x0C are 4 rows, so half of all presses land in the late
+window. The 11 steps:
+- a block of 0x02 to 0x03 and 6 moves, alternating Down and Up, each right after the click;
+- a late Continue Song, then a late Play Selection while the song played;
+- a block of 0x08 to 0x09 with Down and Up alternating twice a second for 20 s, then Continue Song
+  through 0x0C and back to 0x01.
+
+The user reported every step passed: the song never stopped. `/mfx_log.txt` has 4 plays of the
+project (3, 60, 29 and 15 s), mods on Song Loop, Templates and PNEM QoL:
+- audio interrupt average 13 %, slowest 23-26 %, 0 of 37,350 blocks over time, none back to back;
+- the synth never over its limit, pool peak 16 of 80, longest main loop gap 9-10 ms;
+- free heap 74,256 B, max stack 7,121 B;
+- no lockup or fault record.
+
+The log doesn't say which step each play was.
+
 **Result, 2026-11-09,** recorder build of the uncommitted port on `19a1f1a`: all 16 steps passed.
 `/mfx_log.txt`: 5 plays, 57,901 blocks, none over time, no stall and no lockup or fault record.
 Audio interrupt average 20 to 38 %, slowest 50 %. Longest main loop gap 105 ms, in the 129 s play
