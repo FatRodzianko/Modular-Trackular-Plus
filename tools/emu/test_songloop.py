@@ -24,10 +24,13 @@ display calls caught.
    once per pattern, on track 16's last two rows, with the audio interrupt held off; not with Fwd.
 5. Stop: CE's stop ends the loop, from the main loop and from the interrupt's context.
 6. The Song screen: Shift + Down / Up select, Up / Down / the jog move the block during the loop,
-   Undo, Add, Delete and << Pattern >> are locked with a block and stock without, the softkeys
-   greyed through refreshEditMode, Play Selection / Continue Song through functPlayPattern, the
-   labels through the mod's update.
-7. The status bar: cSongTimer::refresh's icon, plain, armed and looping.
+   Add, Delete and << Pattern >> are locked with a block and stock without, Undo stock with a
+   block (1.2), the softkeys greyed through refreshEditMode (Undo by Rec only), Play Selection /
+   Continue Song through functPlayPattern, the labels through the mod's update. 1.2: the block
+   stays with the cursor in the grid or with Rec off, and Play Song with a block, stopped, plays
+   from the block's first position and drops it.
+7. The status bar: cSongTimer::refresh's icon, plain, armed and looping, and |: again once the
+   block moves away from the position playing (1.2).
 8. Fonts: on a fake display driver, the glyphs and widths of the status font and the two list
    icons uploaded, the old glyphs read back first and written back when the switch goes Off;
    nothing at all with it Off. The list icons sit between CE's last bitmap and the controls.
@@ -676,6 +679,26 @@ def test_performance(mt: Path) -> None:
 
 
 # -- 5 --------------------------------------------------------------------------------------
+def test_play_song(mt: Path) -> None:
+    # 1.2: Play Song (softkey 1, and Play) with a block, stopped: from the block's first position,
+    # the block gone. CE's own functPlaySong, through the hook.
+    r = SongRig(mt)
+    select_block(r, 2, 4)
+    check(r.cursor() == 4, "Shift + Down leaves the cursor on the block's last position")
+    r.set_editor(focus=0)                            # the cursor in the grid: the block stays (1.2)
+    r.handler("_ZL13functPlaySongv")
+    st = r.state()
+    check(st["sel"] == 0 and st["loop"] == 0 and r.cursor() == 2 and r.pos() == 2,
+          "Play Song with a block: from its first position, the block gone, no loop",
+          str((st["sel"], st["loop"], r.cursor(), r.pos())))
+    order = r.run_patterns(3.5)
+    check(ones(order) == [3, 4, 5, 6], "the song plays on through the old block", str(ones(order)))
+    r = SongRig(mt)
+    r.set_editor(focus=1, rec=1, cursor=4)
+    r.handler("_ZL13functPlaySongv")
+    check(r.pos() == 4 and r.cursor() == 4, "no block: CE's Play Song from the cursor")
+
+
 def test_stop(mt: Path) -> None:
     r = SongRig(mt)
     select_block(r, 2, 4)
@@ -741,13 +764,18 @@ def test_screen(mt: Path) -> None:
 
     se = r.m.sym("songEditor")
     allowed = set(range(r.f_slots - se.addr, r.f_slots - se.addr + 2))
-    for name in ("_ZL9functUndov", "_ZL12functAddSlotv", "_ZL15functDeleteSlotv"):
+    for name in ("_ZL12functAddSlotv", "_ZL15functDeleteSlotv"):
         r.set_state(sel=1, first=2, last=4, end=4)
         reads = editor_reads(r, lambda: r.handler(name))
         locked = reads <= allowed
         r.set_state()
         reads = editor_reads(r, lambda: r.handler(name))
         check(locked and not reads <= allowed, f"{name}: locked with a block, CE's without")
+    r.set_editor(rec=0)          # CE's Undo returns at once without Rec: no undo is done here
+    r.set_state(sel=1, first=2, last=4, end=4)
+    reads = editor_reads(r, lambda: r.handler("_ZL9functUndov"))
+    check(not reads <= allowed and r.state()["sel"] == 1, "functUndo: CE's with a block (1.2), the block stays")
+    r.set_editor(rec=1)
     change = "_ZN11cSongEditor29changeSelectedPlayListPatternEi"
     for kw, what in ((dict(sel=1, first=2, last=4, end=4), "a block"), (dict(loop=1), "the loop")):
         r.set_state(**kw)
@@ -779,8 +807,9 @@ def test_screen(mt: Path) -> None:
     lit = colors()
     r.set_state(sel=1, first=2, last=4, end=4)
     locked = colors()
-    check(len(grey) == 4 and len(set(grey)) == 1 and grey != lit and locked == grey,
-          "refreshEditMode: the softkeys greyed with a block, as with Rec off", f"{grey} {lit} {locked}")
+    check(len(grey) == 4 and len(set(grey)) == 1 and grey != lit and locked == lit[:1] + grey[1:],
+          "refreshEditMode: Add .. Pattern greyed with a block, as with Rec off; Undo lit (1.2)",
+          f"{grey} {lit} {locked}")
 
     # during the loop: Up / Down / jog move the whole block
     r = SongRig(mt, slots=10)
@@ -817,6 +846,12 @@ def test_screen(mt: Path) -> None:
     check(got == ["Play", "Selection", "Play", "Song"], "update, stopped with a block: Play Selection / Play Song", str(got))
     stock = [c for c in r.calls if c[0] == "20refreshButtonsLabelsEv"]
     check(stock == [], "and not CE's labels")
+    for focus, rec, what in ((0, 1, "the cursor in the grid"), (2, 1, "on the tempo"), (1, 0, "Rec off")):
+        r.set_editor(focus=focus, rec=rec)
+        got = labels()
+        check(r.state()["sel"] == 1 and r.m.r8(r.f_label) == 0x20,
+              f"update, {what}: the block stays, Play Selection (1.2)", str(got))
+    r.set_editor(focus=1, rec=1)
     r.play_pattern()
     got = labels()
     check(r.m.r8(r.f_label) == 0x21, "update, looping: Continue Song", str(got))
@@ -849,6 +884,10 @@ def test_status(mt: Path) -> None:
     check((plain, armed, looping, off) == ("\x1a\x1b", "{}", "`^", "\x1a\x1b"),
           "the status bar: the play icon, armed {}, looping `^, Off the play icon", repr((plain, armed, looping, off)))
     r.set_switch(True)
+    r.set_state(sel=1, anchor=0, first=0, last=1, end=1, loop=1, entered=1, statusDirty=1)
+    away = icon()                                    # the block moved off the position playing
+    check(r.pos() > 1 and away == "{}", "the block moved away from the position playing: |: again (1.2)",
+          repr((r.pos(), away)))
     r.m.write(r.m.addr(GLYPHS_APPLIED), b"\x00")    # a font the glyphs didn't fit
     r.run_patterns(0.3)
     check(icon() == "\x1a\x1b", "the glyphs not in the font: CE's play icon, not ` ^ as text")
@@ -1014,9 +1053,14 @@ def test_frames(mt: Path) -> None:
     names = [c[0] for c in cmds]
     check((top, bottom) == (91 + 3 * 27, 91 + 4 * 27) and len(cmds) == 9 and names[0].startswith("COLOR")
           and any(n.startswith("LINE_WIDTH") for n in names), "the grid, looping: the grey frame, 9 commands", str(names))
-    print(f"   the grey frame adds {4 * len(cmds)} bytes of display list, only with the cursor in the grid during a loop")
+    print(f"   the grey frame adds {4 * len(cmds)} bytes of display list, only with the cursor in the grid or on the tempo")
     top, bottom, cmds = frames(0, sel=1, anchor=5, first=5, last=8, end=8)
-    check(cmds == [], "the grid, no loop: nothing drawn")
+    check(len(cmds) == 9 and cmds[0][0].startswith("COLOR"), "the grid, a block not looping: the grey frame (1.2)",
+          str([c[0] for c in cmds]))
+    top, bottom, cmds = frames(2, sel=1, anchor=5, first=5, last=8, end=8)
+    check(len(cmds) == 9, "the tempo, a block: the grey frame (1.2)")
+    top, bottom, cmds = frames(0)
+    check(cmds == [], "the grid, no block: nothing drawn")
 
     # The list icon: the same six commands as CE's play icon, at the same place.
     r.play_song(1)
@@ -1033,6 +1077,10 @@ def test_frames(mt: Path) -> None:
     commands.clear()
     m.call(m.addr("_ZN4mods8songloop12drawListIconEii"), 30, 200)
     check(commands and commands[0][1] == LIST_ICON_ARMED, "armed: |:")
+    r.set_state(sel=1, anchor=5, first=5, last=6, end=6, loop=1, entered=1)
+    commands.clear()
+    m.call(m.addr("_ZN4mods8songloop12drawListIconEii"), 30, 200)
+    check(commands and commands[0][1] == LIST_ICON_ARMED, "the block moved away from the position playing: |: (1.2)")
     r.set_state()
     commands.clear()
     check(m.call(m.addr("_ZN4mods8songloop12drawListIconEii"), 30, 200) & 0xFF == 0 and commands == [], "no loop: CE's icon")
@@ -1045,7 +1093,7 @@ def main() -> int:
     mt, ref = Path(sys.argv[1]), Path(sys.argv[2])
     tests = {"config": lambda: test_config(mt), "order": lambda: test_song_order(mt), "late": lambda: test_late(mt),
              "off": lambda: test_off(mt, ref),
-             "performance": lambda: test_performance(mt), "stop": lambda: test_stop(mt),
+             "performance": lambda: test_performance(mt), "stop": lambda: test_stop(mt), "playsong": lambda: test_play_song(mt),
              "screen": lambda: test_screen(mt), "status": lambda: test_status(mt), "fonts": lambda: test_fonts(mt),
              "frames": lambda: test_frames(mt)}
     for name in sys.argv[3:] or list(tests):

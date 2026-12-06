@@ -14,8 +14,15 @@
 // While the block repeats, the softkey reads Continue Song: the block plays out, then the
 // song goes on and the selection is gone. During the loop, Shift + Up/Down resizes the block
 // (down to one position), and Up/Down or the jog wheel move the whole block. Stop, on any
-// screen, ends the loop. With a block, or during the loop, Undo, Add Slot, Delete Slot (and
-// the Delete key) and << Pattern >> (and Shift + jog) do nothing and are greyed out.
+// screen, ends the loop. With a block, or during the loop, Add Slot, Delete Slot (and the
+// Delete key) and << Pattern >> (and Shift + jog) do nothing and are greyed out.
+//
+// 1.2, as P-N-E-M's PNEM CE:
+//  - Undo works with a block: CE's song Undo rewrites a pattern's contents, never the slots.
+//  - The block stays while the cursor is in the grid or on the tempo, and with Rec off, with a
+//    grey frame outside the column. Up/Down without Shift in the column drops it.
+//  - Play Song with a block, stopped, plays from the block's first position and drops the block.
+//  - |: :| only while the position playing is in the block; |: when the block moved away.
 //
 // The loop is Loop Performance for a block: Performance stays on for all of the block's
 // patterns, and Continue Song turns it off at the next pattern end as CE's Continue Song does.
@@ -166,7 +173,7 @@ class Ce
 // A block of 2 or more positions, inside the song.
 bool selectionUsable(uint16_t slots);
 
-// Undo, Add, Delete and Pattern do nothing.
+// Add, Delete and Pattern do nothing (Undo works, 1.2).
 bool locked(uint16_t slots);
 
 // The Song screen's update, every 100 ms, in place of CE's refreshButtonsLabels. False: the
@@ -178,6 +185,10 @@ bool playPatternPressed(Ce& ce);
 
 // Up (-1) / Down (+1) / jog in the pattern column, in place of CE's cursor move.
 void move(Ce& ce, int delta);
+
+// Play Song (softkey 1, and Play), before CE's: stopped with a block, the cursor goes to the
+// block's first position and the block is gone. CE's Play Song then plays from the cursor.
+void playSongPressed(Ce& ce);
 
 // The main loop, once per pass.
 void tick(Ce& ce);
@@ -204,7 +215,8 @@ struct FrameIn
 
 // The cursor frame over the block: true with [yTop, yBottom); false leaves CE's.
 bool cursorFrame(const FrameIn& in, int& yTop, int& yBottom);
-// The grey frame over the looping block with the cursor in the grid: true with its range.
+// The grey frame over the block (looping, or two positions or more) with the cursor in the grid
+// or on the tempo: true with its range.
 bool greyFrame(const FrameIn& in, int& yTop, int& yBottom);
 
 // The two icons and the glyphs. `ncols` 16: |: :|, 7: |: alone.

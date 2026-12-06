@@ -1,7 +1,8 @@
 # PNEM CE's remaining features: feasibility for MT+
 
 Status: **survey, 2026-12-05.** Since then, item A of section 2 shipped as Song Loop 1.1 (`songloop-1.1`, modular
-`8f19b13`, passed on the unit 2026-12-06, CE_PORT_PLAN.md 3.9). Nothing else is built. Every finding below comes from reading code:
+`8f19b13`, passed on the unit 2026-12-06, CE_PORT_PLAN.md 3.9), and items B, C, E and F as Song Loop 1.2
+(`songloop-1.2`, passed on the unit 2026-12-06). Nothing else is built. Every finding below comes from reading code:
 P-N-E-M's fork ([P-N-E-M/tracker-ce](https://github.com/P-N-E-M/tracker-ce), `main` at `2da0abe`, tag
 PNEMv2, built on CE `998b06d`; unchanged since 2026-11-26) against MT+'s `modular` at `4dc5baa` (CE
 `95333a0` plus every merged mod, PNEM QoL 1.0 included).
@@ -17,7 +18,7 @@ timing, saved data, the SD card.
 
 | # | Feature | What it is | Ease | Risk | Value | Recommendation |
 |---|---|---|---|---|---|---|
-| 1 | **Song Loop changes** | PNEM's own CE Song Loop: decides the next pattern once, Undo during a block, Play Song from the block's top, and more | 2 | Medium (pattern-end path) | High | Item A shipped as **Song Loop 1.1** (2.1). The rest as **Song Loop 1.2**, first |
+| 1 | **Song Loop changes** | PNEM's own CE Song Loop: decides the next pattern once, Undo during a block, Play Song from the block's top, and more | 2 | Medium (pattern-end path) | High | Done: A in **Song Loop 1.1** (2.1), B, C, E and F in **Song Loop 1.2** |
 | 2 | **MIDI Mixer** | A MIDI Track Mixer page for tracks 9-16: mute, solo, a velocity level, meters | 3 | Low | Medium-high | **A new PNEM QoL item**, Off by default |
 | 3 | **WT Cycle** | A Sample Editor effect that turns a pitched sample into a one-cycle-per-position wavetable | 2 | Low (main loop only) | Medium-high, niche | **Its own small mod** (a built-in effect) for now; a `.ptfx` once CE's SDK can host it |
 | 4 | **Loop Crossfade** | A crossfade time per instrument for Forward and Backward Loop | 3 | Moderate (sample players' inner loop) | High | **Its own mod**, after a CPU budget check |
@@ -29,7 +30,7 @@ timing, saved data, the SD card.
 Not portable or not needed: PNEM's Config > General options (MT+ keeps settings in `mods.cfg` / `mods.bin`),
 the edition name, and Save instrument, the pad LED fix and Pads 16 (CE has all three now).
 
-Suggested order: Song Loop 1.2 (item A, the fix for 2.1, is done in 1.1), MIDI Mixer, WT Cycle, Loop Crossfade,
+Suggested order (Song Loop is done: 1.1 and 1.2): MIDI Mixer, WT Cycle, Loop Crossfade,
 Build kit, then Performance+ (MIDI CC and Scenes), and X FX last, because it needs the most measuring on
 the unit. Performance+ can only be verified in the emulator, since you won't test it on the unit.
 
@@ -88,7 +89,8 @@ to the pattern end; a move or Continue Song then takes effect one pattern later.
 **Done in Song Loop 1.1 (2026-12-05):** the fix above, item A, with the rig as a test (`test_songloop.py`'s
 `late` section). It passed on the unit on 2026-12-06.
 
-**Song Loop 1.2:** B, E, F, and C if you want it (it changes mockups). About 150-250 lines, host and
+**Done in Song Loop 1.2 (2026-12-06):** B, C, E and F; it passed on the unit the same day. D, G, H
+and I stay as the table says. The plan before it was built: **Song Loop 1.2:** B, E, F, and C if you want it (it changes mockups). About 150-250 lines, host and
 emulator tests, the user page and `songloop-select.svg` (it shows Undo grayed). Device: one short run on
 the lightest step of the device test ladder (DEVICE_TEST_LADDER.md), with a late move and a late Continue Song.
 

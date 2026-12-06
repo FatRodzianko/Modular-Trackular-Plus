@@ -370,6 +370,12 @@ void playSongFromSelectedPattern_stop()
 
 static void functPlaySong()
 {
+#if MT_HAS_SONGLOOP // MT: Song Loop: with a block, from its first position (the block goes)
+    if (mods::on(mods::Mod::songloop))
+    {
+        mods::songloop::playSongPressed(mods::songloop::ceSide());
+    }
+#endif
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
         playSongFromSelectedPattern();
@@ -1027,11 +1033,11 @@ void cSongEditor::refreshEditMode()
 {
     for (uint8_t i = 2; i < 6; i++)
     {
-#if MT_HAS_SONGLOOP // MT: Song Loop: greyed out while locked
+#if MT_HAS_SONGLOOP // MT: Song Loop: Add .. Pattern greyed out while locked (Undo works)
         if (mods::on(mods::Mod::songloop))
         {
             display.setControlColors(label[i],
-                                     editMode && !mods::songloop::locked(songLength)
+                                     editMode && (i == 2 || !mods::songloop::locked(songLength))
                                        ? display.getTheme().activeButtonLabelsColors
                                        : display.getTheme().inactiveButtonLabelsColors);
         }
@@ -1753,12 +1759,6 @@ static void functPaste()
 
 static void functUndo()
 {
-#if MT_HAS_SONGLOOP // MT: Song Loop: locked with a block
-    if (mods::on(mods::Mod::songloop) && mods::songloop::locked(SE->songLength))
-    {
-        return;
-    }
-#endif
     if (SE->isBusy)
     {
         return;

@@ -680,6 +680,29 @@ switch in Project Settings > Mods and Config > Mods. Nothing is stored in projec
   Continue Song, a late Play Selection, and a move after the last preload call at 120 BPM, each
 playing on with no stop. On the 1.0 build the same test stopped the song in the move at step 7,
 the late Continue Song, the late Play Selection and the 120 BPM move.
+- **1.2 (2026-12-06): the rest of PNEM CE's Song Loop** (`PNEM_REMAINING_SURVEY.md` section 2,
+  items B, C, E, F, from P-N-E-M's `fdc4d8c`; D, G, H, I left out as the survey says). All main loop
+  except F's sign choice, which reads the same state as before:
+  - B, Undo with a block: `functUndo` loses its lock (CE's song Undo writes one pattern file from its
+    undo buffer, `undoSongPattern`, and never touches the playlist). Undo's softkey is lit by Rec only
+    (`refreshEditMode`, `recolorSoftkeys`); Add, Delete and Pattern stay locked.
+  - C, the block stays with the cursor in the grid or on the tempo, and with Rec off: `labels()` no
+    longer drops it. Up/Down or the jog without Shift in the column still drop it (`move()`), so do
+    Play Song and Continue Song. `greyFrame` draws the grey frame (36 B of display list, as during
+    the loop) for any block of two positions or more, or a looping one, with the cursor outside the
+    column. The left softkey reads Play Selection on the whole Song screen with a block, so Shift +
+    Play in the grid plays the block, not CE's track preview (PNEM CE does the same).
+  - E, Play Song with a block, stopped: `playSongPressed`, a hook at the top of `functPlaySong`
+    (softkey 1 and Play), puts the cursor on the block's first position and drops the block; CE's
+    Play Song then plays from the cursor.
+  - F, the sign: `statusIcon` and `drawListIcon` show |: :| only while the play position is in the
+    block, |: outside it (before the block, or after it moved away). A move during the loop sets
+    `statusDirty` so the status bar redraws at once.
+  Memory against 1.1 (`tools/mem_budget.py`): 232 B more flash; DTCM, ITCM and the rest unchanged (no new state). Tests: host `testFocus`, `testStatus`, `testFrames` changed for the new
+  behavior, `testPlaySong` new (177 checks); emulator `test_songloop.py` `screen` (Undo, the softkey
+  colors, the block kept in the grid, on the tempo and with Rec off), `status` (|: after a move
+  away), `frames` (the grey frame without a loop) and the new `playsong`. Mockups: `songloop-select`
+  (Undo lit), and new `songloop-grid`, `songloop-recoff`, `songloop-moved`.
 
 #### Song Loop hardware checklist
 
@@ -696,8 +719,8 @@ ladder, and a new project you make on the unit, called `SL test` here.
    where the song is. Song screen: a song of 1 2 3 4 5 6.
 4. Pattern column, Rec on, cursor on position 2. Hold Shift and press Down twice: the frame covers
    2 to 4. Shift + Up: 2 to 3. Shift + Down: 2 to 4 again. The left softkey reads Play Selection,
-   the right Play Song. Undo, Add, Delete and << Pattern >> are greyed out and do nothing, and so
-   do the Delete key and Shift + jog.
+   the right Play Song. Add, Delete and << Pattern >> are greyed out and do nothing, and so do the
+   Delete key and Shift + jog; Undo stays lit (1.2).
 5. Press Play Selection: 2 3 4 2 3 4 and on. The status bar shows |: :| in place of the play icon,
    and the list shows it next to the position playing.
 6. The left softkey reads Continue Song. Press Down: the block moves to 3 to 5, and the song follows
@@ -712,7 +735,7 @@ ladder, and a new project you make on the unit, called `SL test` here.
 10. During the loop, press Left to put the cursor in the grid: the block has a grey frame in the
     pattern column.
 11. Press Play to stop: the loop ends and the status bar is back to normal. The block is still
-    selected. Rec off: the selection goes.
+    selected, and stays with Rec off (1.2).
 12. Shift + Play with a block, stopped: the same as Play Selection.
 13. Make the song 1 2 1 2 3. Select positions 3 to 4 and press Play Selection: the list icon stays on
     3 and 4, never on 1 and 2.
@@ -748,6 +771,32 @@ project (3, 60, 29 and 15 s), mods on Song Loop, Templates and PNEM QoL:
 - no lockup or fault record.
 
 The log doesn't say which step each play was.
+
+**Result 1.2, 2026-12-06,** recorder build `TrackerPlus_MT_diag.ptf` of the uncommitted 1.2 on
+`mod/songloop-1.2` (from modular `e57ea57`), the card's System folder unchanged from the 1.1 run. The
+project, `SL2 song loop 1.2`, is 1.1's with a silent volume on track 16, row 0x00, of patterns
+0x01-0x06, so the grid has a block to delete (`make_songloop_test_projects.py`'s third argument
+names it). The 9 steps, all stopped unless said:
+- Rec on, a block of 0x02 to 0x04 in the pattern column: Undo lit; Add Slot, Delete Slot and
+  << Pattern >> grey;
+- Left into the grid: the cursor on track 16 at 0x04, the grey frame over 0x02 to 0x04, Play
+  Selection kept;
+- Delete on track 16 at 0x04, then Undo: the block comes back and the grey frame stays;
+- Right, Rec off: the frame turns green and keeps 0x02 to 0x04; Rec on again;
+- Left, Shift+Play in the grid: 0x02 to 0x04 loop, |: :|, no track preview;
+- Right, three Downs early in 0x03 while it loops: |: at once in the status bar and the list, then
+  |: :| from 0x05, and the song never stops;
+- Play to stop: the block stays; Play Song: the song plays from 0x05 and the block goes.
+
+The user reported every step passed. `/mfx_log.txt` has 4 plays of the project (1, 45, 46 and
+13 s), mods on Song Loop, Templates and PNEM QoL:
+- audio interrupt average 12-13 %, slowest 22-25 %, 0 of 36,883 blocks over time, none back to back;
+- the synth never over its limit, pool peak 16 of 80, longest main loop gap 1-11 ms;
+- free heap 74,232 B, max stack 7,049 B;
+- no lockup or fault record.
+
+Not on the unit: Undo while the song plays (it writes the pattern file, as CE's song Undo does
+during song play), and Delete or Undo in the grid during the loop.
 
 **Result, 2026-11-09,** recorder build of the uncommitted port on `19a1f1a`: all 16 steps passed.
 `/mfx_log.txt`: 5 plays, 57,901 blocks, none over time, no stall and no lockup or fault record.

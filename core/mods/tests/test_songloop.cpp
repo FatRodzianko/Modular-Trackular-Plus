@@ -194,17 +194,21 @@ void testSelect()
 void testFocus()
 {
     // The grid's Up/Down never reach move(): CE's functUp calls it only in the pattern column.
-    // labels() drops a selection once the focus leaves the column or Rec goes off.
+    // 1.2: the block stays in the grid, on the tempo and with Rec off; Play Selection still reads.
     FakeCe ce;
     setState(1, 2, 2, 4, 0, 4, 0);
     ce.place = kFocusGrid;
+    check(labels(ce) && state.sel && ce.labelTexts[1] == "Selection", "the grid focus: the block stays, Play Selection");
+    ce.place = 2;
     labels(ce);
-    check(!state.sel, "the grid focus: the selection goes");
-    setState(1, 2, 2, 4, 0, 4, 0);
+    check(state.sel && !ce.called("showCursor"), "the tempo: the block stays");
     ce.place = kFocusPatterns;
     ce.recOn = false;
     labels(ce);
-    check(!state.sel, "Rec off: the selection goes");
+    check(state.sel && locked(ce.length), "Rec off: the block stays, still locked");
+    ce.recOn = true;
+    move(ce, -1);
+    check(!state.sel && ce.called("stockMove -1"), "Up without Shift in the column: the block goes");
     setState(1, 2, 2, 4, 1, 4, 1);
     ce.songOn = true;
     labels(ce);
@@ -387,7 +391,8 @@ void testContinue()
     behind.playing = 7;
     setState(1, 2, 2, 4, 0, 4, 0);
     check(playPatternPressed(behind), "playing with a block: the mod's");
-    check(state.loop && state.entered && !behind.called("playSong"), "the block behind the play position: |: :| at once");
+    check(state.loop && state.entered && !behind.called("playSong"), "the block behind the play position: to it next");
+    check(statusIcon("\x1a\x1b", true, 7) == std::string(kIconArmed), "the block behind: |: until the song gets there (1.2)");
     const uint8_t next = preload(7, pl.p, 9);
     pos = 7;
     patternEnd(pos, 10);
@@ -525,8 +530,10 @@ void testStatus()
     setState(1, 5, 5, 7, 1, 7, 0);
     check(statusIcon("\x1a\x1b", false, 3) == std::string("\x1a\x1b"), "a loop, not playing in song mode: the stock icon");
     check(statusIcon("\x1a\x1b", true, 3) == std::string(kIconArmed), "armed: {}");
-    state.entered = 1;
-    check(statusIcon("\x1a\x1b", true, 3) == std::string(kIconLooping), "looping: `^");
+    check(statusIcon("\x1a\x1b", true, 6) == std::string(kIconLooping), "looping: `^");
+    check(statusIcon("\x1a\x1b", true, 3) == std::string(kIconArmed) && state.entered,
+          "the block moved away from the position playing: |: again (1.2)");
+    check(statusIcon("\x1a\x1b", true, 8) == std::string(kIconArmed), "after the block too: |:");
 }
 
 void testHold()
@@ -622,7 +629,58 @@ void testFrames()
     check(!cursorFrame(grid, a, b), "the grid: no cursor frame in the column");
     check(greyFrame(grid, a, b) && a == 91 + 3 * kRowHeight && b == 91 + 7 * kRowHeight, "the grid, looping: the grey block");
     state.loop = 0;
-    check(!greyFrame(grid, a, b), "the grid, not looping: no grey block");
+    check(greyFrame(grid, a, b) && a == 91 + 3 * kRowHeight && b == 91 + 7 * kRowHeight,
+          "the grid, a block not looping: the grey block (1.2)");
+    FrameIn tempo = grid;
+    tempo.focus = 2;
+    check(greyFrame(tempo, a, b), "the tempo: the grey block");
+    setState(1, 5, 5, 5, 0, 5, 0);
+    check(!greyFrame(grid, a, b), "one position, not looping: no grey block");
+    setState(1, 5, 5, 5, 1, 5, 1);
+    check(greyFrame(grid, a, b) && b - a == kRowHeight, "one position, looping: its grey frame");
+    setState(1, 8, 8, 11, 0, 11, 0);
+    check(!greyFrame(grid, a, b), "the block past the song's end: none");
+    reset();
+    check(!greyFrame(grid, a, b), "no block: none");
+}
+
+void testPlaySong()
+{
+    // 1.2: Play Song with a block, stopped, plays from the block's first position; the block goes.
+    FakeCe ce;
+    setState(1, 2, 2, 4, 0, 4, 0);
+    ce.cursorAt = 4;
+    playSongPressed(ce);
+    check(ce.cursorAt == 2 && !state.sel && !state.snap && ce.called("showCursor"),
+          "stopped with a block: the cursor on its first position, the block gone");
+    check(!locked(ce.length), "then nothing locked");
+
+    FakeCe grid;
+    grid.place = kFocusGrid;
+    setState(1, 3, 3, 6, 0, 6, 0);
+    grid.cursorAt = 6;
+    playSongPressed(grid);
+    check(grid.cursorAt == 3 && !state.sel, "the cursor in the grid: the same");
+
+    FakeCe none;
+    reset();
+    none.cursorAt = 5;
+    playSongPressed(none);
+    check(none.cursorAt == 5 && none.calls.empty(), "no block: CE's Play Song from the cursor");
+
+    FakeCe one;
+    setState(1, 5, 5, 5, 0, 5, 0);
+    one.cursorAt = 5;
+    playSongPressed(one);
+    check(one.cursorAt == 5 && one.calls.empty(), "one position: CE's");
+
+    FakeCe playing;
+    playing.songOn = true;
+    setState(1, 2, 2, 4, 1, 4, 1);
+    playing.cursorAt = 4;
+    playSongPressed(playing);
+    check(playing.cursorAt == 4 && state.sel && state.loop && playing.calls.empty(),
+          "playing: CE's Stop, the block and loop left to it");
 }
 
 int countPixels(const uint8_t* b, size_t n)
@@ -679,6 +737,7 @@ int main()
     testHold();
     testPerformancePreload();
     testFrames();
+    testPlaySong();
     testIcons();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

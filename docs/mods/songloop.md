@@ -19,12 +19,34 @@ is close to the unit's, not the same.
    back; the first position stays put.
 
 A block needs at least two positions. The frame covers the whole block, and the left button reads
-**Play Selection**. While there is a block, **Undo**, **Add Slot**, **Delete Slot** (and the Delete
-key) and **<< Pattern >>** (and Shift + jog wheel) do nothing and are greyed out.
+**Play Selection**. While there is a block, **Add Slot**, **Delete Slot** (and the Delete key) and
+**<< Pattern >>** (and Shift + jog wheel) do nothing and are grayed out. **Undo** still works: it changes a
+pattern's notes, never the song's positions.
 
-![Song positions 4 to 6 selected in the pattern column; the left button reads Play Selection, Undo to Pattern are greyed out](img/songloop-select.svg)
+![Song positions 4 to 6 selected in the pattern column; the left button reads Play Selection, Add Slot to Pattern are grayed out](img/songloop-select.svg)
 
 *Positions 4 to 6 selected, stopped. Marked: the block's frame and Play Selection.*
+
+## Keep the block while you edit
+
+The block stays when you move the cursor into the grid or onto the tempo, or turn **Rec** off: select
+the block, edit its patterns, then play it. Outside the pattern column its frame is gray. The left
+button still reads **Play Selection**, in the grid too, and **Shift + Play** there plays the block
+instead of the grid's track preview.
+
+To drop the block, press **Up** or **Down** without Shift in the pattern column.
+
+![The cursor in the grid; the block 4 to 6 keeps a gray frame in the pattern column, and the left button reads Play Selection](img/songloop-grid.svg)
+
+*The cursor in the grid, on position 5. Marked: the block's gray frame and Play Selection. The
+white frame on position 6 is the Tracker's own, where the pattern column's cursor is.*
+
+![Rec off; the block 4 to 6 stays with a green frame, and the left button reads Play Selection](img/songloop-recoff.svg)
+
+*Rec off. Marked: the block's frame and Play Selection.*
+
+**Play Song** with a block, stopped, plays the song from the block's first position, and the block
+is gone.
 
 ## Play the loop
 
@@ -46,6 +68,14 @@ Once the song is in the block, the status bar and the list show **|: :|**.
 
 *Looping: position 5 plays and the block repeats. Marked: the block (the list's sign is inside it),
 Continue Song, and the **|: :|** sign in the status bar.*
+
+If you move the block away from the position playing, the signs go back to **|:** until the song gets
+to the block.
+
+![The block moved to positions 8 and 9 while position 5 plays: the status bar and the list show the start repeat sign again](img/songloop-moved.svg)
+
+*The block moved down to 8 and 9 while 5 plays. Marked: the block, and the **|:** sign in the status
+bar and in the list.*
 
 ## While it loops
 
