@@ -1,6 +1,6 @@
 # MT+ performance audit (December 2026)
 
-This covers the audio interrupt and the main loop, mostly CE's own code, plus MT+'s mods. Only #6 has been measured on the unit ("Results, 2026-12-09"). Each figure says where it comes from:
+This covers the audio interrupt and the main loop, mostly CE's own code, plus MT+'s mods. Only #6 and the do-first fixes have been measured on the unit ("Results, 2026-12-09" and "Results, 2026-12-10"). Each figure says where it comes from:
 
 - **emulator**: the BootRig profiler, described under "Method". It counts instructions and memory lines, but has no cache model.
 - **device before**: an earlier reading on the unit, from the docs named next to it.
@@ -18,7 +18,7 @@ Baseline: `modular` at 22bfa43 (Song Loop 1.2). CE `upstream/main` has nothing a
   - Several libgcc `double` calls.
   - A few paths that fall back to slow loops: streamed samples, and Glide after it ends.
   - One write pattern that's very bad for SDRAM: USB audio out.
-  - One way to miss whole blocks: a delay mode switch shortly after the sound stops.
+  - One large spike: a delay mode switch shortly after the sound stops. On the unit it took the slowest block to 58 %, about 1.2 ms on its own, enough to miss a block in a busy project (fixed on `claude/perf-fixes`).
 - **The main loop's long gaps have likelier causes than CPU load.** Blocking I²C writes to the pad LEDs on every playhead row. A config save in 10 separate SD writes. Font uploads sent byte by byte over SPI.
 - **Flash→ITCM moves do pay here.** The earlier Master FX ITCM move measured about zero on the unit. This audit's A/B (2026-12-09) moved about 3.8 KB of per-block code and lowered the average interrupt by 1 point on N7 and 2 on P1 (whole percents, one run each).
 
@@ -101,7 +101,7 @@ Ranked by expected gain on the unit, weighed against risk and size. "Interrupt" 
 
 | # | Fix | Where | Cost now (source) | Expected gain (confidence) | Ease / size | Effect on CE and mods | Testing | Upstream |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **Bound the delay's mode-switch clear.** It can drop blocks | `AudioEffectShortDelay::syncIdleMode`, `effect_shortDelay.cpp:325-375` | Turning Ping-Pong on or off within *delay time* of the sound stopping `memset`s `count` samples per line in the interrupt. That's up to 154,350 samples (3,500 ms max) × 2 B × 2 lines ≈ 617 KB of SDRAM writes, an estimated 2.5-6 ms. So one or two blocks missed, heard as a click (code) | No missed blocks in that case (M on cost, H on cause) | Small: clear in bounded chunks over the next blocks, or leave `ppDepth`/`monoDepth` short and let `runSwitching` fade in (about 30 lines) | Master FX's delay hook (`mods::masterfx::activeDelay`) shares this object. The idle branch already excludes it, so the fix keeps that | Emulator: toggle Ping-Pong right after Stop with a 3,500 ms delay and count blocks over time. Unit: the same on the recorder build | Yes |
+| 1 | **Bound the delay's mode-switch clear.** It can drop blocks | `AudioEffectShortDelay::syncIdleMode`, `effect_shortDelay.cpp:325-375` | Turning Ping-Pong on or off between one and two *delay times* after the sound into the delay stops `memset`s `count` samples per line in the interrupt. (The idle path starts one delay time after the last sound in; the window is known zero one more delay time later. In `D1 Delay switch` that is 4.5-8 s after Play.) That's up to 154,350 samples (3,500 ms max) × 2 B × 2 lines ≈ 617 KB of SDRAM writes, an estimated 2.5-6 ms. So one or two blocks missed, heard as a click (code) | No missed blocks in that case (M on cost, H on cause) | Small: clear in bounded chunks over the next blocks, or leave `ppDepth`/`monoDepth` short and let `runSwitching` fade in (about 30 lines) | Master FX's delay hook (`mods::masterfx::activeDelay`) shares this object. The idle branch already excludes it, so the fix keeps that | Emulator: toggle Ping-Pong right after Stop with a 3,500 ms delay and count blocks over time. Unit: the same on the recorder build | Yes |
 | 2 | **Pad LEDs: send only what changed, and check registers once a second** | `mtLED::update` → `checkAndRepair` + a 182-byte write, `LedsDriver.cpp:94-135`. Called through `lightUpPadBoard` on every playhead row (`fPatternEdit.cpp:339-342`) | `setLED` marks the pads for update even when nothing changed. Each update reads back 13 registers, then sends a 1 + 182-byte write at 400 kHz. About 6.4 ms of blocking main loop per row (code, from the bus rate). At fast tempos that's most of each row's main-loop time | Main-loop gaps on the Pattern screen shorter by several ms per row (M). A likely large share of the 7-37 ms gaps (device before) | Medium. **MT+ already has it:** the Visualizer mod's `mtShortFlush` sends only changed PWM runs and checks once a second. Making CE's path do the same, also for the on/off bytes, is about 40 lines | It must stay compatible with the Visualizer, which owns this flush while it shows. It's the same mechanism, so the merge is small | Unit: the zero-code check in the device list first (Pattern vs Song screen), then the fix image. Pads must still recover from an I²C glitch (the reason for `checkAndRepair`) | Yes, if CE wants it. The I²C bus speed stays at 400 kHz: the IS31FL3731 is rated 400 kHz (not checked further) |
 | 3 | **Config save in one write** | `forceSaveConfig`, `mtConfig.cpp`: 10 `configManager->writeData` calls, each open/write/close | 10 SD open/write/close cycles in one main-loop pass. The likely source of the 209 ms single gap (device before; attribution is code) | That gap down to one write, an estimated 20-40 ms (M) | Small to medium: build the buffer, write once | None found in `core/mods/`. Mods keep their own files (`mods.bin`) | Emulator: the config round-trip test. Unit: Save in Config, with the recorder's longest gap | Yes |
 | 4 | **Font upload in chunks** | Font load to the display coprocessor sends about 48 KB byte by byte over SPI | The likely source of the 105 ms single gap (device before; attribution is code) | Gap cut to the SPI's word rate, or spread over passes (M) | Medium: `writeWords` or chunked over several passes | Display limit rules in CLAUDE.md are not affected (no display-list change) | Unit: theme/font change with the recorder's gap | Yes |
@@ -135,7 +135,7 @@ Ranked by expected gain on the unit, weighed against risk and size. "Interrupt" 
 
 Small, low risk, real expected gain. Each one is its own small change; none needs another. Items 1-6 and #6 are made on `claude/perf-fixes` ("Fixes made, 2026-12-09" below), not yet on the unit.
 
-1. **#1, the delay's mode-switch clear.** The only finding that can drop blocks. About 30 lines.
+1. **#1, the delay's mode-switch clear.** The largest single spike found (about 1.2 ms on the unit). About 30 lines.
 2. **#10, delay idle.** Five lines, exact.
 3. **#8, Glide's fast path,** with the `44.1f` literals.
 4. **#11, the soft-clip gain cache.**
@@ -143,7 +143,7 @@ Small, low risk, real expected gain. Each one is its own small change; none need
 6. **#3, config save in one write.**
 7. **The device checks below.** Done 2026-12-09: #6 is worth its ITCM. Whether the pad LEDs (#2) are the main-loop gap is still open: the Song-screen play (step 4) wasn't run.
 
-Then decide #2, #5 and #9 from what the device checks show.
+Then decide #2, #5 and #9 from what the device checks show. Since 2026-12-10, #2 is unlikely to be the longest gap ("Results, 2026-12-10").
 
 ## Fixes made, 2026-12-09
 
@@ -151,7 +151,7 @@ On branch `claude/perf-fixes`, from `modular` at 22bfa43. The do-first list abov
 
 | # | What changed | How it was checked (emulator, old build against new) | Result |
 |---|---|---|---|
-| 1 | `syncIdleMode` no longer zeroes the whole window in one block. It zeroes it 1,024 samples per line per block, going back from what is already zero, and switches once it's all zero: at most about 151 blocks (0.44 s) at the longest delay time. Sound that arrives meanwhile switches the usual way, with the crossfade. The new `zeroAllLinesBehind` stays in flash: it runs only during such a wait | The delay alone (`DelayRig`), 3,500 ms, Ping-Pong history, then Mono, silence until idle, then Ping-Pong on. Once after a long silence, once with an impulse 10 blocks after the switch | The output is the same as the old build, sample for sample, in both cases. The most `memset` in one block went from 618,168 B to 6,912 B |
+| 1 | `syncIdleMode` no longer zeroes the whole window in one block. It zeroes it 1,024 samples per line per block, going back from what is already zero, and switches once it's all zero: at most about 151 blocks (0.44 s) at the longest delay time. Sound that arrives meanwhile switches the usual way, with the crossfade. The new `zeroAllLinesBehind` stays in flash: it runs only during such a wait. Before the idle path starts, a switch crossfades as it always did, in both builds | The delay alone (`DelayRig`), 3,500 ms, Ping-Pong history, then Mono, silence until idle, then Ping-Pong on. Once after a long silence, once with an impulse 10 blocks after the switch | The output is the same as the old build, sample for sample, in both cases. The most `memset` in one block went from 618,168 B to 6,912 B. On the real boot with `D1 Delay switch` (one ACD note, delay 3,500 ms), PingPong turned On 6 s after Play: 618,680 B in one block on image B, 7,424 B on this branch |
 | 10 | The idle branch skips its three head `memset`s once every sample of all three lines is known zero. The head still moves | With #1 above, and the four projects below | The same output. On P1, `memset` during play went from 656 KB to 195 KB over 600 blocks, and after Stop from 768 KB to 307 KB |
 | 8 | The four sample players take their fast path once the glide is over (`glideIdle()`: no glide, or the counter past its length), which is exactly when the generic loop's glide step stops changing anything. Granular and wavetable are unchanged. `* 44.1` became `* 441 / 10` in integers (`glideSamples`), which gives the same count for every `uint16_t`; `44.1f` would differ for 1,313 values | Four noise instruments with Glide 80 ms, one per play mode (Single Shot, Loop Forward, Loop Backward, Ping-Pong); a note, a glide to a new note, the same note again, a note off | Every voice is the same in both builds, sample for sample. Once the glide is over, the player code run per block is 27-38 % lower |
 | 11 | `PolySynth::update`'s post-fader soft clip uses the gain cache the mono path already had, and the send path uses an amplitude of 1 (0 dB) without calling `powf`. Same loop as the SDK's `saturateSoftClip`, with the gain already converted. The SDK header is unchanged | By reading only: the loop is the SDK's line for line, the cached gain comes from the same `polysynth::sdk::dbToAmplitude(gainDB)`, and `powf(10, 0)` is exactly 1. None of the four projects has a synth part with sends or in stereo, so no run reached this path | Not run |
@@ -262,7 +262,36 @@ How the lines were matched:
 What it shows:
 - **#6, placement: worth doing.** B's average is lower on both projects and both plays: 1 point on N7, 2 on P1. P1's slowest block is 5 points lower too. That passes the bar set above ("about 1 point or more"). The figures are whole percents from one run per image, so N7's 1 point could be anywhere from just over 0 to about 2. N7's slowest block went the other way on the second play (48 → 56 %): one block in 10,000, and the first plays match (58 / 57 %).
 - **#2, pad LEDs: not settled.** Step 4 wasn't run, so there's no Song-screen gap to compare. It goes into the next device run: one 30-second play on the Song screen, any image. Every longest main-loop gap here is 8-14 ms, at the low end of the 7-37 ms range measured before. A 6.4 ms refresh per row (item 7 below) fits inside it.
-- P1 sounding on the unit wasn't reported.
+- P1 sounding on the unit wasn't reported then. It was on 2026-12-10: it makes sound.
+
+### Results, 2026-12-10: the fixes on the unit
+
+Image B against the recorder build of `claude/perf-fixes` (`TrackerPlus_MT_perfF.ptf`), from `/mfx_log.txt`, 20 lines. Master FX Off, the other mods On.
+
+How the lines were matched. The log names the project but not the firmware:
+- Lines 1-9 are image B and lines 10-14 the new image, all `D1 Delay switch`. The max stack figure drops from 7,921 to 6,909 between lines 9 and 10, which fits the reflash, and free heap moves from 72,164 to 72,176 B there.
+- Lines 15-20 are the new image: `N7` then `P1`, each two Pattern-screen plays and one Song-screen play (the user played P1 on the Song screen too).
+- Line 8 is image B's Config play: 16 s, and free heap changes after it. No line on the new image fits a Config play (every D1 line there is 5-8 s, and free heap never changes): it wasn't run on the new image (confirmed by the user), so the Config comparison is missing.
+
+| Project | Play | Image B (2026-12-09 or lines 1-9): average / slowest / longest gap | This branch: average / slowest / longest gap |
+|---|---|---|---|
+| N7 | Pattern, first | 33 % / 57 % / 14 ms | 32 % / 57 % / 10 ms |
+| N7 | Pattern, second | 33 % / 56 % / 10 ms | 32 % / 55 % / 10 ms |
+| N7 | Song screen | — | 32 % / 54 % / 12 ms |
+| P1 | Pattern, first | 17 % / 41 % / 8 ms | 16 % / 41 % / 10 ms |
+| P1 | Pattern, second | 17 % / 42 % / 11 ms | 16 % / 41 % / 8 ms |
+| P1 | Song screen | — | 15 % / 40 % / 12 ms |
+| D1 | PingPong switch | 9 plays: slowest 13-19 %, and 58 % in one (line 6, 7 s) | 5 plays: slowest 13-17 % |
+| D1 | Config change while playing | 34 ms (line 8) | not run |
+
+No block over time on either image, and none back to back.
+
+What it shows:
+- **#1, the delay switch: smaller than estimated, and gone on this branch as far as the unit showed.** Image B's one play that hit the window (line 6) had a slowest block of 58 %. That is the 618 KB clear: about 1.2 ms (58 % less the usual 15 % of a 2.9 ms block) on top of the D1 project's usual load, not the 2.5-6 ms estimated above, so it doesn't miss a block on its own. In a busy project (N7's slowest is 55-57 %) it would. On this branch, the slowest block in 5 plays was 13-17 %. The log can't tell whether those plays hit the 4.5-8 s window: image B hit it once in 9 tries. The emulator shows the new build at 7,424 B in that block.
+- **All fixes together, steady plays:** the average is 1 point lower than image B on N7 (33 → 32 %) and on P1 (17 → 16 %). The slowest block is the same or 1 point lower. Whole percents from one run each, so 1 point could be anywhere from just over 0 to about 2. N7 is synth voices with no sends, which #8, #10 and #11 don't touch, so its point most likely comes from #10 (the delay idles in N7 too) and the float literals.
+- **#2, pad LEDs: not the longest gap.** On the Song screen, where the pads don't follow the playhead, the longest gap was 12 ms on both N7 and P1. On the Pattern screen it was 8-10 ms. If the LED refresh set the longest gap, the Song screen would be shorter. So #2 drops down the list; what sets the 8-14 ms gaps is still open (recorder tagging, Experiments).
+- **#3, config save:** image B's Config play had a 34 ms longest gap, much longer than the plays around it (0-15 ms). Without the same play on this branch there's nothing to compare yet. It needs one more play on the new image: about 20 seconds.
+- P1 makes sound on the unit (reported).
 
 ## Not checked
 
@@ -272,7 +301,7 @@ Each item says what kind of gap it is:
 - **device:** needs the unit;
 - **analysis:** not read or not worked out.
 
-1. Only #6 was measured on the unit (the A/B above). Every other gain is an expectation. *(device)*
+1. On the unit: #6 (2026-12-09), #1 and all the do-first fixes together (2026-12-10), and #2's Song-screen comparison. #3 still needs its play on the new image. Every other gain is an expectation. *(device)*
 2. The emulator has no cache, so all line counts are upper bounds on misses. *(emulator gap)*
 3. The real cost of a flash miss: the FlexSPI clock is set by the bootloader and wasn't read. *(device; the register could be logged at boot on the recorder build)*
 4. Whether the I-cache is cold each block. The A/B above says flash code costs real time (1-2 points for about 3.8 KB), so it is at least partly cold. How much #12 and #14 would gain is still an estimate. *(device)*
