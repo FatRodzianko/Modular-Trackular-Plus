@@ -132,7 +132,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSingleShotNormal()
 
         // Fast path (not streamed, no glide): the playhead state lives in locals for the whole block and the
         // members are written back once, so the int16 stores through out cannot alias it. Same arithmetic as below.
-        if (!currentIsStreamed && !constrainsInSamples.pitchSmoothing)
+        if (!currentIsStreamed && glideIdle())
         {
             const uint32_t length = this->length;
             int32_t iPitchCounter = this->iPitchCounter;
@@ -268,7 +268,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSingleShotReverse()
 
         // Fast path (not streamed, no glide): the playhead state lives in locals for the whole block and the
         // members are written back once, so the int16 stores through out cannot alias it. Same arithmetic as below.
-        if (!currentIsStreamed && !constrainsInSamples.pitchSmoothing)
+        if (!currentIsStreamed && glideIdle())
         {
             int32_t iPitchCounter = this->iPitchCounter;
             int32_t interpolationDif = this->interpolationDif;

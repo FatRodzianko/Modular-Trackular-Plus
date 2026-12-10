@@ -1677,13 +1677,13 @@ AUDIO_CORE_RAM void playerEngine ::modPanning(int16_t value)
     float gainR = 0, gainL = 0;
     if (value < 50)
     {
-        gainR = (0 + value) / 50.0;
+        gainR = (0 + value) / 50.0f;
         gainL = 1.0;
     }
     else if (value > 50)
     {
         gainR = 1.0;
-        gainL = (100 - value) / 50.0;
+        gainL = (100 - value) / 50.0f;
     }
     else if (value == 50)
     {
@@ -2526,7 +2526,7 @@ void playerEngine::calcLfoBasedEnvelope(envelopeGenerator::strEnv* env,
     if (rate > envelopeConstrain)
         rate = envelopeConstrain;
 
-    float lfoFrequency = (sequencer.getCurrentTempo() / 15.0);
+    float lfoFrequency = (sequencer.getCurrentTempo() / 15.0f);
 
     float periodTime =
       (1000 / lfoFrequency) * (isAmp ? tempoSyncRatesAmp[rate] : tempoSyncRatesOthers[rate]);

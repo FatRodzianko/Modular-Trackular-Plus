@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <string.h>
 
 #include "ConfigManager.h"
@@ -76,6 +77,22 @@ void saveConfigAsap()
     saveAsapFlag = 1;
 }
 
+#define CONFIG_PART_FOLLOWS(a, b) (offsetof(strMtConfig, b) == offsetof(strMtConfig, a) + sizeof(strMtConfig::a))
+// The header (10 bytes) is followed by 2 bytes of padding, since audioCodecConfig holds a float. From there on each part's sizeof
+// takes in its own padding, so the parts follow each other with no gap: readConfig() relies on that, reading them back to back.
+static_assert(offsetof(strMtConfig, header) == 0, "the config file starts with the header");
+static constexpr size_t kConfigHeaderGapStart = sizeof(strMtConfig::header);
+static constexpr size_t kConfigHeaderGapBytes = offsetof(strMtConfig, audioCodecConfig) - kConfigHeaderGapStart;
+static_assert(offsetof(strMtConfig, audioCodecConfig) >= kConfigHeaderGapStart && kConfigHeaderGapBytes < 4,
+              "only alignment padding between the header and the first part");
+static_assert(CONFIG_PART_FOLLOWS(audioCodecConfig, firmware) && CONFIG_PART_FOLLOWS(firmware, midi) &&
+                CONFIG_PART_FOLLOWS(midi, values) && CONFIG_PART_FOLLOWS(values, general) &&
+                CONFIG_PART_FOLLOWS(general, interface) && CONFIG_PART_FOLLOWS(interface, metronome) &&
+                CONFIG_PART_FOLLOWS(metronome, debug) && CONFIG_PART_FOLLOWS(debug, common),
+              "the config's parts after the header follow each other with no gap");
+#undef CONFIG_PART_FOLLOWS
+static constexpr int kConfigBytesWritten = offsetof(strMtConfig, common) + sizeof(strMtConfig::common);
+
 void forceSaveConfig()
 {
     strcpy(mtConfig.header.id, "EEPROM");
@@ -105,34 +122,10 @@ void forceSaveConfig()
     //		writedSize += eepromStructsSizes[i];
     //	}
 
-    configManager->writeData(((uint32_t)&mtConfig.header - (uint32_t)&mtConfig),
-                             &mtConfig.header,
-                             sizeof(mtConfig.header));
-    configManager->writeData(((uint32_t)&mtConfig.audioCodecConfig - (uint32_t)&mtConfig),
-                             &mtConfig.audioCodecConfig,
-                             sizeof(mtConfig.audioCodecConfig));
-    configManager->writeData(((uint32_t)&mtConfig.firmware - (uint32_t)&mtConfig),
-                             &mtConfig.firmware,
-                             sizeof(mtConfig.firmware));
-    configManager->writeData(
-      ((uint32_t)&mtConfig.midi - (uint32_t)&mtConfig), &mtConfig.midi, sizeof(mtConfig.midi));
-    configManager->writeData(((uint32_t)&mtConfig.values - (uint32_t)&mtConfig),
-                             &mtConfig.values,
-                             sizeof(mtConfig.values));
-    configManager->writeData(((uint32_t)&mtConfig.general - (uint32_t)&mtConfig),
-                             &mtConfig.general,
-                             sizeof(mtConfig.general));
-    configManager->writeData(((uint32_t)&mtConfig.interface - (uint32_t)&mtConfig),
-                             &mtConfig.interface,
-                             sizeof(mtConfig.interface));
-    configManager->writeData(((uint32_t)&mtConfig.metronome - (uint32_t)&mtConfig),
-                             &mtConfig.metronome,
-                             sizeof(mtConfig.metronome));
-    configManager->writeData(
-      ((uint32_t)&mtConfig.debug - (uint32_t)&mtConfig), &mtConfig.debug, sizeof(mtConfig.debug));
-    configManager->writeData(((uint32_t)&mtConfig.common - (uint32_t)&mtConfig),
-                             &mtConfig.common,
-                             sizeof(mtConfig.common));
+    // One write from the header to the end of common: the same bytes the ten writes per part put in the same places, plus the
+    // padding after the header, zeroed here (nothing reads it). On the Plus each write opened, wrote and closed the file on the SD card.
+    memset(reinterpret_cast<uint8_t*>(&mtConfig) + kConfigHeaderGapStart, 0, kConfigHeaderGapBytes);
+    configManager->writeData(0, &mtConfig, kConfigBytesWritten);
 }
 
 //###############################################################

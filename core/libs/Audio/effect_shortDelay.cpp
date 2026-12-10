@@ -196,10 +196,14 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::update(void)
         // at rest: delayed samples, filter outputs and the values to write are zero, as in every one of the 128 steps of process().
         // What process() would do is write 128 zeros to each line that runs, move the head and count 128 silent samples. Same state, same
         // output (zero, so nothing is transmitted). The line that does not run is zeroed too, so it never replays an old echo.
-        const uint32_t headSampleIdx = headIdx & delaylineLengthMask; // a multiple of 128, the block never wraps
-        memset(&pingpongDelaylineRight[headSampleIdx], 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
-        memset(&pingpongDelaylineLeft[headSampleIdx], 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
-        memset(&monoDelayline[headSampleIdx], 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+        // Once every sample of all three lines is known zero, the block is zero already.
+        if (zeroedAllSamples < MAX_DELAYLINE_LENGTH)
+        {
+            const uint32_t headSampleIdx = headIdx & delaylineLengthMask; // a multiple of 128, the block never wraps
+            memset(&pingpongDelaylineRight[headSampleIdx], 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+            memset(&pingpongDelaylineLeft[headSampleIdx], 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+            memset(&monoDelayline[headSampleIdx], 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+        }
         headIdx += AUDIO_BLOCK_SAMPLES;
         // the sets that run (one, or two during a mode switch) wrote this block of zeros: their history grows, the crossfade waits
         ppDepth = std::min<uint32_t>(ppDepth + AUDIO_BLOCK_SAMPLES, MAX_DELAYLINE_LENGTH);
@@ -332,27 +336,16 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::syncIdleMode(bool wantPingpong)
         const uint32_t count = std::min<uint32_t>(timeInSamples, MAX_DELAYLINE_LENGTH);
         if (zeroedAllSamples < count)
         {
-            const uint32_t startIdx = (headIdx - count) & delaylineLengthMask;
-            const uint32_t firstChunk =
-              std::min<uint32_t>(count, MAX_DELAYLINE_LENGTH - startIdx);
-            const uint32_t secondChunk = count - firstChunk;
-            if (wantPingpong)
+            // The window must be zero before the requested set starts on it. Zero it a chunk per call, all three lines, going back
+            // from what is zero already, and switch once it is: the switch waits up to count / kIdleZeroChunk blocks. Sound that
+            // arrives meanwhile switches the usual way, with the crossfade (prepareBlock). The window is quiet in the set that runs
+            // (quietSamplesCount), so zeroing it there changes nothing that set reads.
+            const uint32_t len = std::min<uint32_t>(count - zeroedAllSamples, kIdleZeroChunk);
+            zeroAllLinesBehind(zeroedAllSamples, len);
+            zeroedAllSamples += len;
+            if (zeroedAllSamples < count)
             {
-                memset(&pingpongDelaylineLeft[startIdx], 0, firstChunk * sizeof(int16_t));
-                memset(&pingpongDelaylineRight[startIdx], 0, firstChunk * sizeof(int16_t));
-                if (secondChunk > 0)
-                {
-                    memset(&pingpongDelaylineLeft[0], 0, secondChunk * sizeof(int16_t));
-                    memset(&pingpongDelaylineRight[0], 0, secondChunk * sizeof(int16_t));
-                }
-            }
-            else
-            {
-                memset(&monoDelayline[startIdx], 0, firstChunk * sizeof(int16_t));
-                if (secondChunk > 0)
-                {
-                    memset(&monoDelayline[0], 0, secondChunk * sizeof(int16_t));
-                }
+                return;
             }
         }
         ppLive = wantPingpong;
@@ -372,6 +365,24 @@ AUDIO_CORE_RAM void AudioEffectShortDelay::syncIdleMode(bool wantPingpong)
         }
         ppSeed = 0;
         monoSeed = 0;
+    }
+}
+
+// Zeroes count samples of all three lines, ending back samples before the head (the samples from head - back - count to
+// head - back - 1)
+AUDIO_CORE_FLASH void AudioEffectShortDelay::zeroAllLinesBehind(uint32_t back, uint32_t count)
+{
+    const uint32_t startIdx = (headIdx - back - count) & delaylineLengthMask;
+    const uint32_t firstChunk = std::min<uint32_t>(count, MAX_DELAYLINE_LENGTH - startIdx);
+    const uint32_t secondChunk = count - firstChunk;
+    memset(&pingpongDelaylineLeft[startIdx], 0, firstChunk * sizeof(int16_t));
+    memset(&pingpongDelaylineRight[startIdx], 0, firstChunk * sizeof(int16_t));
+    memset(&monoDelayline[startIdx], 0, firstChunk * sizeof(int16_t));
+    if (secondChunk > 0)
+    {
+        memset(&pingpongDelaylineLeft[0], 0, secondChunk * sizeof(int16_t));
+        memset(&pingpongDelaylineRight[0], 0, secondChunk * sizeof(int16_t));
+        memset(&monoDelayline[0], 0, secondChunk * sizeof(int16_t));
     }
 }
 #endif

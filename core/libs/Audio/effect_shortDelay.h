@@ -100,6 +100,10 @@ class AudioEffectShortDelay : public AudioStream
     bool processBlock(int16_t input[], int16_t outputLeft[], int16_t outputRight[], int sampleCount);
 #ifdef AUDIO_NULL_IS_SILENCE
     void syncIdleMode(bool wantPingpong);
+    // Samples of all three lines zeroed per call while an idle mode switch waits for its window to be zero: the whole window at once
+    // (up to 3,500 ms, about 600 KB of SDRAM) took more than a block
+    static constexpr uint32_t kIdleZeroChunk = 1024;
+    void zeroAllLinesBehind(uint32_t back, uint32_t count);
     // Consecutive samples (whole blocks) in which the values written to the lines that run were zero: the last timeInSamples of them
     // fill the delay window. With the filters at rest a block of silent input can be skipped bit exactly.
     uint32_t quietSamplesCount = 0;

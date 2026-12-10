@@ -440,6 +440,15 @@ class AudioPlayMemory : public AudioStream
     uint32_t pitchSmoothingControlCounter; // licznik glide'a w czasie
     float pitchSmoothingControl; // zmienna opisujaca jednostke zmiany pitcha na jednostke czasu -
                                  // dodawana do pitchControl
+    // No Glide, or the glide is over: the per-sample glide step does nothing once the counter passes pitchSmoothing, so a block can
+    // take the fast path. Nothing in a block's loop but that step changes either value.
+    __attribute__((always_inline)) inline bool glideIdle() const
+    {
+        return constrainsInSamples.pitchSmoothing == 0 ||
+               pitchSmoothingControlCounter > constrainsInSamples.pitchSmoothing;
+    }
+    // Glide's length in samples: (uint32_t)(ms * 44.1) without the double maths, the same for every uint16_t
+    static constexpr uint32_t glideSamples(uint16_t ms) { return (uint32_t)ms * 441u / 10u; }
     float finetunePitchControl;  // liniowe przeliczenie fineTuna 0-100 między bierzącą nutą a
                                  // kolejną(lub poprzednią)
     int8_t currentTune;

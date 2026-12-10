@@ -276,7 +276,7 @@ void envelopeGenerator::calc()
                 if (isRandom && !isSync)
                 {
                     utilMathRandom::randomSeed(timer->micros());
-                    randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0;
+                    randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0f;
                 }
                 envTemp.timer = 0;
                 envTemp.phase++;
@@ -312,7 +312,7 @@ void envelopeGenerator::calc()
                     if (!isSync)
                     {
                         utilMathRandom::randomSeed(timer->micros());
-                        randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0;
+                        randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0f;
                     }
                 }
                 else
@@ -578,7 +578,7 @@ void envelopeGenerator::calcSyncSeq()
 
     uint32_t currentPointInPhase = currentSeqTicks % ticksOnPeriod;
 
-    float lfoFrequency = (currentSeqSpeed / 15.0);
+    float lfoFrequency = (currentSeqSpeed / 15.0f);
     float periodTime = (1000000.0f / lfoFrequency) * syncRate;
 
     if (phaseNumber[0] != -1 && phaseNumber[1] != -1)
@@ -640,7 +640,7 @@ void envelopeGenerator::calcSyncSeq()
         {
             utilMathRandom::randomSeed(timer->micros());
             if (envelope)
-                randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0;
+                randomValue = utilMathRandom::random(0, envelope->amount * 1000) / 1000.0f;
 
             lastRandomTick = currentSeqTicks;
         }

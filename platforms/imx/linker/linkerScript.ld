@@ -113,6 +113,34 @@ SECTIONS
         *(.data.$SRAM_ITC.*)
         
         *(.audio_ram_functions*)
+        /* Code that runs every audio block but was left in flash: the interrupt's entry chain, the mixers, the envelope and
+           LFO refresh, the delay's loops. Template instances and out-of-line inline functions lose AUDIO_CORE_RAM, and the
+           DMA handlers are the SDK's, so they are named here. About 3.8 KB; on the unit it lowered the average audio
+           interrupt by 1-2 points (docs/mt/PERFORMANCE_AUDIT.md, #6). */
+        *(.text._ZN14AudioOutputI2S3isrEv)
+        *(.text._Z13updateBuffersPvS_)
+        *(.text.EDMA_HandleIRQ)
+        *(.text.DMA0_DMA16_DriverIRQHandler)
+        *(.text.DMA0_DMA16_IRQHandler)
+        *(.text._ZN11TrackerImpl18updateAudioBuffersEPvS0_i)
+        *(.text._Z10midiUpdatev)
+        *(.text._ZN9Sequencer15getCurrentTempoEv)
+        *(.text._ZN9Sequencer12isRenderModeEv)
+        *(.text._ZN8Profiler19startMeasuringAudioEv)
+        *(.text._ZN8Profiler18stopMeasuringAudioEv)
+        *(.text._ZN7Tracker11getInstanceEv)
+        *(.text._ZN12PlatformImpl11getUsbAudioEv)
+        *(.text._ZN10AudioMixerILi*EE6updateEv)
+        *(.text._ZNK10AudioMixerILi*EE15isInputSilencedEj)
+        *(.text._ZNK14AudioMixerBase15isInputSilencedEj)
+        *(.text._ZN12playerEngine20handleUpdateEnvelopeEhb)
+        *(.text._ZN12playerEngine25handleUpdateRefreshAmpLFOEv)
+        *(.text._ZN12playerEngine27handleUpdateRefreshWtPosLFOEv)
+        *(.text._ZN21AudioEffectShortDelay11runPingpongI*)
+        *(.text._ZN21AudioEffectShortDelay7runMonoI*)
+        *(.text._ZN21AudioEffectShortDelay12processBlockI*)
+        /* MT: Master FX's bus, every block while a dynamics bus is set. Called from the mixer's update() above */
+        *(.text._ZN10AudioMixerILi*EE13modsBusUpdateILi*EEEvv)
         *libPolySynth.a:Amplifier.o(.text*)
         *libPolySynth.a:Mixer.o(.text*)
         *libPolySynth.a:*PatchImpl_perf*.o(.text*)
