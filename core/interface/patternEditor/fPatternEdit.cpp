@@ -22,6 +22,7 @@
 
 #include <cr_section_macros.h>
 
+#include "arpfill.h"            // MT:
 #include "humanize.h"           // MT:
 #include "mods.h"               // MT:
 #include "modsPatternButtons.h" // MT:
@@ -422,6 +423,12 @@ void cPatternEditor::stop()
 
     newFileManager.autosaveProjectStruct_ASAP();
 
+#if MT_HAS_ARPFILL // MT: leaving the screen with Arp Fill open is Cancel
+    if (fillState == 2)
+    {
+        mods::arpfill::close();
+    }
+#endif
     if (fillState)
     {
         fillState = 0;
@@ -2117,6 +2124,13 @@ void functEncoder(int16_t value)
         return;
     }
 
+#if MT_HAS_ARPFILL // MT: Arp Fill's popup takes the jog
+    if (PTE->fillState == 2)
+    {
+        mods::arpfill::jog(value);
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         bool invertValForList = false;
@@ -2283,6 +2297,13 @@ static void functShift(uint8_t state)
 
 static void functLeft()
 {
+#if MT_HAS_ARPFILL // MT: Arp Fill's columns
+    if (PTE->fillState == 2)
+    {
+        mods::arpfill::arrow(-1, 0);
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         PTE->changeFillPlace(-1);
@@ -2333,6 +2354,13 @@ static void functLeft()
 
 static void functRight()
 {
+#if MT_HAS_ARPFILL // MT: Arp Fill's columns
+    if (PTE->fillState == 2)
+    {
+        mods::arpfill::arrow(1, 0);
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         PTE->changeFillPlace(1);
@@ -2383,6 +2411,13 @@ static void functRight()
 
 static void functUp()
 {
+#if MT_HAS_ARPFILL // MT: Arp Fill's values
+    if (PTE->fillState == 2)
+    {
+        mods::arpfill::arrow(0, 1);
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         bool isList = (PTE->fillPlace == 0 || PTE->fillPlace == 2 || PTE->fillPlace == 3) ||
@@ -2416,6 +2451,13 @@ static void functUp()
 
 static void functDown()
 {
+#if MT_HAS_ARPFILL // MT: Arp Fill's values
+    if (PTE->fillState == 2)
+    {
+        mods::arpfill::arrow(0, -1);
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         bool isList = (PTE->fillPlace == 0 || PTE->fillPlace == 2 || PTE->fillPlace == 3) ||
@@ -3192,6 +3234,16 @@ static void functRecAction(uint8_t state)
 
 static void functInsertHome(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT: Insert enters a key on Arp Fill's name keyboard, as on CE's
+    if (PTE->fillState == 2 && PTE->keyboardManager.getState())
+    {
+        if (state == buttonPress)
+        {
+            PTE->keyboardManager.confirmKey();
+        }
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         return; // w fill wylaczony
@@ -3309,6 +3361,16 @@ static void functCopyPaste(uint8_t state)
 
 static void functDeleteBackspace(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT: Delete is backspace on Arp Fill's name keyboard, as on CE's
+    if (PTE->fillState == 2 && PTE->keyboardManager.getState())
+    {
+        if (state == buttonPress)
+        {
+            PTE->keyboardManager.makeBackspace();
+        }
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         return; // w fill wylaczony
@@ -4274,6 +4336,13 @@ static void functVisual(uint8_t state)
 }
 #endif
 
+#if MT_HAS_ARPFILL // MT: Arp Fill opens on Fill's popup, fillState 2 (arpfillCe.cpp)
+static void functArpFill()
+{
+    mods::arpfill::open();
+}
+#endif
+
 #if MT_HAS_HUMANIZE // MT: without a selection, the cursor's whole track
 static void functHumanize()
 {
@@ -5028,6 +5097,16 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     }
 
     // obluga popupow fill/randomise
+#if MT_HAS_ARPFILL // MT: a pad sets Arp Fill's Root
+    if (PTE->fillState == 2)
+    {
+        if (state == buttonPress)
+        {
+            mods::arpfill::pad(pad);
+        }
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         if (state == buttonPress)
@@ -5544,6 +5623,9 @@ static const mods::PatternButton modPatternButtons[] = {
 #endif
 #if MT_HAS_VISUALIZER
     { mods::Mod::visualizer, "Visual", nullptr, functVisual, mods::visualizer::visualText },
+#endif
+#if MT_HAS_ARPFILL
+    { mods::Mod::arpfill, "Arp Fill", functArpFill },
 #endif
     { mods::Mod::kCount, nullptr, nullptr },
 };

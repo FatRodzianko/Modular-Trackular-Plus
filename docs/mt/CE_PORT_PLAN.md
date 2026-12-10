@@ -1962,6 +1962,29 @@ and what wasn't checked are in [PNEM_QOL_PORT_PLAN.md](PNEM_QOL_PORT_PLAN.md), t
 - **Interrupt:** only Synth Mute, in `PolySynth::update` (`pnemqolMute.h`, after `synthfx::run`).
 - **Memory:** the mod's own symbols: flash 4,039 B, DTCM 392 B, ITCM 122 B.
 
+### 3.20 arpfill (Arp Fill)
+
+New for CE. Planned and built 2026-12-10; the design, the user's 15 decisions, the rules, tests,
+memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the user page is
+[docs/mods/arpfill.md](../mods/arpfill.md).
+
+- **What it does:** a page 3 button on the Pattern screen fills the selection, or the cursor's
+  track, with an arpeggio over a chord progression, on CE's Fill popup (`fillState` 2) with seven
+  pages. The pattern holds the arp while it's open (rewritten from a copy on every change); Fill
+  keeps it with one Undo revision, Cancel, leaving the screen or a pattern load puts the copy back.
+  A Library of progressions and rhythms on the card (`/Mods/Arp Fill`), shared by every project.
+- **Switch:** `mods::Mod::arpfill`, id 18, per project; its settings in `mods.bin` (160 bytes);
+  Bar length in Project Settings -> Arp Fill, Time names for the unit in Config -> Mods -> Arp Fill
+  (`mods.cfg`).
+- **Interrupt:** none. Every write is in the main loop (CE's button, jog and pad callbacks,
+  `mods::update`, `cFileManager::startRequestedPatternLoad`); the sequencer reads the steps it
+  writes, field by field, the note last.
+- **Memory:** measured 2026-12-10 with `tools/mem_budget.py` against the same tree built with `MT_HAS_ARPFILL=0`
+(modular 22bfa43): flash +25,860 B, SDRAM +23,648 B of the mods' 1 MiB (the pattern copy, the
+steps worked out, the library's names and the lists' rows, the UI's state), DTCM gap -232 B (5,656 B
+left above the 4,096 B floor; the settings, 164 B, and the Config menu items), ITCM 0, OCRAM 0,
+heap 0. Card: 55 or 71 bytes a saved item.
+
 ## 4. Order and why
 
 | # | Mod | Proves | Effort |

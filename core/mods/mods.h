@@ -41,6 +41,7 @@ enum class Mod : uint8_t
     synthfx = 15,
     templates = 16, // device-wide: only its Config -> Mods switch counts
     pnemqol = 17,   // device-wide, as templates: PNEM QoL
+    arpfill = 18,
     kCount
 };
 
@@ -91,6 +92,9 @@ constexpr size_t kBuiltModCount = 0
                                   + 1
 #endif
 #if MT_HAS_PNEMQOL
+                                  + 1
+#endif
+#if MT_HAS_ARPFILL
                                   + 1
 #endif
   ;

@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>Arp Fill: Notes</title><desc>Arp Fill's Notes page: Root A3, Scale Minor, Chords Verse (saved on the card), Octaves 1, Order Up-Down</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="28" fill="#080808"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="lbl" x="9" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pattern 1</text>
+<text class="val" x="280" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">  0m:00s </text>
+<rect x="375.8" y="7" width="12" height="12" fill="#FFFFFF"/>
+<text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">P1.001</text>
+<rect x="0" y="32" width="800" height="389" fill="#000000"/>
+<rect x="0" y="28" width="799" height="27" fill="#080808"/>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> Arp Fill: Notes</text>
+<rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
+<line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="300.5" y1="438.5" x2="300.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="400.5" y1="438.5" x2="400.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="500.5" y1="438.5" x2="500.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="600.5" y1="438.5" x2="600.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#777777" stroke-width="1"/>
+<rect x="1" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="1" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="11" y="69" width="77" height="339" fill="#080808"/>
+<rect x="11" y="69" width="8" height="339" fill="url(#barShade)"/>
+<rect x="12" y="289" width="75" height="118" fill="#FFFFFF"/>
+<rect x="101" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="101" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="104" y="89" width="85" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip26"><rect x="114" y="62" width="68" height="351"/></clipPath>
+<g clip-path="url(#clip26)">
+</g>
+<rect x="192" y="66" width="3" height="350" fill="#000000"/>
+<rect x="192.5" y="68" width="2" height="116" fill="#575757"/>
+<text class="lbl" x="114" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Chromatic</text>
+<text class="lbl" x="114" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Minor</text>
+<text class="lbl" x="114" y="129.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Major</text>
+<text class="lbl" x="114" y="156.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Dorian</text>
+<text class="lbl" x="114" y="183.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Lyd Maj</text>
+<text class="lbl" x="114" y="210.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Lyd Min</text>
+<text class="lbl" x="114" y="237.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Locrian</text>
+<text class="val" x="114" y="264.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Phrygian </text>
+<text class="lbl" x="114" y="291.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">PhrygDom</text>
+<text class="lbl" x="114" y="318.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Mixlydian</text>
+<text class="lbl" x="114" y="345.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Melo Min</text>
+<text class="lbl" x="114" y="372.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Harm Min</text>
+<text class="lbl" x="114" y="399.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">BeBopMaj</text>
+<rect x="201" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="201" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="204" y="386" width="85" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip47"><rect x="214" y="62" width="68" height="351"/></clipPath>
+<g clip-path="url(#clip47)">
+</g>
+<rect x="292" y="66" width="3" height="350" fill="#000000"/>
+<rect x="292.5" y="80.375" width="2" height="284" fill="#575757"/>
+<text class="lbl" x="214" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-6-4-5</text>
+<text class="lbl" x="214" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">6-4-1-5</text>
+<text class="lbl" x="214" y="129.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-4-5-4</text>
+<text class="lbl" x="214" y="156.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-4-6-5</text>
+<text class="lbl" x="214" y="183.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">2-5-1</text>
+<text class="lbl" x="214" y="210.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-6-2-5</text>
+<text class="lbl" x="214" y="237.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-6-3-7</text>
+<text class="lbl" x="214" y="264.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-4-5-1</text>
+<text class="lbl" x="214" y="291.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-7-6-7</text>
+<text class="lbl" x="214" y="318.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Canon</text>
+<text class="lbl" x="214" y="345.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Blues 12</text>
+<text class="val" x="214" y="372.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Chorus A</text>
+<text class="val" x="214" y="399.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Verse</text>
+<rect x="301" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="301" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="304" y="62" width="91" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip68"><rect x="314" y="62" width="74" height="108"/></clipPath>
+<g clip-path="url(#clip68)">
+</g>
+<text class="val" x="314" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1</text>
+<text class="val" x="314" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">2</text>
+<text class="val" x="314" y="129.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">3</text>
+<text class="val" x="314" y="156.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">4</text>
+<rect x="401" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="401" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="404" y="116" width="91" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip78"><rect x="414" y="62" width="74" height="189"/></clipPath>
+<g clip-path="url(#clip78)">
+</g>
+<text class="lbl" x="414" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Up</text>
+<text class="lbl" x="414" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Down</text>
+<text class="lbl" x="414" y="129.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Up-Down</text>
+<text class="lbl" x="414" y="156.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Down-Up</text>
+<text class="lbl" x="414" y="183.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Converge</text>
+<text class="lbl" x="414" y="210.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Diverge</text>
+<text class="lbl" x="414" y="237.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Random</text>
+<rect x="501" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="501" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="601" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="601" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="701" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="701" y="412" width="97" height="12" fill="url(#shadow)"/>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Root</text>
+<text class="val" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">A3</text>
+<text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Scale</text>
+<text class="lbl" x="150" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Minor</text>
+<text class="lbl" x="250" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Chords</text>
+<text class="val" x="250" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Verse</text>
+<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Octaves</text>
+<text class="val" x="350" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">1</text>
+<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Order</text>
+<text class="lbl" x="450" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Up-Down</text>
+<text class="lbl" x="550" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">More</text>
+<circle cx="511" cy="463" r="3" fill="#777777"/>
+<circle cx="524" cy="463" r="3" fill="#222222"/>
+<circle cx="537" cy="463" r="3" fill="#222222"/>
+<circle cx="550" cy="463" r="3" fill="#222222"/>
+<circle cx="563" cy="463" r="3" fill="#222222"/>
+<circle cx="576" cy="463" r="3" fill="#222222"/>
+<circle cx="589" cy="463" r="3" fill="#222222"/>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
+<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fill</text>
+<rect x="201" y="58" width="97" height="364" fill="none" stroke="#CD1818" stroke-width="1.5"/>
+<rect x="0" y="28" width="800" height="27" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+<rect x="0" y="56" width="800" height="368" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+<rect x="0" y="425" width="800" height="54" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+</svg>

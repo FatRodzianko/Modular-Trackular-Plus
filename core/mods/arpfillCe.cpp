@@ -1,0 +1,2149 @@
+// Modular-Trackular mods. SPDX-License-Identifier: MIT
+//
+// Arp Fill on the Pattern screen (arpfill.h): the page 3 button opens it on CE's Fill popup with
+// fillState 2; CE's handlers hand the jog, arrows and pads here. Every change rewrites the region
+// from the copy taken at open, so the pattern holds the arp for the current settings (the
+// preview). Fill keeps it with one Undo revision; Cancel, leaving the screen or a pattern load
+// puts the copy back. Plan: docs/mt/ARPFILL_PLAN.md, sections 3, 4, 6.6, 8 and 9.
+//
+// Main loop only: CE's button, jog and pad callbacks, the display's control update and
+// mods::update. Nothing here runs in the audio interrupt.
+
+#include "arpfill.h"
+
+#if MT_HAS_ARPFILL && !defined(MT_HOST_TEST)
+
+#include "modsCardGuard.h"
+#include "modsFileIo.h"
+#if MT_HAS_TRACKLEN
+#include "tracklen.h"
+#endif
+
+#include "FT812.h"
+#include "core/interfaceDefs.h"
+#include "core/interfacePopups.h"
+#include "display.h"
+#include "displayControls.h"
+#include "fileManager.h"
+#include "mtPadBoard.h"
+#include "mtSequencer.h"
+#include "mtStructs.h"
+#include "patternEditor/patternEditor.h"
+#include "scales.h"
+
+#include <cr_section_macros.h>
+#include <cstdio>
+#include <cstring>
+
+namespace mods
+{
+FileIo& arpfillFiles(); // mods.cpp: the mods' card access
+
+namespace arpfill
+{
+
+namespace
+{
+
+using Pattern = Sequencer::strPattern;
+using Step = Sequencer::strPattern::strTrack::strStep;
+
+cPatternEditor& editor()
+{
+    return patternEditor;
+}
+
+// ---- pages and their columns --------------------------------------------------------------------
+
+enum Page : uint8_t
+{
+    pageNotes,
+    pageTiming,
+    pageChords,
+    pageChordArp,
+    pageRhythm,
+    pageLibrary,
+    pagePattern,
+    kPages
+};
+
+const char* const kPageTitles[kPages] = { " Arp Fill: Notes",  " Arp Fill: Timing",  " Arp Fill: Chords",
+                                          " Arp Fill: Chord Arp", " Arp Fill: Rhythm", " Arp Fill: Library",
+                                          " Arp Fill: Pattern" };
+
+enum Item : uint8_t
+{
+    itRoot,
+    itScale,
+    itChords,
+    itOctaves,
+    itOrder,
+    itTime,
+    itGate,
+    itVelocity,
+    itRhythm,
+    itPlace,
+    itChord,
+    itDegree,
+    itType,
+    itInversion,
+    itSteps,
+    itChordOrder,
+    itStart,
+    itAdd,
+    itDelete,
+    itLength,
+    itStep,
+    itLevel,
+    itInstr,
+    itLibChords,
+    itSaveChords,
+    itLibRhythms,
+    itSaveRhythm,
+    itLibDelete,
+};
+
+constexpr uint8_t kColumns = 5;
+const Item kItems[kPages][kColumns] = {
+    { itRoot, itScale, itChords, itOctaves, itOrder },
+    { itTime, itGate, itVelocity, itRhythm, itPlace },
+    { itChord, itDegree, itType, itInversion, itSteps },
+    { itChord, itChordOrder, itStart, itAdd, itDelete },
+    { itRhythm, itLength, itStep, itLevel, itInstr },
+    { itLibChords, itSaveChords, itLibRhythms, itSaveRhythm, itLibDelete },
+    { itRoot, itChords, itTime, itGate, itOrder },
+};
+
+// What a column shows: its label's two lines, and a list or a bar above it.
+struct Column
+{
+    const char* title = "";
+    const char* value = "";
+    const char* const* rows = nullptr; // a list
+    uint16_t count = 0;
+    int16_t at = 0;
+    int8_t bar = -1;                   // a bar, 0-100
+    bool button = false;
+    bool enabled = true;
+    uint8_t width = 1;                 // columns
+};
+
+// ---- the layout (gPatternEdit.cpp's popup) ------------------------------------------------------
+
+constexpr int16_t kColumnWidth = 800 / 8;
+constexpr int16_t kListY = 58;
+constexpr int16_t kListH = 364;
+constexpr int16_t kRowH = 136;                       // the chord row (9.2)
+constexpr int16_t kLowerY = kListY + kRowH + 4;      // the lists under it
+constexpr int16_t kLowerH = kListH - kRowH - 4;
+constexpr int16_t kLabelY = 423;
+constexpr int16_t kLabelH = 55;
+
+int16_t columnX(uint8_t c)
+{
+    return kColumnWidth * c + 1;
+}
+
+// The frame's places for the page shown: one a column (0-4), as x, y, w, h.
+// The UI's state in SDRAM (none of it runs in the interrupt), set before each use
+__NOINIT(EXTERNAL_RAM) uint16_t framePlaces[kColumns][4];
+__NOINIT(EXTERNAL_RAM) const uint16_t* savedPlaces[12];
+uint16_t savedPlacesCount = 0;
+
+// ---- the open state (DTCM, small) ---------------------------------------------------------------
+
+struct Region
+{
+    uint8_t first = 0;
+    uint8_t length = 0;     // 0: the track isn't filled
+    uint8_t instrument = 0; // the fill's (6.6)
+};
+
+bool opened = false;
+uint8_t page = pageNotes;
+uint8_t column = 0;
+uint8_t chordAt = 0;       // the Chords and Chord Arp pages' chord
+uint8_t stepAt = 0;        // the Rhythm page's step
+uint8_t libraryChord = 0;  // the Library page's picks
+uint8_t libraryRhythm = 0;
+uint8_t libraryLast = 0;   // the list Delete acts on: 0 progressions, 2 rhythms
+bool rewritePending = false;
+bool redrawPending = false;
+bool wroteAny = false;
+__NOINIT(EXTERNAL_RAM) Region regions[kAllTracks]; // set by findRegions()
+hControl rowControl = -1;
+
+// ---- SDRAM: the copy, the steps worked out, the lists' rows ----------------------------------------
+
+__NOINIT(EXTERNAL_RAM) Pattern copy;
+// Written has default values, which a __NOINIT array can't hold: raw bytes, all set by fill()
+__NOINIT(EXTERNAL_RAM) alignas(Written) uint8_t writtenBytes[sizeof(Written) * kMaxSteps];
+Written* const written = reinterpret_cast<Written*>(writtenBytes);
+
+// The library's names, read when Arp Fill opens (section 8.4)
+constexpr uint8_t kLibraryMax = 64;
+__NOINIT(EXTERNAL_RAM) char savedChords[kLibraryMax][kNameSize + 4];
+__NOINIT(EXTERNAL_RAM) char savedRhythms[kLibraryMax][kNameSize + 4];
+uint8_t savedChordsCount = 0;
+uint8_t savedRhythmsCount = 0;
+bool listed = false;
+int16_t pendingChords = -1; // a saved progression to read: its place in savedChords
+int16_t pendingRhythm = -1;
+bool lentNow = false;       // the card is lent as USB storage: the Library page's buttons are greyed
+
+// Save and Delete (8.4): what's on screen in place of the page, and the card work update() does
+enum Dialog : uint8_t
+{
+    dialogNone,
+    dialogName,      // CE's name keyboard
+    dialogOverwrite, // "This name already exists."
+    dialogDelete,    // "Do you want to delete file:"
+};
+uint8_t dialog = dialogNone;
+bool dialogChords = true; // the progression's or the rhythm's
+enum Job : uint8_t
+{
+    jobNone,
+    jobSave,
+    jobDelete,
+};
+uint8_t job = jobNone;
+bool jobChords = true;
+__NOINIT(EXTERNAL_RAM) char jobName[kNameSize];
+
+// List rows (pointers into flash, CE's tables or the texts below)
+__NOINIT(EXTERNAL_RAM) const char* chordsRows[1 + kProgressions + kLibraryMax];
+__NOINIT(EXTERNAL_RAM) const char* rhythmRows[1 + kRhythms + kLibraryMax];
+__NOINIT(EXTERNAL_RAM) const char* timeRows[kTimes];
+__NOINIT(EXTERNAL_RAM) const char* typeRows[kTypes];
+__NOINIT(EXTERNAL_RAM) const char* chordNumberRows[kMaxChords];
+__NOINIT(EXTERNAL_RAM) const char* degreeRows[12];
+__NOINIT(EXTERNAL_RAM) char degreeTexts[12][16];
+__NOINIT(EXTERNAL_RAM) const char* stepsRows[kMaxSteps];
+__NOINIT(EXTERNAL_RAM) char stepsTexts[kMaxSteps][4];
+__NOINIT(EXTERNAL_RAM) const char* startRows[kMaxCycle];
+__NOINIT(EXTERNAL_RAM) char startTexts[kMaxCycle][12];
+__NOINIT(EXTERNAL_RAM) const char* libraryChordRows[kLibraryMax];
+__NOINIT(EXTERNAL_RAM) const char* libraryRhythmRows[kLibraryMax];
+
+const char* const kOctaveRows[4] = { "1", "2", "3", "4" };
+const char* const kPlaceRows[2] = { "Exact", "Snap" };
+const char* const kInversionRows[4] = { "Root", "1st", "2nd", "3rd" };
+__NOINIT(EXTERNAL_RAM) const char* chordOrderRows[1 + kOrders]; // "Same", then orderName's
+const char* const kNumbers[kMaxChords] = { "1", "2", "3", "4", "5", "6", "7", "8" };
+
+__NOINIT(EXTERNAL_RAM) char valueTexts[kColumns][24];
+
+// Fill's five lists, in the order the page's columns take them
+__NOINIT(EXTERNAL_RAM) strList lists[5]; // zeroed in createControl()
+
+// ---- small helpers ------------------------------------------------------------------------------
+
+uint8_t metronomeBar()
+{
+    const int b = sequencer.getMetronomeNumerator() * sequencer.getMetronomeDenominator();
+    return static_cast<uint8_t>(b < 1 ? 1 : (b > 255 ? 255 : b));
+}
+
+uint8_t bar()
+{
+    return barSteps(settings, metronomeBar());
+}
+
+uint8_t scaleDegrees()
+{
+    uint8_t steps[12];
+    return scaleSteps(scaleDef[settings.scale <= MAX_SCALE ? settings.scale : 0], steps);
+}
+
+uint8_t chordNotes(const Chord& c)
+{
+    int16_t tones[6];
+    return chordTones(settings.root, settings.scale, c, tones);
+}
+
+// The chord's cycle, for Start (Chord Arp)
+uint8_t chordCycle(const Chord& c, int8_t* out)
+{
+    int16_t tones[6];
+    const uint8_t n = chordTones(settings.root, settings.scale, c, tones);
+    const uint8_t order = c.order ? static_cast<uint8_t>(c.order - 1) : settings.order;
+    return cycle(tones, n, settings.octaves, order, out);
+}
+
+const char* noteText(int16_t note)
+{
+    return note >= 0 && note <= 127 ? &mtNotes[note][0] : "---";
+}
+
+int clampTo(int v, int lo, int hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// ---- the region and the writing -----------------------------------------------------------------
+
+uint8_t trackLength(uint8_t track, uint8_t patternLength)
+{
+#if MT_HAS_TRACKLEN
+    if (on(Mod::tracklen))
+    {
+        return static_cast<uint8_t>(
+          tracklen::ownLength(tracklen::stored(mtProject.values.actualPattern, track), patternLength));
+    }
+#endif
+    (void)track;
+    return patternLength;
+}
+
+bool hasNote(const Step& s)
+{
+    return s.note >= 0;
+}
+
+uint8_t fillInstrument(uint8_t track, const Region& r, uint8_t patternLength)
+{
+    const Pattern::strTrack& t = copy.track[track];
+    for (uint8_t i = 0; i < r.length; i++)
+    {
+        if (hasNote(t.step[r.first + i]))
+        {
+            return t.step[r.first + i].instrument;
+        }
+    }
+    for (uint8_t i = 0; i < patternLength; i++)
+    {
+        if (hasNote(t.step[i]))
+        {
+            return t.step[i].instrument;
+        }
+    }
+    return sequencer.changeInstrumentInSpecificOrder(mtProject.values.lastUsedInstrument, 0, !isSampleTrack(track));
+}
+
+// Each track's region (6.1), from the selection or the cursor's track. False if none.
+bool findRegions()
+{
+    cPatternEditor& e = editor();
+    const uint8_t patternLength = sequencer.getPatternLength();
+    int firstTrack = e.trackerPattern.actualTrack;
+    int lastTrack = firstTrack;
+    int firstStep = 0;
+    int lastStep = patternLength - 1;
+    if (isMultiSelection())
+    {
+        firstTrack = e.trackerPattern.selectStartTrack;
+        lastTrack = e.trackerPattern.selectEndTrack;
+        if (firstTrack > lastTrack)
+        {
+            const int t = firstTrack;
+            firstTrack = lastTrack;
+            lastTrack = t;
+        }
+        if (!e.trackerPattern.selectColumn)
+        {
+            firstStep = e.trackerPattern.selectStartStep;
+            lastStep = e.trackerPattern.selectEndStep;
+            if (firstStep > lastStep)
+            {
+                const int s = firstStep;
+                firstStep = lastStep;
+                lastStep = s;
+            }
+        }
+    }
+    bool any = false;
+    for (uint8_t t = 0; t < kAllTracks; t++)
+    {
+        regions[t] = Region{};
+        if (t < firstTrack || t > lastTrack || firstStep < 0)
+        {
+            continue;
+        }
+        const int last = lastStep < trackLength(t, patternLength) - 1 ? lastStep : trackLength(t, patternLength) - 1;
+        if (last < firstStep)
+        {
+            continue;
+        }
+        Region& r = regions[t];
+        r.first = static_cast<uint8_t>(firstStep);
+        const int length = last - firstStep + 1;
+        r.length = static_cast<uint8_t>(length > kMaxSteps ? kMaxSteps : length);
+        r.instrument = fillInstrument(t, r, patternLength);
+        any = true;
+    }
+    return any;
+}
+
+bool removedFx(uint8_t type)
+{
+    return type == sequencer.fx.FX_TYPE_GATE_LENGTH || type == sequencer.fx.FX_TYPE_MICROMOVE ||
+           type == sequencer.fx.FX_TYPE_VOLUME;
+}
+
+// One step from the copy and what Arp Fill writes there (6.6). A step it writes a note or an OFF on
+// is replaced whole, both FX included: the gate in FX 1, FX 2 empty. A step it leaves empty keeps its
+// FX but q, m and V. The fields go in the order instrument, m, V, FX, note, so the interrupt never
+// plays a new note on an old instrument.
+void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint8_t fillInstr)
+{
+    Step out = from;
+    out.note = Sequencer::STEP_NOTE_EMPTY;
+    out.micromove = -1;
+    out.volume = Sequencer::STEP_VELO_DEFAULT;
+    for (int f = 0; f < Sequencer::kStepFxSlots; f++)
+    {
+        if (removedFx(out.fx[f].type))
+        {
+            out.fx[f].type = 0;
+            out.fx[f].value = 0;
+        }
+    }
+    if (w.note >= 0)
+    {
+        uint8_t instr = fillInstr;
+        if (w.instrument >= 0 && w.instrument < kTotalInstrumentsCount &&
+            !(!isSampleTrack(track) && isSampleInstrument(w.instrument)))
+        {
+            instr = static_cast<uint8_t>(w.instrument);
+        }
+        out.instrument = instr;
+        out.note = w.note;
+        out.micromove = w.micromove;
+        out.volume = w.volume;
+        out.fx[0].type = w.gate >= 0 ? sequencer.fx.FX_TYPE_GATE_LENGTH : 0;
+        out.fx[0].value = w.gate >= 0 ? static_cast<uint8_t>(w.gate) : 0;
+        out.fx[1].type = 0;
+        out.fx[1].value = 0;
+    }
+    else if (w.note == kNoteOff)
+    {
+        out.note = Sequencer::STEP_NOTE_OFF_DEFAULT;
+        out.micromove = w.micromove;
+        out.fx[0].type = 0;
+        out.fx[0].value = 0;
+        out.fx[1].type = 0;
+        out.fx[1].value = 0;
+    }
+    to.instrument = out.instrument;
+    to.micromove = out.micromove;
+    to.volume = out.volume;
+    to.fx[0] = out.fx[0];
+    to.fx[1] = out.fx[1];
+    to.note = out.note;
+}
+
+void writeArp()
+{
+    Pattern* pattern = sequencer.getPatternToUI();
+    const uint8_t b = bar();
+    for (uint8_t t = 0; t < kAllTracks; t++)
+    {
+        const Region& r = regions[t];
+        if (r.length == 0)
+        {
+            continue;
+        }
+        fill(settings, r.length, b, written);
+        for (uint8_t i = 0; i < r.length; i++)
+        {
+            writeStep(pattern->track[t].step[r.first + i], copy.track[t].step[r.first + i], written[i], t,
+                      r.instrument);
+        }
+    }
+    wroteAny = true;
+}
+
+void restoreCopy()
+{
+    Pattern* pattern = sequencer.getPatternToUI();
+    for (uint8_t t = 0; t < kAllTracks; t++)
+    {
+        const Region& r = regions[t];
+        if (r.length != 0)
+        {
+            memcpy(&pattern->track[t].step[r.first], &copy.track[t].step[r.first], r.length * sizeof(Step));
+        }
+    }
+}
+
+// ---- the library: names on the card ------------------------------------------------------------
+
+constexpr char kChordsDir[] = "/Mods/Arp Fill/Chords";
+constexpr char kRhythmsDir[] = "/Mods/Arp Fill/Rhythms";
+
+bool cardFree(bool lent)
+{
+    return !lent && newFileManager.getStatus() == fmIdle && cardFreeOfPatternLoad();
+}
+
+uint8_t listNames(const char* dir, const char* suffix, char (*names)[kNameSize + 4])
+{
+    const size_t n = arpfillFiles().list(dir, suffix, &names[0][0], kLibraryMax, kNameSize + 4);
+    uint8_t kept = 0;
+    for (size_t i = 0; i < n; i++)
+    {
+        char* name = names[i];
+        const size_t length = strlen(name);
+        if (length > 4)
+        {
+            name[length - 4] = 0; // the suffix
+        }
+        if (validName(name))
+        {
+            if (kept != i)
+            {
+                memcpy(names[kept], name, kNameSize);
+            }
+            kept++;
+        }
+    }
+    return kept;
+}
+
+void buildPickRows()
+{
+    chordsRows[0] = progressionName(kCustom);
+    for (uint8_t i = 1; i <= kProgressions; i++)
+    {
+        chordsRows[i] = progressionName(i);
+    }
+    for (uint8_t i = 0; i < savedChordsCount; i++)
+    {
+        chordsRows[1 + kProgressions + i] = savedChords[i];
+        libraryChordRows[i] = savedChords[i];
+    }
+    rhythmRows[0] = rhythmName(kCustom);
+    for (uint8_t i = 1; i <= kRhythms; i++)
+    {
+        rhythmRows[i] = rhythmName(i);
+    }
+    for (uint8_t i = 0; i < savedRhythmsCount; i++)
+    {
+        rhythmRows[1 + kRhythms + i] = savedRhythms[i];
+        libraryRhythmRows[i] = savedRhythms[i];
+    }
+}
+
+void libraryPath(char* out, size_t size, bool chords, const char* name, const char* suffix)
+{
+    snprintf(out, size, "%s/%s%s", chords ? kChordsDir : kRhythmsDir, name, suffix);
+}
+
+// What a Save cut short (a power cut) leaves: <name>.bak with no <name>.afc is the old file, put
+// back; a .bak beside its file and any .tmp are removed. names is scratch for the listing.
+void tidyLibrary(bool chords, char (*names)[kNameSize + 4])
+{
+    FileIo& io = arpfillFiles();
+    const char* dir = chords ? kChordsDir : kRhythmsDir;
+    char from[64];
+    char to[64];
+    size_t n = io.list(dir, ".bak", &names[0][0], kLibraryMax, kNameSize + 4);
+    for (size_t i = 0; i < n; i++)
+    {
+        names[i][strlen(names[i]) - 4] = 0;
+        libraryPath(from, sizeof(from), chords, names[i], ".bak");
+        libraryPath(to, sizeof(to), chords, names[i], chords ? ".afc" : ".afr");
+        if (!io.exists(to))
+        {
+            io.rename(from, to);
+        }
+        else
+        {
+            io.remove(from);
+        }
+    }
+    n = io.list(dir, ".tmp", &names[0][0], kLibraryMax, kNameSize + 4);
+    for (size_t i = 0; i < n; i++)
+    {
+        snprintf(from, sizeof(from), "%s/%s", dir, names[i]);
+        io.remove(from);
+    }
+}
+
+void readLibrary()
+{
+    tidyLibrary(true, savedChords);
+    savedChordsCount = listNames(kChordsDir, ".afc", savedChords);
+    tidyLibrary(false, savedRhythms);
+    savedRhythmsCount = listNames(kRhythmsDir, ".afr", savedRhythms);
+    listed = true;
+    buildPickRows();
+}
+
+// A saved item's file into settings; false if it can't be read.
+bool readSaved(bool chords, uint8_t index)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "%s/%s%s", chords ? kChordsDir : kRhythmsDir,
+             chords ? savedChords[index] : savedRhythms[index], chords ? ".afc" : ".afr");
+    uint8_t data[kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize];
+    const size_t n = arpfillFiles().read(path, data, sizeof(data));
+    Settings s = settings;
+    if (chords ? !decodeChords(data, n, s) : !decodeRhythm(data, n, s))
+    {
+        return false;
+    }
+    if (chords)
+    {
+        s.chords = kSavedProgression;
+        snprintf(s.chordsName, kNameSize, "%s", savedChords[index]);
+    }
+    else
+    {
+        s.rhythm = kSavedRhythm;
+        snprintf(s.rhythmName, kNameSize, "%s", savedRhythms[index]);
+    }
+    clamp(s);
+    settings = s;
+    return true;
+}
+
+// Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak
+// first and goes last, so a power cut leaves the old file or the new one (tidyLibrary).
+bool saveFile(bool chords, const char* name)
+{
+    FileIo& io = arpfillFiles();
+    io.makeDir("/Mods");
+    io.makeDir("/Mods/Arp Fill");
+    io.makeDir(chords ? kChordsDir : kRhythmsDir);
+    uint8_t data[kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize];
+    const size_t n = chords ? encodeChords(settings, data) : encodeRhythm(settings, data);
+    char tmp[64];
+    char file[64];
+    char bak[64];
+    libraryPath(tmp, sizeof(tmp), chords, name, ".tmp");
+    libraryPath(file, sizeof(file), chords, name, chords ? ".afc" : ".afr");
+    libraryPath(bak, sizeof(bak), chords, name, ".bak");
+    if (!io.write(tmp, data, n))
+    {
+        io.remove(tmp);
+        return false;
+    }
+    const bool replacing = io.exists(file);
+    if (replacing)
+    {
+        io.remove(bak);
+        if (!io.rename(file, bak))
+        {
+            io.remove(tmp);
+            return false;
+        }
+    }
+    if (!io.rename(tmp, file))
+    {
+        if (replacing)
+        {
+            io.rename(bak, file);
+        }
+        io.remove(tmp);
+        return false;
+    }
+    if (replacing)
+    {
+        io.remove(bak);
+    }
+    return true;
+}
+
+int savedIndex(bool chords)
+{
+    const char* name = chords ? settings.chordsName : settings.rhythmName;
+    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
+    for (uint8_t i = 0; i < count; i++)
+    {
+        if (strcmp(chords ? savedChords[i] : savedRhythms[i], name) == 0)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// ---- what a column shows, and its edits ---------------------------------------------------------
+
+void buildTextRows()
+{
+    for (uint8_t i = 0; i < kTimes; i++)
+    {
+        timeRows[i] = timeName(i, timeNames != 0);
+    }
+    for (uint8_t i = 0; i < kTypes; i++)
+    {
+        typeRows[i] = typeName(i);
+    }
+    chordOrderRows[0] = "Same";
+    for (uint8_t i = 0; i < kOrders; i++)
+    {
+        chordOrderRows[1 + i] = orderName(i);
+    }
+    for (uint8_t i = 0; i < kMaxChords; i++)
+    {
+        chordNumberRows[i] = kNumbers[i];
+    }
+    for (uint8_t i = 0; i < kMaxSteps; i++)
+    {
+        snprintf(stepsTexts[i], sizeof(stepsTexts[i]), "%d", i + 1);
+        stepsRows[i] = stepsTexts[i];
+    }
+}
+
+int16_t chordsAt()
+{
+    if (settings.chords == kSavedProgression)
+    {
+        const int i = savedIndex(true);
+        return static_cast<int16_t>(i >= 0 ? 1 + kProgressions + i : kCustom);
+    }
+    return settings.chords;
+}
+
+int16_t rhythmAt()
+{
+    if (settings.rhythm == kSavedRhythm)
+    {
+        const int i = savedIndex(false);
+        return static_cast<int16_t>(i >= 0 ? 1 + kRhythms + i : kCustom);
+    }
+    return settings.rhythm;
+}
+
+const char* chordsText()
+{
+    return settings.chords == kSavedProgression ? settings.chordsName : progressionName(settings.chords);
+}
+
+const char* rhythmText()
+{
+    return settings.rhythm == kSavedRhythm ? settings.rhythmName : rhythmName(settings.rhythm);
+}
+
+uint8_t levelIndex(uint8_t level)
+{
+    return level == kRest ? 0 : (level == kTie ? 11 : static_cast<uint8_t>(level / 10));
+}
+
+uint8_t levelFrom(int index)
+{
+    return index <= 0 ? kRest : (index >= 11 ? kTie : static_cast<uint8_t>(index * 10));
+}
+
+void describe(Item item, uint8_t c, Column& col)
+{
+    char* text = valueTexts[c];
+    text[0] = 0;
+    col.value = text;
+    Chord& chord = settings.chord[chordAt];
+    switch (item)
+    {
+        case itRoot:
+            col.title = "Root";
+            col.value = noteText(settings.root);
+            col.bar = static_cast<int8_t>(settings.root * 100 / 127);
+            break;
+        case itScale:
+            col.title = "Scale";
+            col.value = scaleNames[settings.scale];
+            col.rows = scaleNames;
+            col.count = MAX_SCALE + 1;
+            col.at = settings.scale;
+            break;
+        case itChords:
+            col.title = "Chords";
+            col.value = chordsText();
+            col.rows = chordsRows;
+            col.count = static_cast<uint16_t>(1 + kProgressions + savedChordsCount);
+            col.at = chordsAt();
+            break;
+        case itOctaves:
+            col.title = "Octaves";
+            col.value = kOctaveRows[settings.octaves - 1];
+            col.rows = kOctaveRows;
+            col.count = 4;
+            col.at = static_cast<int16_t>(settings.octaves - 1);
+            break;
+        case itOrder:
+            col.title = "Order";
+            col.value = orderName(settings.order);
+            col.rows = &chordOrderRows[1];
+            col.count = kOrders;
+            col.at = settings.order;
+            break;
+        case itTime:
+            col.title = "Time";
+            col.value = timeRows[settings.time];
+            col.rows = timeRows;
+            col.count = kTimes;
+            col.at = settings.time;
+            break;
+        case itGate:
+            col.title = "Gate";
+            if (settings.gate == kHold)
+            {
+                col.value = "Hold";
+                col.bar = 100;
+            }
+            else
+            {
+                snprintf(text, sizeof(valueTexts[c]), "%d%%", settings.gate);
+                col.bar = static_cast<int8_t>(settings.gate);
+            }
+            break;
+        case itVelocity:
+            col.title = "Velocity";
+            if (settings.velocity == 0)
+            {
+                col.value = "Inst";
+            }
+            else
+            {
+                snprintf(text, sizeof(valueTexts[c]), "%d", settings.velocity);
+            }
+            col.bar = static_cast<int8_t>(settings.velocity);
+            break;
+        case itRhythm:
+            col.title = "Rhythm";
+            col.value = rhythmText();
+            col.rows = rhythmRows;
+            col.count = static_cast<uint16_t>(1 + kRhythms + savedRhythmsCount);
+            col.at = rhythmAt();
+            break;
+        case itPlace:
+            col.title = "Place";
+            col.value = kPlaceRows[settings.place];
+            col.rows = kPlaceRows;
+            col.count = 2;
+            col.at = settings.place;
+            break;
+        case itChord:
+            col.title = "Chord";
+            snprintf(text, sizeof(valueTexts[c]), "%d/%d", chordAt + 1, settings.chordCount);
+            col.rows = chordNumberRows;
+            col.count = settings.chordCount;
+            col.at = chordAt;
+            break;
+        case itDegree:
+        {
+            col.title = "Degree";
+            const uint8_t n = scaleDegrees();
+            for (uint8_t d = 0; d < n; d++)
+            {
+                Chord triad;
+                triad.degree = static_cast<uint8_t>(d + 1);
+                char numeral[12];
+                degreeName(settings.root, settings.scale, triad, numeral, sizeof(numeral));
+                snprintf(degreeTexts[d], sizeof(degreeTexts[d]), "%d %s", d + 1, numeral);
+                degreeRows[d] = degreeTexts[d];
+            }
+            degreeName(settings.root, settings.scale, chord, text, sizeof(valueTexts[c]));
+            col.rows = degreeRows;
+            col.count = n;
+            col.at = static_cast<int16_t>(chord.degree - 1);
+            break;
+        }
+        case itType:
+            col.title = "Type";
+            col.value = typeName(chord.type);
+            col.rows = typeRows;
+            col.count = kTypes;
+            col.at = chord.type;
+            break;
+        case itInversion:
+        {
+            col.title = "Inversion";
+            const uint8_t notes = chordNotes(chord);
+            col.value = kInversionRows[chord.inversion < 4 ? chord.inversion : 0];
+            col.rows = kInversionRows;
+            col.count = static_cast<uint16_t>(notes < 4 ? notes : 4);
+            col.at = chord.inversion;
+            break;
+        }
+        case itSteps:
+            col.title = "Steps";
+            snprintf(text, sizeof(valueTexts[c]), "%d", chord.steps);
+            col.rows = stepsRows;
+            col.count = kMaxSteps;
+            col.at = static_cast<int16_t>(chord.steps - 1);
+            break;
+        case itChordOrder:
+            col.title = "Order";
+            col.value = chordOrderRows[chord.order <= kOrders ? chord.order : 0];
+            col.rows = chordOrderRows;
+            col.count = 1 + kOrders;
+            col.at = chord.order;
+            break;
+        case itStart:
+        {
+            col.title = "Start";
+            int8_t notes[kMaxCycle];
+            const uint8_t n = chordCycle(chord, notes);
+            for (uint8_t i = 0; i < n; i++)
+            {
+                snprintf(startTexts[i], sizeof(startTexts[i]), "%d %s", i + 1, noteText(notes[i]));
+                startRows[i] = startTexts[i];
+            }
+            col.value = n ? noteText(notes[chord.start < n ? chord.start : 0]) : "";
+            col.rows = startRows;
+            col.count = n;
+            col.at = chord.start;
+            break;
+        }
+        case itAdd:
+            col.title = "Add";
+            col.button = true;
+            col.enabled = settings.chordCount < kMaxChords;
+            break;
+        case itDelete:
+            col.title = "Delete";
+            col.button = true;
+            col.enabled = settings.chordCount > 1;
+            break;
+        case itLength:
+            col.title = "Length";
+            snprintf(text, sizeof(valueTexts[c]), "%d", settings.rhythmLength);
+            break;
+        case itStep:
+            col.title = "Step";
+            snprintf(text, sizeof(valueTexts[c]), "%d", stepAt + 1);
+            break;
+        case itLevel:
+        {
+            col.title = "Level";
+            const uint8_t level = settings.level[stepAt];
+            if (level == kRest)
+            {
+                col.value = "Rest";
+            }
+            else if (level == kTie)
+            {
+                col.value = "Tie";
+            }
+            else
+            {
+                snprintf(text, sizeof(valueTexts[c]), "%d%%", level);
+            }
+            break;
+        }
+        case itInstr:
+        {
+            col.title = "Instr";
+            const uint8_t instr = settings.instrument[stepAt];
+            col.value = instr == 0 || instr > kTotalInstrumentsCount ? "Default"
+                                                                    : interfaceGlobals.ptrIntrumentsNames[instr - 1];
+            break;
+        }
+        case itLibChords:
+            col.title = "Chords";
+            col.rows = libraryChordRows;
+            col.count = savedChordsCount;
+            col.at = libraryChord;
+            col.value = savedChordsCount ? savedChords[libraryChord] : "";
+            col.width = 2;
+            break;
+        case itSaveChords:
+        case itSaveRhythm:
+            col.title = "Save";
+            col.button = true;
+            col.enabled = listed && !lentNow;
+            break;
+        case itLibRhythms:
+            col.title = "Rhythms";
+            col.rows = libraryRhythmRows;
+            col.count = savedRhythmsCount;
+            col.at = libraryRhythm;
+            col.value = savedRhythmsCount ? savedRhythms[libraryRhythm] : "";
+            col.width = 2;
+            break;
+        case itLibDelete:
+            col.title = "Delete";
+            col.button = true;
+            col.enabled = !lentNow && (libraryLast == 0 ? savedChordsCount : savedRhythmsCount) > 0;
+            break;
+    }
+}
+
+// A pick in the Chords or Rhythm list: index into its rows.
+void pick(bool chords, int index)
+{
+    const int ready = chords ? kProgressions : kRhythms;
+    if (index <= 0)
+    {
+        if (chords)
+        {
+            settings.chords = kCustom;
+        }
+        else
+        {
+            settings.rhythm = kCustom;
+        }
+        return;
+    }
+    if (index <= ready)
+    {
+        if (chords)
+        {
+            loadProgression(settings, static_cast<uint8_t>(index), bar());
+            settings.chords = static_cast<uint8_t>(index);
+            chordAt = 0;
+        }
+        else
+        {
+            loadRhythm(settings, static_cast<uint8_t>(index));
+            settings.rhythm = static_cast<uint8_t>(index);
+            stepAt = 0;
+        }
+        return;
+    }
+    // a saved one: read in update(), when the card is free
+    if (chords)
+    {
+        pendingChords = static_cast<int16_t>(index - 1 - ready);
+    }
+    else
+    {
+        pendingRhythm = static_cast<int16_t>(index - 1 - ready);
+    }
+}
+
+bool editsChords(Item item)
+{
+    return item == itDegree || item == itType || item == itInversion || item == itSteps || item == itChordOrder ||
+           item == itStart || item == itAdd || item == itDelete;
+}
+
+// The jog or Up/Down on a column. True if the arp changes.
+bool change(Item item, int16_t delta)
+{
+    Chord& chord = settings.chord[chordAt];
+    switch (item)
+    {
+        case itRoot: settings.root = static_cast<uint8_t>(clampTo(settings.root + delta, 0, 127)); break;
+        case itScale:
+            settings.scale = static_cast<uint8_t>(clampTo(settings.scale + delta, 0, MAX_SCALE));
+            clamp(settings);
+            break;
+        case itChords:
+        {
+            const int count = 1 + kProgressions + savedChordsCount;
+            const int to = clampTo(chordsAt() + delta, 0, count - 1);
+            if (to == chordsAt())
+            {
+                return false;
+            }
+            pick(true, to);
+            break;
+        }
+        case itOctaves: settings.octaves = static_cast<uint8_t>(clampTo(settings.octaves + delta, 1, 4)); break;
+        case itOrder: settings.order = static_cast<uint8_t>(clampTo(settings.order + delta, 0, kOrders - 1)); break;
+        case itTime:
+        {
+            int t = settings.time;
+            const int step = delta > 0 ? 1 : -1;
+            for (int n = delta > 0 ? delta : -delta; n > 0; n--)
+            {
+                int next = t + step;
+                while (next >= 0 && next < kTimes && !timeAvailable(static_cast<uint8_t>(next), bar()))
+                {
+                    next += step;
+                }
+                if (next < 0 || next >= kTimes)
+                {
+                    break;
+                }
+                t = next;
+            }
+            if (t == settings.time)
+            {
+                return false;
+            }
+            settings.time = static_cast<uint8_t>(t);
+            break;
+        }
+        case itGate:
+        {
+            int g = settings.gate == kHold ? 105 : settings.gate;
+            g = clampTo(g + 5 * delta, 5, 105);
+            settings.gate = static_cast<uint8_t>(g == 105 ? kHold : g);
+            break;
+        }
+        case itVelocity:
+            settings.velocity = static_cast<uint8_t>(clampTo(settings.velocity + delta, 0, 100));
+            break;
+        case itRhythm:
+        {
+            const int count = 1 + kRhythms + savedRhythmsCount;
+            const int to = clampTo(rhythmAt() + delta, 0, count - 1);
+            if (to == rhythmAt())
+            {
+                return false;
+            }
+            pick(false, to);
+            break;
+        }
+        case itPlace: settings.place = delta > 0 ? placeSnap : placeExact; break;
+        case itChord: chordAt = static_cast<uint8_t>(clampTo(chordAt + delta, 0, settings.chordCount - 1)); return false;
+        case itDegree:
+            chord.degree = static_cast<uint8_t>(clampTo(chord.degree + delta, 1, scaleDegrees()));
+            clamp(settings);
+            break;
+        case itType:
+            chord.type = static_cast<uint8_t>(clampTo(chord.type + delta, 0, kTypes - 1));
+            clamp(settings);
+            break;
+        case itInversion:
+        {
+            const uint8_t notes = chordNotes(chord);
+            chord.inversion = static_cast<uint8_t>(clampTo(chord.inversion + delta, 0, (notes < 4 ? notes : 4) - 1));
+            break;
+        }
+        case itSteps: chord.steps = static_cast<uint8_t>(clampTo(chord.steps + delta, 1, kMaxSteps)); break;
+        case itChordOrder:
+            chord.order = static_cast<uint8_t>(clampTo(chord.order + delta, 0, kOrders));
+            chord.start = 0; // a new order starts at its first note (5.3)
+            break;
+        case itStart:
+        {
+            int8_t notes[kMaxCycle];
+            const uint8_t n = chordCycle(chord, notes);
+            chord.start = static_cast<uint8_t>(clampTo(chord.start + delta, 0, n ? n - 1 : 0));
+            break;
+        }
+        case itLength:
+            settings.rhythmLength = static_cast<uint8_t>(clampTo(settings.rhythmLength + delta, 1, kMaxRhythm));
+            if (stepAt >= settings.rhythmLength)
+            {
+                stepAt = static_cast<uint8_t>(settings.rhythmLength - 1);
+            }
+            settings.rhythm = kCustom;
+            break;
+        case itStep:
+            stepAt = static_cast<uint8_t>(clampTo(stepAt + delta, 0, settings.rhythmLength - 1));
+            return false;
+        case itLevel:
+            settings.level[stepAt] = levelFrom(clampTo(levelIndex(settings.level[stepAt]) + delta, 0, 11));
+            settings.rhythm = kCustom;
+            break;
+        case itInstr:
+            settings.instrument[stepAt] =
+              static_cast<uint8_t>(clampTo(settings.instrument[stepAt] + delta, 0, kTotalInstrumentsCount));
+            settings.rhythm = kCustom;
+            break;
+        case itLibChords:
+            libraryChord = static_cast<uint8_t>(clampTo(libraryChord + delta, 0, savedChordsCount ? savedChordsCount - 1 : 0));
+            libraryLast = 0;
+            return false;
+        case itLibRhythms:
+            libraryRhythm =
+              static_cast<uint8_t>(clampTo(libraryRhythm + delta, 0, savedRhythmsCount ? savedRhythmsCount - 1 : 0));
+            libraryLast = 2;
+            return false;
+        default: return false;
+    }
+    if (editsChords(item))
+    {
+        settings.chords = kCustom;
+    }
+    return true;
+}
+
+// A button column's press (Add, Delete). True if the arp changes.
+bool press(Item item)
+{
+    switch (item)
+    {
+        case itAdd:
+            if (!addChord(settings, chordAt))
+            {
+                return false;
+            }
+            chordAt++;
+            break;
+        case itDelete:
+            if (!deleteChord(settings, chordAt))
+            {
+                return false;
+            }
+            if (chordAt >= settings.chordCount)
+            {
+                chordAt = static_cast<uint8_t>(settings.chordCount - 1);
+            }
+            break;
+        default: return false;
+    }
+    settings.chords = kCustom;
+    return true;
+}
+
+// ---- the mod's control: page dots, the chord row, the step row (section 9.2) ---------------------
+
+constexpr uint32_t kGrey08 = 0x080808;
+constexpr uint32_t kGrey0A = 0x0A0A0A;
+constexpr uint32_t kGrey22 = 0x222222;
+constexpr uint32_t kGrey33 = 0x333333;
+constexpr uint32_t kGrey57 = 0x575757;
+constexpr uint32_t kGrey77 = 0x777777;
+constexpr uint32_t kWhite = 0xFFFFFF;
+constexpr uint32_t kBlack = 0x000000;
+
+// The display list is counted against the frame's 8,172 bytes (CLAUDE.md), so the rectangles go
+// in one RECTS block, between beginRects() and API_END(), with a colour word only where it changes,
+// and texts after it, grouped by colour the same way.
+uint32_t lastColor = 0xFFFFFFFF;
+
+void color(uint32_t c)
+{
+    if (c != lastColor)
+    {
+        API_COLOR(c);
+        lastColor = c;
+    }
+}
+
+void beginRects()
+{
+    API_LINE_WIDTH(16);
+    API_BEGIN(RECTS);
+}
+
+void rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
+{
+    color(c);
+    API_VERTEX2F(x, y);
+    API_VERTEX2F(x + w - 1, y + h - 1);
+}
+
+void outline(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
+{
+    rect(x, y, w, 2, c);
+    rect(x, y + h - 2, w, 2, c);
+    rect(x, y, 2, h, c);
+    rect(x + w - 2, y, 2, h, c);
+}
+
+void drawText(int16_t x, int16_t y, uint8_t font, uint16_t options, const char* s, uint32_t c)
+{
+    color(c);
+    API_CMD_TEXT(x, y, fonts[font].handle, options, s);
+}
+
+constexpr uint8_t kFont14 = 0;     // 14 Regular
+constexpr uint8_t kFont17Bold = 3; // 17 Bold
+constexpr uint8_t kFont12 = 4;     // 12 Regular
+
+class cArpFillRow : public cDisplayControl
+{
+  public:
+    explicit cArpFillRow(strControlProperties* properties)
+      : cDisplayControl(controlIdSimpleBox, 1)
+    {
+        (void)properties;
+    }
+    void setStyle(uint32_t s) override { style = s; }
+    void setText(const char* t) override { text = t; }
+    void setValue(int v) override { value = v; }
+    void setColors(const uint32_t* c) override { colors = c; }
+    void setData(void* d) override { (void)d; }
+
+    void update() override
+    {
+        if (!opened)
+        {
+            return;
+        }
+        lastColor = 0xFFFFFFFF;
+        dots();
+        if (page == pageChords || page == pageChordArp)
+        {
+            chordRow();
+        }
+        else if (page == pageRhythm)
+        {
+            stepRow();
+        }
+    }
+
+  private:
+    void dots()
+    {
+        API_LINE_WIDTH(48); // a 3 pixel radius
+        API_BEGIN(RECTS);
+        for (uint8_t d = 0; d < kPages; d++)
+        {
+            const int16_t cx = static_cast<int16_t>(kColumnWidth * 5 + kColumnWidth / 2 - 39 + 13 * d);
+            color(d == page ? kGrey77 : kGrey22);
+            API_VERTEX2F(cx, 463);
+            API_VERTEX2F(cx, 463);
+        }
+        API_END();
+    }
+
+    void chordRow()
+    {
+        constexpr int16_t w = kColumnWidth - 3;
+        beginRects();
+        for (uint8_t i = 0; i < kMaxChords; i++)
+        {
+            rect(columnX(i), kListY, w, kRowH, kGrey0A);
+        }
+        outline(static_cast<int16_t>(columnX(chordAt) + 2), kListY + 2, kColumnWidth - 7, kRowH - 4, kWhite);
+        API_END();
+
+        // the texts, by colour: the numbers and Steps, the numerals and notes, the orders
+        char t[16];
+        for (uint8_t i = 0; i < settings.chordCount; i++)
+        {
+            const int16_t x = columnX(i);
+            snprintf(t, sizeof(t), "%d", i + 1);
+            drawText(x + 8, kListY + 14, kFont12, OPT_CENTERY, t, kGrey57);
+            snprintf(t, sizeof(t), "%d", settings.chord[i].steps);
+            drawText(x + kColumnWidth - 12, kListY + 14, kFont12, OPT_CENTERY | OPT_RIGHTX, t, kGrey57);
+        }
+        for (uint8_t i = 0; i < settings.chordCount; i++)
+        {
+            const Chord& c = settings.chord[i];
+            const int16_t mid = static_cast<int16_t>(columnX(i) + w / 2);
+            degreeName(settings.root, settings.scale, c, t, sizeof(t));
+            drawText(mid, kListY + 40, kFont17Bold, OPT_CENTERX | OPT_CENTERY, t, kWhite);
+            int16_t tones[6];
+            const uint8_t n = chordTones(settings.root, settings.scale, c, tones);
+            for (uint8_t k = 0; k < n; k++)
+            {
+                drawText(mid, static_cast<int16_t>(kListY + 64 + 15 * k), kFont12, OPT_CENTERX | OPT_CENTERY,
+                         noteText(tones[k]), kWhite);
+            }
+        }
+        for (uint8_t i = 0; i < settings.chordCount; i++)
+        {
+            const Chord& c = settings.chord[i];
+            if (c.order != 0 || c.start != 0)
+            {
+                int8_t notes[kMaxCycle];
+                const uint8_t length = chordCycle(c, notes);
+                snprintf(t, sizeof(t), "%s %s", chordOrderRows[c.order <= kOrders ? c.order : 0],
+                         length ? noteText(notes[c.start < length ? c.start : 0]) : "");
+                drawText(static_cast<int16_t>(columnX(i) + w / 2), kListY + 126, kFont12,
+                         OPT_CENTERX | OPT_CENTERY, t, kGrey77);
+            }
+        }
+    }
+
+    static constexpr int16_t kCellW = 49;
+    static constexpr int16_t kCellH = 140;
+
+    static int16_t cellX(uint8_t n)
+    {
+        return static_cast<int16_t>(8 + (n % 16) * kCellW);
+    }
+
+    static int16_t cellY(uint8_t n)
+    {
+        return static_cast<int16_t>(kListY + 8 + (n / 16) * (kCellH + 36));
+    }
+
+    void stepRow()
+    {
+        const uint8_t length = settings.rhythmLength;
+        beginRects();
+        rect(1, kListY, 797, kListH, kGrey0A);
+        for (uint8_t pass = 0; pass < 2; pass++) // the cells inside the rhythm, then those past it
+        {
+            for (uint8_t n = pass ? length : 0; n < (pass ? kMaxRhythm : length); n++)
+            {
+                rect(cellX(n), cellY(n), kCellW - 6, kCellH, pass ? kBlack : kGrey08);
+            }
+        }
+        for (uint8_t n = 0; n < length; n++) // the levels
+        {
+            const uint8_t v = settings.level[n];
+            if (v != kTie && v != kRest)
+            {
+                const int16_t h = static_cast<int16_t>((kCellH - 8) * v / 100);
+                rect(cellX(n) + 4, cellY(n) + kCellH - h - 4, kCellW - 14, h, kWhite);
+            }
+        }
+        for (uint8_t n = 0; n < length; n++) // ties and rests
+        {
+            const uint8_t v = settings.level[n];
+            if (v == kTie)
+            {
+                rect(cellX(n) - 6, cellY(n) + 30, kCellW, 14, kGrey57);
+            }
+            else if (v == kRest)
+            {
+                rect(cellX(n) + (kCellW - 6) / 2 - 3, cellY(n) + kCellH - 13, 6, 6, kGrey57);
+            }
+        }
+        outline(cellX(stepAt) - 2, cellY(stepAt) - 2, kCellW - 2, kCellH + 4, display.getTheme().frameColors[0]);
+        API_END();
+
+        // the texts, by colour: the numbers inside, those past it, the steps' own instruments
+        char t[8];
+        for (uint8_t pass = 0; pass < 2; pass++)
+        {
+            for (uint8_t n = pass ? length : 0; n < (pass ? kMaxRhythm : length); n++)
+            {
+                snprintf(t, sizeof(t), "%d", n + 1);
+                drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 11, kFont12, OPT_CENTERX | OPT_CENTERY, t,
+                         pass ? kGrey33 : kGrey57);
+            }
+        }
+        for (uint8_t n = 0; n < length; n++)
+        {
+            const uint8_t instr = settings.instrument[n];
+            if (instr == 0 || instr > kTotalInstrumentsCount)
+            {
+                continue;
+            }
+            const int idx = instr - 1;
+            if (idx >= SYNTH_INSTRUMENTS_START_IDX)
+            {
+                snprintf(t, sizeof(t), "S%d", idx - SYNTH_INSTRUMENTS_START_IDX + 1);
+            }
+            else if (idx >= MIDI_INSTRUMENTS_START_IDX)
+            {
+                snprintf(t, sizeof(t), "M%02d", idx - kSampleInstrumentsCount + 1);
+            }
+            else
+            {
+                snprintf(t, sizeof(t), "%02d", idx + 1);
+            }
+            drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 26, kFont12, OPT_CENTERX | OPT_CENTERY, t,
+                     kWhite);
+        }
+    }
+};
+
+// ---- the page on Fill's controls -----------------------------------------------------------------
+
+hControl listControl(uint8_t i)
+{
+    cPatternEditor& e = editor();
+    const hControl all[5] = { e.param3PopupListControl, e.param1PopupListControl, e.param2PopupListControl,
+                              e.intstrumentsFromPopupListControl, e.intstrumentsToPopupListControl };
+    return all[i];
+}
+
+hControl barControl(uint8_t i)
+{
+    cPatternEditor& e = editor();
+    const hControl all[3] = { e.val1PopupBar, e.val2PopupBar, e.val3PopupBar };
+    return all[i];
+}
+
+bool lowerLists()
+{
+    return page == pageChords || page == pageChordArp;
+}
+
+bool showsVisuals()
+{
+    return page != pageRhythm && page != pagePattern;
+}
+
+void hideFillControls()
+{
+    cPatternEditor& e = editor();
+    for (uint8_t i = 0; i < 5; i++)
+    {
+        display.setControlHide(listControl(i));
+        display.refreshControl(listControl(i));
+    }
+    for (uint8_t i = 0; i < 3; i++)
+    {
+        display.setControlHide(barControl(i));
+        display.refreshControl(barControl(i));
+    }
+    display.setControlHide(e.valCancelEmptyPopupBar);
+    display.setControlHide(e.valFillEmptyPopupBar);
+    display.refreshControl(e.valCancelEmptyPopupBar);
+    display.refreshControl(e.valFillEmptyPopupBar);
+}
+
+void showFrame()
+{
+    cPatternEditor& e = editor();
+    display.setControlValue(e.frameControl, column);
+    display.setControlShow(e.frameControl);
+    display.refreshControl(e.frameControl);
+}
+
+void showPage()
+{
+    cPatternEditor& e = editor();
+    hideFillControls();
+    for (uint8_t i = 0; i < 8; i++) // as CE's Fill sets them; the name keyboard changes them
+    {
+        display.setControlStyle(e.label[i],
+                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow);
+        display.setControlStyle2(e.label[i], controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
+    }
+
+    uint8_t nextList = 0;
+    uint8_t nextBar = 0;
+    for (uint8_t c = 0; c < kColumns; c++)
+    {
+        Column col;
+        describe(kItems[page][c], c, col);
+        const int16_t x = columnX(c);
+        int16_t fy = kListY;
+        int16_t fh = kListH;
+        int16_t fw = static_cast<int16_t>(kColumnWidth * col.width - 3);
+        if (showsVisuals() && col.rows != nullptr && nextList < 5)
+        {
+            strList& l = lists[nextList];
+            const int16_t y = lowerLists() ? kLowerY : kListY;
+            const int16_t h = lowerLists() ? kLowerH : kListH;
+            l.linesCount = static_cast<uint16_t>((h - 8) / 28);
+            l.length = col.count;
+            l.start = col.at;
+            l.data = const_cast<char**>(col.rows);
+            l.lineWidthMax = static_cast<uint16_t>(kColumnWidth * col.width - 30);
+            l.lineTextLenMax = static_cast<uint16_t>(col.width > 1 ? 20 : 15);
+            const hControl h1 = listControl(nextList++);
+            display.setControlPosition(h1, x, y);
+            display.setControlSize(h1, fw, h);
+            display.setControlData(h1, &l);
+            display.setControlValue(h1, col.count ? col.at : -1);
+            display.setControlShow(h1);
+            display.refreshControl(h1);
+            fy = y;
+            fh = h;
+        }
+        else if (showsVisuals() && col.bar >= 0 && nextBar < 3)
+        {
+            const hControl h1 = barControl(nextBar++);
+            display.setControlPosition(h1, x, -1);
+            display.setControlValue(h1, col.bar);
+            display.setControlShow(h1);
+            display.refreshControl(h1);
+        }
+        else if (page == pageRhythm || page == pagePattern || col.button)
+        {
+            fy = kLabelY;
+            fh = kLabelH;
+            fw = kColumnWidth - 1;
+            if (page == pagePattern || page == pageRhythm)
+            {
+                // the label only (the mockups' frame)
+            }
+            else
+            {
+                fy = lowerLists() ? kLowerY : kListY;
+                fh = lowerLists() ? kLowerH : kListH;
+                fw = kColumnWidth - 3;
+            }
+        }
+        framePlaces[c][0] = static_cast<uint16_t>(page == pagePattern || page == pageRhythm ? kColumnWidth * c : x);
+        framePlaces[c][1] = static_cast<uint16_t>(fy);
+        framePlaces[c][2] = static_cast<uint16_t>(fw);
+        framePlaces[c][3] = static_cast<uint16_t>(fh);
+
+        display.setControlText(e.label[c], col.title);
+        display.setControlText2(e.label[c], col.button ? "" : col.value);
+        display.setControlValue(e.label[c], 0);
+        display.setControlColors(e.label[c], col.enabled ? display.getTheme().activeLabelsColors
+                                                         : display.getTheme().inactiveLabelsColors);
+        display.refreshControl(e.label[c]);
+    }
+    // Library: the second column of a wide list has no label of its own to frame; Save sits there
+    for (uint8_t c = 0; c < kColumns; c++)
+    {
+        e.frameData.places[c] = &framePlaces[c][0];
+    }
+    e.frameData.placesCount = kColumns;
+
+    display.setControlText(e.label[5], "More");
+    display.setControlText2(e.label[5], "");
+    display.setControlText(e.label[6], "Cancel");
+    display.setControlText2(e.label[6], "");
+    display.setControlText(e.label[7], "Fill");
+    display.setControlText2(e.label[7], "");
+    for (uint8_t c = 5; c < 8; c++)
+    {
+        display.setControlColors(e.label[c], display.getTheme().activeLabelsColors);
+        display.refreshControl(e.label[c]);
+    }
+
+    if (page == pagePattern)
+    {
+        display.setControlHide(e.patternPopupLabel);
+        display.setControlHide(e.patternPopupTitleLabel);
+        e.trackerPattern.popupMode &= ~1;
+        display.setControlShow(e.patternControl);
+        e.refreshPattern();
+    }
+    else
+    {
+        display.setControlText(e.patternPopupTitleLabel, kPageTitles[page]);
+        display.setControlShow(e.patternPopupLabel);
+        display.setControlShow(e.patternPopupTitleLabel);
+        e.trackerPattern.popupMode |= 1;
+        display.setControlHide(e.patternControl);
+    }
+    display.refreshControl(e.patternPopupLabel);
+    display.refreshControl(e.patternPopupTitleLabel);
+    display.refreshControl(e.patternControl);
+    display.setControlValue(e.bgLabel, 255);
+    display.refreshControl(e.bgLabel);
+
+    if (rowControl >= 0)
+    {
+        display.setControlShow(rowControl);
+        display.refreshControl(rowControl);
+    }
+    showFrame();
+    display.synchronizeRefresh();
+}
+
+// ---- open, Fill and Cancel -----------------------------------------------------------------------
+
+void finish(bool keep, bool restartScreen);
+void bindButtons();
+
+// ---- Save and Delete: CE's name keyboard and confirm popup (8.4) -------------------------------
+
+constexpr char kSaveChordsTitle[] = "Arp Fill: Save Chords";
+constexpr char kSaveRhythmTitle[] = "Arp Fill: Save Rhythm";
+
+void hidePage()
+{
+    cPatternEditor& e = editor();
+    hideFillControls();
+    const hControl own[4] = { rowControl, e.frameControl, e.patternPopupLabel, e.patternPopupTitleLabel };
+    for (hControl h : own)
+    {
+        if (h >= 0)
+        {
+            display.setControlHide(h);
+            display.refreshControl(h);
+        }
+    }
+}
+
+// Back to the page from the keyboard or a confirm.
+void endDialog()
+{
+    cPatternEditor& e = editor();
+    if (e.keyboardManager.getState())
+    {
+        e.keyboardManager.deactivateKeyboard();
+    }
+    if (dialog == dialogOverwrite || dialog == dialogDelete)
+    {
+        mtPopups.hideInfoPopup();
+    }
+    dialog = dialogNone;
+    e.showTitleBar();
+}
+
+void keyEnter() { editor().keyboardManager.confirmKey(); }
+void nameCancel();
+void nameConfirm();
+void confirmNo();
+void confirmYes();
+
+void bindDialog()
+{
+    cPatternEditor& e = editor();
+    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    if (dialog == dialogName)
+    {
+        e.ip->setButtonObj(interfaceButton0, buttonPress, keyEnter);
+        e.ip->setButtonObj(interfaceButton6, buttonPress, nameCancel);
+        e.ip->setButtonObj(interfaceButton7, buttonPress, nameConfirm);
+    }
+    else
+    {
+        e.ip->setButtonObj(interfaceButton6, buttonPress, confirmNo);
+        e.ip->setButtonObj(interfaceButton7, buttonPress, confirmYes);
+    }
+}
+
+void showKeyboard(const char* name)
+{
+    cPatternEditor& e = editor();
+    dialog = dialogName;
+    hidePage();
+    e.keyboardManager.fillName(name);
+    e.keyboardManager.activateKeyboard(kNameSize - 1);
+    e.showKeyboardNameEdit(dialogChords ? kSaveChordsTitle : kSaveRhythmTitle, false);
+    bindDialog();
+}
+
+// CE's confirm, as its overwrite and delete questions look: the popup, No and Yes.
+void showConfirm(const char* text1, const char* text2)
+{
+    cPatternEditor& e = editor();
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlText(e.label[i], i == 6 ? "No" : i == 7 ? "Yes" : "");
+        display.setControlText2(e.label[i], "");
+        display.setControlValue(e.label[i], 0);
+        display.refreshControl(e.label[i]);
+    }
+    display.setControlValue(e.bgLabel, 255);
+    display.refreshControl(e.bgLabel);
+    mtPopups.showInfoPopup(text1, text2);
+    bindDialog();
+    display.synchronizeRefresh();
+}
+
+void backToPage()
+{
+    endDialog();
+    bindButtons();
+    redrawPending = true;
+}
+
+void startSave(bool chords)
+{
+    dialogChords = chords;
+    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
+    const uint8_t at = chords ? libraryChord : libraryRhythm;
+    showKeyboard(count ? (chords ? savedChords[at] : savedRhythms[at]) : "");
+}
+
+void queueJob(uint8_t what, bool chords, const char* name)
+{
+    job = what;
+    jobChords = chords;
+    snprintf(jobName, sizeof(jobName), "%s", name);
+}
+
+void nameCancel()
+{
+    backToPage();
+}
+
+void nameConfirm()
+{
+    cPatternEditor& e = editor();
+    const char* name = e.keyboardManager.getName();
+    if (!validName(name))
+    {
+        return; // nothing to save under: the keyboard stays
+    }
+    snprintf(jobName, sizeof(jobName), "%s", name);
+    const uint8_t count = dialogChords ? savedChordsCount : savedRhythmsCount;
+    for (uint8_t i = 0; i < count; i++)
+    {
+        if (strcmp(dialogChords ? savedChords[i] : savedRhythms[i], jobName) == 0)
+        {
+            e.keyboardManager.deactivateKeyboard();
+            dialog = dialogOverwrite;
+            showConfirm("This name already exists.", "Do you want to overwrite it?");
+            return;
+        }
+    }
+    queueJob(jobSave, dialogChords, jobName);
+    backToPage();
+}
+
+void askDelete()
+{
+    dialogChords = libraryLast == 0;
+    const uint8_t at = dialogChords ? libraryChord : libraryRhythm;
+    snprintf(jobName, sizeof(jobName), "%s", dialogChords ? savedChords[at] : savedRhythms[at]);
+    dialog = dialogDelete;
+    showConfirm("Do you want to delete file:", jobName);
+}
+
+void confirmNo()
+{
+    if (dialog == dialogOverwrite)
+    {
+        mtPopups.hideInfoPopup();
+        char name[kNameSize];
+        snprintf(name, sizeof(name), "%s", jobName);
+        showKeyboard(name); // back to the name, to change it
+        return;
+    }
+    backToPage();
+}
+
+void confirmYes()
+{
+    queueJob(dialog == dialogDelete ? jobDelete : jobSave, dialogChords, jobName);
+    backToPage();
+}
+
+// The card work, in update() once the card is free: Save or Delete, then the lists read again.
+void runJob()
+{
+    const bool chords = jobChords;
+    bool done = false;
+    if (job == jobSave)
+    {
+        done = saveFile(chords, jobName);
+    }
+    else
+    {
+        char path[64];
+        libraryPath(path, sizeof(path), chords, jobName, chords ? ".afc" : ".afr");
+        arpfillFiles().remove(path);
+        done = true;
+    }
+    const uint8_t what = job;
+    job = jobNone;
+    readLibrary();
+    if (!done)
+    {
+        return;
+    }
+    if (what == jobSave)
+    {
+        // the project's progression or rhythm is now the saved one, by its name (until it's edited)
+        if (chords)
+        {
+            settings.chords = kSavedProgression;
+            snprintf(settings.chordsName, kNameSize, "%s", jobName);
+        }
+        else
+        {
+            settings.rhythm = kSavedRhythm;
+            snprintf(settings.rhythmName, kNameSize, "%s", jobName);
+        }
+        projectSettingEdited();
+    }
+    const int at = savedIndex(chords);
+    uint8_t& pickAt = chords ? libraryChord : libraryRhythm;
+    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
+    pickAt = static_cast<uint8_t>(at >= 0 ? at : (pickAt < count ? pickAt : (count ? count - 1 : 0)));
+}
+
+void buttonPressed(uint8_t button)
+{
+    if (!opened || dialog != dialogNone)
+    {
+        return;
+    }
+    if (button < kColumns)
+    {
+        const Item item = kItems[page][button];
+        Column col;
+        describe(item, button, col);
+        if (col.button && col.enabled && (item == itSaveChords || item == itSaveRhythm))
+        {
+            column = button;
+            startSave(item == itSaveChords);
+            return;
+        }
+        if (col.button && col.enabled && item == itLibDelete)
+        {
+            column = button;
+            askDelete();
+            return;
+        }
+        if (col.button && col.enabled && press(item)) // Add, Delete: at once
+        {
+            rewritePending = true;
+        }
+        column = button;
+        redrawPending = true;
+        return;
+    }
+    if (button == 5)
+    {
+        const bool back = editor().buttons->isButtonPressed(interfaceButtonShift);
+        page = static_cast<uint8_t>(back ? (page + kPages - 1) % kPages : (page + 1) % kPages);
+        settings.page = page;
+        if (column >= kColumns)
+        {
+            column = 0;
+        }
+        redrawPending = true;
+        return;
+    }
+    finish(button == 7, true);
+}
+
+void button0() { buttonPressed(0); }
+void button1() { buttonPressed(1); }
+void button2() { buttonPressed(2); }
+void button3() { buttonPressed(3); }
+void button4() { buttonPressed(4); }
+void button5() { buttonPressed(5); }
+void button6() { buttonPressed(6); }
+void button7() { buttonPressed(7); }
+
+void bindButtons()
+{
+    cPatternEditor& e = editor();
+    void (*const handlers[8])() = { button0, button1, button2, button3, button4, button5, button6, button7 };
+    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        e.ip->setButtonObj(static_cast<uint8_t>(interfaceButton0 + i), buttonPress, handlers[i]);
+    }
+}
+
+void restoreControls()
+{
+    cPatternEditor& e = editor();
+    for (uint8_t i = 0; i < 5; i++)
+    {
+        display.setControlSize(listControl(i), kColumnWidth - 3, kListH);
+        display.setControlPosition(listControl(i), columnX(0), kListY);
+    }
+    for (uint16_t i = 0; i < savedPlacesCount && i < 12; i++)
+    {
+        e.frameData.places[i] = savedPlaces[i];
+    }
+    e.frameData.placesCount = savedPlacesCount;
+    if (rowControl >= 0)
+    {
+        display.setControlHide(rowControl);
+        display.refreshControl(rowControl);
+    }
+}
+
+void finish(bool keep, bool restartScreen)
+{
+    if (!opened)
+    {
+        return;
+    }
+    opened = false;
+    if (dialog != dialogNone)
+    {
+        endDialog();
+    }
+    restoreCopy();
+    if (keep)
+    {
+        newFileManager.storePatternUndoRevision();
+        writeArp();
+    }
+    if (keep || wroteAny)
+    {
+        newFileManager.setActualPatternStructChanged();
+    }
+    settings.page = page;
+    projectSettingEdited(); // the choices are the project's, Fill or Cancel
+
+    cPatternEditor& e = editor();
+    restoreControls();
+    e.fillState = 0;
+    e.selectedPlace = -1;
+    e.hideFillPopup();
+    display.setControlShow(e.patternControl);
+    if (restartScreen)
+    {
+        e.start(0);
+    }
+}
+
+} // namespace
+
+// ---- the API -------------------------------------------------------------------------------------
+
+bool isOpen()
+{
+    return opened;
+}
+
+void createControl()
+{
+    memset(lists, 0, sizeof(lists));
+    memset(valueTexts, 0, sizeof(valueTexts));
+    if (rowControl >= 0)
+    {
+        return;
+    }
+    strControlProperties prop;
+    prop.x = 0;
+    prop.y = 0;
+    prop.w = 800;
+    prop.h = 480;
+    prop.style = 0;
+    rowControl = display.createControl<cArpFillRow>(&prop);
+}
+
+void open()
+{
+    cPatternEditor& e = editor();
+    if (opened || e.fillState != 0 || !on(Mod::arpfill))
+    {
+        return;
+    }
+    memcpy(&copy, sequencer.getPatternToUI(), sizeof(Pattern));
+    if (!findRegions())
+    {
+        return;
+    }
+    opened = true;
+    wroteAny = false;
+    if (!timeAvailable(settings.time, bar()))
+    {
+        // a shorter bar since (Bar length or the metronome): n/bar would be faster than 1/16, so
+        // the fastest left, one note a step
+        const int perBar = bar() < kTimes - kDivisions ? bar() : kTimes - kDivisions;
+        settings.time = static_cast<uint8_t>(kDivisions + (perBar > 0 ? perBar : 1) - 1);
+    }
+    page = settings.page < kPages ? settings.page : pageNotes;
+    column = 0;
+    chordAt = 0;
+    stepAt = 0;
+    libraryChord = 0;
+    libraryRhythm = 0;
+    pendingChords = -1;
+    pendingRhythm = -1;
+    if (!listed)
+    {
+        savedChordsCount = 0;
+        savedRhythmsCount = 0;
+    }
+    buildPickRows();
+    buildTextRows();
+    e.fillInstrumentNames();
+
+    savedPlacesCount = e.frameData.placesCount;
+    for (uint16_t i = 0; i < 12; i++)
+    {
+        savedPlaces[i] = e.frameData.places[i];
+    }
+
+    e.fillState = 2;
+    e.undoRedoButtonReleaseBlocker = 1;
+    e.trackerPattern.popupMode |= 1;
+    e.focusOnPattern();
+    bindButtons();
+
+    writeArp();
+    showPage();
+}
+
+void redraw()
+{
+    if (opened)
+    {
+        showPage();
+    }
+}
+
+void jog(int16_t value)
+{
+    if (!opened || column >= kColumns || dialog != dialogNone)
+    {
+        return;
+    }
+    if (change(kItems[page][column], value))
+    {
+        rewritePending = true;
+    }
+    redrawPending = true;
+}
+
+void arrow(int8_t x, int8_t y)
+{
+    if (!opened)
+    {
+        return;
+    }
+    if (dialog == dialogName) // the keyboard's cursor
+    {
+        editor().keyboardManager.makeMove(x < 0 ? 'a' : x > 0 ? 'd' : y < 0 ? 's' : 'w');
+        return;
+    }
+    if (dialog != dialogNone)
+    {
+        return;
+    }
+    if (x != 0)
+    {
+        column = static_cast<uint8_t>(clampTo(column + x, 0, kColumns - 1));
+        redrawPending = true;
+        return;
+    }
+    Column col;
+    describe(kItems[page][column], column, col);
+    // a list goes down the rows with Down, a bar or a number goes up with Up (CE's Fill)
+    jog(static_cast<int16_t>(col.rows != nullptr && showsVisuals() ? -y : y));
+}
+
+void pad(uint8_t padIndex)
+{
+    if (!opened || dialog != dialogNone || kItems[page][column] != itRoot)
+    {
+        return;
+    }
+    settings.root = mtPadBoard.getNoteFromPad(static_cast<int8_t>(padIndex));
+    rewritePending = true;
+    redrawPending = true;
+}
+
+void close()
+{
+    finish(false, false);
+}
+
+void beforePatternLoad()
+{
+    if (opened)
+    {
+        finish(false, true);
+    }
+}
+
+void update(bool cardLent)
+{
+    if (lentNow != cardLent)
+    {
+        lentNow = cardLent;
+        redrawPending = opened && page == pageLibrary;
+    }
+    if (job != jobNone && cardFree(cardLent))
+    {
+        runJob();
+        redrawPending = opened;
+    }
+    if (!opened)
+    {
+        return;
+    }
+    if (dialog != dialogNone)
+    {
+        return; // the keyboard or a confirm is on screen; the page is drawn when it closes
+    }
+    if (cardFree(cardLent))
+    {
+        if (!listed)
+        {
+            readLibrary();
+            redrawPending = true;
+        }
+        else if (pendingChords >= 0 || pendingRhythm >= 0)
+        {
+            const bool chords = pendingChords >= 0;
+            const int16_t index = chords ? pendingChords : pendingRhythm;
+            pendingChords = chords ? -1 : pendingChords;
+            pendingRhythm = chords ? pendingRhythm : -1;
+            if (index < (chords ? savedChordsCount : savedRhythmsCount) && readSaved(chords, static_cast<uint8_t>(index)))
+            {
+                chordAt = 0;
+                stepAt = 0;
+                rewritePending = true;
+            }
+            redrawPending = true;
+        }
+    }
+    if (rewritePending)
+    {
+        rewritePending = false;
+        writeArp();
+        if (page == pagePattern)
+        {
+            editor().refreshPattern();
+        }
+    }
+    if (redrawPending)
+    {
+        redrawPending = false;
+        showPage();
+    }
+}
+
+} // namespace arpfill
+} // namespace mods
+
+#endif // MT_HAS_ARPFILL && !MT_HOST_TEST

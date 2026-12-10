@@ -9,6 +9,8 @@
 
 #include "mods.h"
 
+#include "arpfill.h"
+
 #include "colorsong.h"
 #include "copypattern.h"
 #include "lockupRecorder.h"
@@ -215,6 +217,9 @@ void init(FileSystem* fileSystem)
 #if MT_HAS_PNEMQOL
     pnemqol::readItems(configStore, pnemqol::items); // the unit's items, from the same file
 #endif
+#if MT_HAS_ARPFILL
+    arpfill::timeNames = arpfill::readTimeNames(configStore); // the unit's, from the same file
+#endif
 #if MT_HAS_SYNTHFX
     if (defaults[static_cast<size_t>(Mod::synthfx)] != 0)
     {
@@ -243,6 +248,9 @@ void update()
 {
 #if MT_HAS_VISUALIZER
     visualizer::tick(); // Stop -> Play seen from any screen (RAM only)
+#endif
+#if MT_HAS_ARPFILL
+    arpfill::update(lentNow); // the preview's rewrite; the library waits for the card
 #endif
     if (lentNow)
     {
@@ -452,6 +460,10 @@ void onWorkspaceLoaded()
                                defaults.data(),
                                switches.data(),
                                kModCount);
+#if MT_HAS_ARPFILL
+    // Arp Fill's defaults for a project without its record take the project's key
+    arpfill::setProjectKey(mtProject.values.padBoardRootNote, mtProject.values.padBoardScale);
+#endif
     registry::workspaceLoaded(projectStore);
 }
 
@@ -469,6 +481,19 @@ void onProjectSaved()
         project::saveToProject(fileIo, projectStore, folder);
     }
 }
+
+#if MT_HAS_ARPFILL
+FileIo& arpfillFiles()
+{
+    return fileIo;
+}
+
+void arpfill::timeNamesChanged()
+{
+    writeTimeNames(configStore, timeNames);
+    config::save(fileIo, configStore, defaults.data(), kModCount);
+}
+#endif
 
 #if MT_HAS_PNEMQOL
 void pnemqol::itemsChanged()
