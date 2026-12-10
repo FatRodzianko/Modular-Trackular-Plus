@@ -1499,8 +1499,9 @@ MAKEUP_6 = 10 ** (6 / 20)           # Glue's Makeup at +6 dB, linear
 
 
 def bus_update(syms):
-    """AudioMixer<11>::modsBusUpdate<11>(), the tracks mixer's bus (a member template: found by name)"""
-    names = [n for n in syms if "AudioMixer" in n and "modsBusUpdate" in n]
+    """AudioMixer<11>::modsBusUpdate<11>(), the tracks mixer's bus (a member template: found by name). A linker veneer
+    to it (___..._veneer, when its caller sits in another memory) isn't the function."""
+    names = [n for n in syms if "AudioMixer" in n and "modsBusUpdate" in n and not n.endswith("_veneer")]
     return names[0] if len(names) == 1 else None
 
 

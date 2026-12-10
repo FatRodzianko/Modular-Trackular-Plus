@@ -24,6 +24,20 @@
 //#include "util_math.h"
 //#include <cr_section_macros.h>
 
+namespace
+{
+// polysynth::sdk::saturateSoftClip with the gain already in amplitude: the same loop, without a powf per call
+__attribute__((always_inline)) inline void saturateSoftClipAmp(std::span<polysynth::sample_t> buf, float gainRaw)
+{
+    for (auto& element : buf)
+    {
+        float sample = std::clamp(element * gainRaw, -1.5f, 1.5f);
+        sample = sample - (sample * sample * sample) * (1.0f / 6.72f);
+        element = std::clamp(sample, -1.0f, 1.0f);
+    }
+}
+} // namespace
+
 AUDIO_CORE_RAM void PolySynth::update(void)
 {
     if (isBlocked)
@@ -218,13 +232,14 @@ AUDIO_CORE_RAM void PolySynth::update(void)
         }
 #endif
 
+        // dbToAmplitude(gainDB) per part, recomputed only when the gain changes. Both paths below use it.
+        static_assert(kSynthParts == 3);
+        static part_clip::GainCache<kSynthParts> gainCache = {
+            { __builtin_nanf(""), __builtin_nanf(""), __builtin_nanf("") },
+            { 0.0f, 0.0f, 0.0f }
+        };
         if (!hasSends && !isStereo)
         {
-            static_assert(kSynthParts == 3);
-            static part_clip::GainCache<kSynthParts> gainCache = {
-                { __builtin_nanf(""), __builtin_nanf(""), __builtin_nanf("") },
-                { 0.0f, 0.0f, 0.0f }
-            };
             const float postGainAmp =
               reuseUnmodifiedMono
                 ? 1.0f
@@ -276,7 +291,7 @@ AUDIO_CORE_RAM void PolySynth::update(void)
                     }
                 }
 
-                polysynth::sdk::saturateSoftClip(tempBufRef, 0.0f);
+                saturateSoftClipAmp(tempBufRef, 1.0f); // dbToAmplitude(0 dB) is 1
 
                 auto* src = tempBufSendsCommonLeft.begin();
                 auto* dest = blockSendsCommonOrSend1->data;
@@ -295,13 +310,14 @@ AUDIO_CORE_RAM void PolySynth::update(void)
                 release(blockSend2);
             }
 
+            const float gainAmp = gainCache.get(partIdx, gainDB[partIdx], polysynth::sdk::dbToAmplitude);
             tempBufRef = tempBufPostfaderLeft;
-            polysynth::sdk::saturateSoftClip(tempBufRef, gainDB[partIdx]);
+            saturateSoftClipAmp(tempBufRef, gainAmp);
 
             if (isStereo)
             {
                 tempBufRef = tempBufPostfaderRight;
-                polysynth::sdk::saturateSoftClip(tempBufRef, gainDB[partIdx]);
+                saturateSoftClipAmp(tempBufRef, gainAmp);
             }
 
             if (isStereo)
