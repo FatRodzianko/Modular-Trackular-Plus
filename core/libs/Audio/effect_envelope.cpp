@@ -216,9 +216,9 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeSustain(float level)
 {
     //	__disable_irq();
     AudioNoInterrupts();
-    if (level < 0.0)
+    if (level < 0.0f)
         level = 0;
-    else if (level > 1.0)
+    else if (level > 1.0f)
         level = 1.0;
     envelope.sustain_mult = level * 1073741823.0;
     if (envelope.state == envelopePhaseSustain)
@@ -922,7 +922,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeSyncTrackerSeq(uint32_t val, floa
         return;
     }
 
-    float lfoFrequency = (seqSpeed / 15.0);
+    float lfoFrequency = (seqSpeed / 15.0f);
     float periodTime = (1000 / lfoFrequency) * envelope.syncRate;
 
     if (envelope.phaseNumber[0] != -1 && envelope.phaseNumber[1] != -1)
@@ -1099,7 +1099,7 @@ AUDIO_CORE_RAM void AudioPlayMemory::envelopeSwitchPhase(uint8_t nextPhase)
 
 AUDIO_CORE_FLASH uint16_t AudioPlayMemory::envelopeMilliseconds2count(float milliseconds)
 {
-    if (milliseconds < 0.0)
+    if (milliseconds < 0.0f)
         milliseconds = 0.0;
     uint32_t c = ((uint32_t)(milliseconds * SAMPLES_PER_MSEC) + 7) >> 3;
     if (c > 65535)
