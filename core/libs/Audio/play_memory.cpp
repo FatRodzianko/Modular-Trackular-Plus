@@ -579,7 +579,7 @@ void AudioPlayMemory::setLP2(
 
 void AudioPlayMemory::setGlide(uint16_t value, int8_t currentNote, uint8_t instr_idx)
 {
-    uint32_t localSampleConstrainsGlide = (uint32_t)(value * 44.1);
+    uint32_t localSampleConstrainsGlide = glideSamples(value);
     int8_t tune = mtProject.instrument[instr_idx].tune;
     float localGlideControl = ((float)notes[tunedNoteIdx(currentNote, tune)] -
                                (float)notes[tunedNoteIdx(lastNote, tune)]) /
@@ -1286,7 +1286,7 @@ void AudioPlayMemory::calculateGlidePitch(uint8_t note)
     {
         if (currentGlide)
         {
-            constrainsInSamples.pitchSmoothing = (uint32_t)((float)currentGlide * 44.1);
+            constrainsInSamples.pitchSmoothing = glideSamples(currentGlide);
 
             float localPitch1 = (float)wt_notes[tunedNoteIdx(note, currentTune)];
             float localPitch2 = (float)wt_notes[tunedNoteIdx(lastNote, currentTune)];
@@ -1306,7 +1306,7 @@ void AudioPlayMemory::calculateGlidePitch(uint8_t note)
     {
         if (currentGlide)
         {
-            constrainsInSamples.pitchSmoothing = (uint32_t)((float)currentGlide * 44.1);
+            constrainsInSamples.pitchSmoothing = glideSamples(currentGlide);
 
             float localPitch1 = (float)notes[tunedNoteIdx(note, currentTune)];
             float localPitch2 = (float)notes[tunedNoteIdx(lastNote, currentTune)];
