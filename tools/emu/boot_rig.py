@@ -552,7 +552,8 @@ def usb_mode(r, step):
     so the start marker is on the card and due to go 5 s after; 6 s pass with the computer holding
     the card, and nothing may touch it. Back, the marker goes."""
     m = r.m
-    lent = lambda: m.r8(m.addr("lentNow"))  # noqa: E731  (mods::cardIsLent, not linked in a normal build)
+    # mods.cpp's own flag by its full name: Arp Fill has a lentNow of its own (mods::cardIsLent is not linked in a normal build)
+    lent = lambda: m.r8(m.addr("_ZN4mods12_GLOBAL__N_17lentNowE"))  # noqa: E731
     marker = MARKER in r.sd.files
     m.call(m.addr("_Z21startFileTransferModev"), max_insns=300_000_000)
     on = lent()

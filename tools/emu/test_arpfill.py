@@ -308,6 +308,21 @@ def test_ui(axf: Path) -> None:
     u.button(6)
     m.write(base + 16, bytes([1]))
 
+    # Track Length: a track 6 steps long in a 16-step pattern is filled only to its own length
+    r.clear(16)
+    r.set_switch(True)
+    r.set_pattern(1)
+    ok_len = r.set_length(0, 6, 16)
+    original = r.image(0)
+    u.s.set_track(0)
+    u.open()
+    written = [st for st in range(16) if r.get(buf, 0, st)[0] != -1]
+    check(ok_len and written and max(written) < 6,
+          "(a) with Track Length, a 6-step track is filled on its steps 0x00-0x05 only", str(written))
+    u.button(6)
+    check(r.image(0) == original, "(c) and Cancel puts it back")
+    r.set_switch(False)
+
 
 # ---- (m) the Library on the fake card ------------------------------------------------------------
 LIB = "Mods/Arp Fill"

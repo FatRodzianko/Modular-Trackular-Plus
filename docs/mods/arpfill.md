@@ -1,8 +1,5 @@
 # Arp Fill
 
-> **Draft for review.** Arp Fill is planned, not built yet. This page and its pictures show the
-> planned screens ([the plan](../mt/ARPFILL_PLAN.md)); they change if the plan does.
-
 **Arp Fill** writes an arpeggio into a track's steps: the notes of a chord, or of a chord
 progression, one after another, in a key and scale, with the timing, rhythm, gate and velocity you
 set. It sits next to CE's **Fill** and works like it: open it, set its columns with the buttons
@@ -14,7 +11,7 @@ as you listen. **Cancel** puts the steps back as they were.
 - Turn it on in **Project Settings → Mods → Arp Fill** (for new projects: **Config → Mods**).
 - Off: the button isn't there. Notes that Arp Fill wrote stay; they are ordinary notes.
 
-The pictures are drawn at the screen's 800 × 480 from the plan's rules. The dashed blue outline
+The pictures are drawn at the screen's 800 × 480 from the firmware's layout. The dashed blue outline
 marks what the mod adds. The font is close to the unit's, not the same.
 
 ## Open Arp Fill
