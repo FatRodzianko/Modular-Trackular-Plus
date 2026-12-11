@@ -1,6 +1,7 @@
 // Modular-Trackular mods. SPDX-License-Identifier: MIT
 
 #include "masterfx.h"
+#include "modsSdram.h"
 
 #if MT_HAS_MASTERFX
 
@@ -19,9 +20,6 @@
 #include "configEditor/configMenuDefs.h"
 #include "mtAudioEngine.h"
 #include <cr_section_macros.h>
-#define MFX_SDRAM __NOINIT(EXTERNAL_RAM)
-#else
-#define MFX_SDRAM
 #endif
 
 namespace mods
@@ -36,7 +34,7 @@ const char* const kV1Delays[kV1DelayCount] = { "", "Tape.ptmfx", "BBD.ptmfx" };
 
 // Read and written in the main loop only (the interrupt plays what apply() hands the plugins),
 // so SDRAM, not DTCM: init() empties it at boot, as startup doesn't zero SDRAM.
-MFX_SDRAM Settings settings;
+MT_SDRAM(Settings) settings;
 
 namespace
 {
@@ -189,10 +187,10 @@ constexpr char kMissing[] = "Missing: ";
 constexpr char kMissingLine[] = "Missing";
 
 // Main loop only, rebuilt before use: SDRAM in the firmware
-MFX_SDRAM const char* names[kSlots][kMaxChoices];
-MFX_SDRAM char missingText[kSlots][sizeof(kMissing) + kFileSize];
-MFX_SDRAM uint8_t counts[kSlots];
-MFX_SDRAM uint8_t chosen[kSlots];
+MT_SDRAM(const char*) names[kSlots][kMaxChoices];
+MT_SDRAM(char) missingText[kSlots][sizeof(kMissing) + kFileSize];
+MT_SDRAM(uint8_t) counts[kSlots];
+MT_SDRAM(uint8_t) chosen[kSlots];
 bool built = false;                // zeroed at startup
 bool picked[kSlots] = {};          // the user chose the slot's plugin since the last apply
 
@@ -363,7 +361,7 @@ void choose(uint8_t slot, uint8_t index)
 namespace
 {
 
-MFX_SDRAM char titleText[16 + sizeof(kMissing) + kFileSize]; // main loop; written before use
+MT_SDRAM(char) titleText[16 + sizeof(kMissing) + kFileSize]; // main loop; written before use
 
 bool ours(uint8_t slot)
 {
@@ -509,7 +507,7 @@ const char* const kDuckNames[kDuckItems] = {
     "Track 7", "Track 8", "Synth 1", "Synth 2", "Synth 3",
 };
 
-MFX_SDRAM char ducksLine[16]; // main loop; written before use
+MT_SDRAM(char) ducksLine[16]; // main loop; written before use
 
 } // namespace
 

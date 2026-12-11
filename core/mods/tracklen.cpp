@@ -11,6 +11,7 @@
 
 #ifndef MT_HOST_TEST
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #endif
 
 namespace mods
@@ -30,7 +31,7 @@ constexpr uint16_t kNoPattern = 0xFFFF;
 #ifdef MT_HOST_TEST
 uint8_t table[kPatterns][kTracks];
 #else
-__NOINIT(EXTERNAL_RAM) uint8_t table[kPatterns][kTracks];
+MT_SDRAM(uint8_t) table[kPatterns][kTracks];
 #endif
 
 // tracklen.bin from the 1.2.0 patch: magic, the number of entries (u32), the entries, a
@@ -44,7 +45,7 @@ constexpr size_t kSideSize = kSideHeader + kMaxRecordSize + 4;
 #ifdef MT_HOST_TEST
 uint8_t sideFile[kSideSize];
 #else
-__NOINIT(EXTERNAL_RAM) uint8_t sideFile[kSideSize];
+MT_SDRAM(uint8_t) sideFile[kSideSize];
 #endif
 
 uint32_t sideSum(const uint8_t* data, size_t length)

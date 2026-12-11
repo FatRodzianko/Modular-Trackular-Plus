@@ -25,6 +25,7 @@
 #include "fileManager.h"
 #include "interruptsControl.h"
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstring>
 
 namespace mods
@@ -60,8 +61,8 @@ struct Run
 Run runs[kParts][kSlots];
 
 // The dry signal kept over a fading block (the interrupt only)
-__NOINIT(EXTERNAL_RAM) float dryL[PTSFX_BLOCK];
-__NOINIT(EXTERNAL_RAM) float dryR[PTSFX_BLOCK];
+MT_SDRAM(float) dryL[PTSFX_BLOCK];
+MT_SDRAM(float) dryR[PTSFX_BLOCK];
 
 bool validSlot(int part, int slot)
 {

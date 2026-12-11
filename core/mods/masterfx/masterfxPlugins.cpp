@@ -6,6 +6,7 @@
 // one.
 
 #include "modsBuild.h"
+#include "modsSdram.h"
 
 #if MT_HAS_MASTERFX
 
@@ -16,12 +17,10 @@
 #include <cstring>
 
 #if defined(MT_HOST_TEST)
-#define MT_PLUGINS_SDRAM
 #define MT_PLUGINS_ISR
 #else
 #include "config.h"
 #include <cr_section_macros.h>
-#define MT_PLUGINS_SDRAM __NOINIT(EXTERNAL_RAM)
 #define MT_PLUGINS_ISR AUDIO_CORE_RAM
 #endif
 
@@ -76,10 +75,10 @@ struct Read
 
 // The tables and the load buffer's bookkeeping: SDRAM (main loop, except a slot, read once per
 // block). Startup doesn't zero it: forget() does.
-MT_PLUGINS_SDRAM SlotState slots[kSlots];
-MT_PLUGINS_SDRAM CatalogEntry catalog[kCatalogSize];
-MT_PLUGINS_SDRAM char listed[kCatalogSize][kFileNameSize];
-MT_PLUGINS_SDRAM Read lastRead;
+MT_SDRAM(SlotState) slots[kSlots];
+MT_SDRAM(CatalogEntry) catalog[kCatalogSize];
+MT_SDRAM(char) listed[kCatalogSize][kFileNameSize];
+MT_SDRAM(Read) lastRead;
 
 // Zeroed at startup
 FileIo* io = nullptr;

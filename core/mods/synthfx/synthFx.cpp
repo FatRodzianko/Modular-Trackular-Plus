@@ -13,6 +13,7 @@
 
 #include "config.h"
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstddef>
 #include <cstring>
 
@@ -92,7 +93,8 @@ struct Owner
 };
 static Owner owners[kStates];
 static uint32_t calls;
-__NOINIT(EXTERNAL_RAM) static struct mt_fx states[kStates];
+MT_SDRAM_CHECK(struct mt_fx);
+MT_SDRAM_SECTION static struct mt_fx states[kStates];
 
 struct mt_fx *fx_claim(const void *owner)
 {

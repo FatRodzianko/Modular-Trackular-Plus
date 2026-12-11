@@ -48,7 +48,8 @@ Map and figures: `docs/mt/CE_FIRMWARE_MAP.md`. Run `python3 tools/mem_budget.py 
 
 - State the audio interrupt touches per sample or per step: DTCM, and keep it small.
 - Hot audio code: ITCM (`AUDIO_CORE_RAM`). About 40 KB is free since CE's cc53303 (the map's section 15), and CE keeps moving its own audio code there, so pick the inner loops.
-- Tables for the main loop: SDRAM with `__NOINIT(EXTERNAL_RAM)`. Startup doesn't zero it, so the owner must. Mod builds have 1 MiB for this, taken from `SAMPLE_MEMORY_SIZE`; don't lower that further without asking.
+- Tables for the main loop: SDRAM, declared with `MT_SDRAM(Type) name;` (`core/mods/modsSdram.h`). Startup doesn't zero it, so the owner must. Mod builds have 1 MiB for this, taken from `SAMPLE_MEMORY_SIZE`; don't lower that further without asking.
+- Nothing may touch SDRAM before `main`: it works only after `main`'s `SEMC_Init`, as the boot header has no DCD. A global there whose type has a constructor or default member values gets a static constructor, and that hangs the unit at boot on a white screen (Arp Fill 1.0's first image). `MT_SDRAM` refuses such a type at compile time; keep raw bytes and set them in the owner's init. `tools/emu/test_static_init.py` checks the image.
 - Constants: flash.
 - OCRAM is CE's, and mods stay out. Mods don't use the heap: after boot a failed malloc hangs the unit.
 

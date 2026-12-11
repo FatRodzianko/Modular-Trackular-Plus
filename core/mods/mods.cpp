@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
@@ -163,17 +164,17 @@ class CeFileIo : public FileIo
     static char* listEntries[kListMax];
 };
 
-__NOINIT(EXTERNAL_RAM) char CeFileIo::listNames[CeFileIo::kListMax * (CeFileIo::kListNameMax + 1)];
-__NOINIT(EXTERNAL_RAM) char* CeFileIo::listEntries[CeFileIo::kListMax];
+MT_SDRAM(char) CeFileIo::listNames[CeFileIo::kListMax * (CeFileIo::kListNameMax + 1)];
+MT_SDRAM(char*) CeFileIo::listEntries[CeFileIo::kListMax];
 
 constexpr size_t kConfigBufferSize = 512;
 // Color Song's record is the largest, up to 5,124, then Variable Track Length's, up to 4,335.
 constexpr size_t kProjectBufferSize = 10496;
 
-__NOINIT(EXTERNAL_RAM) uint8_t configBuffer[kConfigBufferSize];
-__NOINIT(EXTERNAL_RAM) uint8_t projectBuffer[kProjectBufferSize];
+MT_SDRAM(uint8_t) configBuffer[kConfigBufferSize];
+MT_SDRAM(uint8_t) projectBuffer[kProjectBufferSize];
 // Save as Template without notes: the trimmed copy of the project's mods.bin (main loop).
-__NOINIT(EXTERNAL_RAM) uint8_t copyBuffer[kProjectBufferSize];
+MT_SDRAM(uint8_t) copyBuffer[kProjectBufferSize];
 
 CeFileIo fileIo;
 Store configStore(configBuffer, kConfigBufferSize, config::kMagic);

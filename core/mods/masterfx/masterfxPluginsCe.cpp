@@ -21,6 +21,7 @@
 
 #include <cmath>
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstdio>
 #include <cstring>
 
@@ -43,8 +44,8 @@ __attribute__((section(".noinit"), aligned(8))) uint8_t reverbState[PTMFX_STATE_
 __attribute__((section(".noinit"), aligned(8))) uint8_t delayState[PTMFX_STATE_DELAY];
 __attribute__((section(".noinit"), aligned(8))) uint8_t dynamicsState[PTMFX_STATE_DYNAMICS];
 __attribute__((section(".noinit"), aligned(8))) float scratch[plugins::kScratchFloats];
-__NOINIT(EXTERNAL_RAM) alignas(32) uint8_t dynamicsMemory[kDynamicsMemory];
-__NOINIT(EXTERNAL_RAM) alignas(4) uint8_t loadBuffer[plugins::kMaxFile];
+MT_SDRAM_ALIGNED(32, uint8_t) dynamicsMemory[kDynamicsMemory];
+MT_SDRAM_ALIGNED(4, uint8_t) loadBuffer[plugins::kMaxFile];
 
 Timer* timer()
 {

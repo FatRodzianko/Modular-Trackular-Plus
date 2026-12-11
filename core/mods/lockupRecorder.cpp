@@ -20,6 +20,7 @@
 #include "modsSwitches.h"
 
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 
 #include <cstdio>
 #include <cstring>
@@ -108,7 +109,7 @@ struct Record
     uint32_t sum;
 };
 
-__NOINIT(EXTERNAL_RAM) Record record;
+MT_SDRAM(Record) record;
 
 volatile uint32_t beats = 0;
 uint32_t lastBeat = 0;

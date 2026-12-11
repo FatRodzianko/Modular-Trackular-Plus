@@ -8,6 +8,7 @@
 
 #ifndef MT_HOST_TEST
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #endif
 #include <cstdio>
 #include <cstring>
@@ -87,8 +88,8 @@ struct Colors
 PatternEntry patterns[kPatternCount];
 Colors colors;
 #else
-__NOINIT(EXTERNAL_RAM) PatternEntry patterns[kPatternCount];
-__NOINIT(EXTERNAL_RAM) Colors colors;
+MT_SDRAM(PatternEntry) patterns[kPatternCount];
+MT_SDRAM(Colors) colors;
 #endif
 volatile bool patternsChanged = false;
 
