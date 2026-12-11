@@ -122,6 +122,8 @@ def jobs_for(args, projects):
     e = EMU
     jobs = [
         Job("step0", e / "test_step0.py", mods, inputs=[mods]),
+        # nothing may touch SDRAM before main sets it up: the other rigs map it from the start
+        Job("static init", e / "test_static_init.py", mods, inputs=[mods]),
         Job("colorsong", e / "test_colorsong.py", mods, ref, inputs=both),
         Job("humanize", e / "test_humanize.py", mods, inputs=[mods]),
         Job("swing", e / "test_swing.py", mods, ref, inputs=both),
@@ -183,6 +185,7 @@ def jobs_for(args, projects):
                     *[x for s in seeds for x in ("--seed", s)], inputs=[mods]))
     if args.diag:
         jobs.append(Job("lockup recorder", e / "test_lockup_recorder.py", args.diag, inputs=[args.diag]))
+        jobs.append(Job("static init diag", e / "test_static_init.py", args.diag, inputs=[args.diag]))
         if projects:
             jobs.append(Job("diagnostic build, worst case", boot, args.diag, projects["worst"], "--blocks", worst_loops["worst"],
                             "--preempt", "3000,120000", "--preempt-play", play_gaps,

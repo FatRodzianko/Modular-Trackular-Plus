@@ -32,6 +32,7 @@
 #include "scales.h"
 
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstdio>
 #include <cstring>
 
@@ -146,17 +147,17 @@ int16_t columnX(uint8_t c)
 
 // The frame's places for the page shown: one a column (0-4), as x, y, w, h.
 // The UI's state in SDRAM (none of it runs in the interrupt), set before each use
-__NOINIT(EXTERNAL_RAM) uint16_t framePlaces[kColumns][4];
-__NOINIT(EXTERNAL_RAM) const uint16_t* savedPlaces[12];
+MT_SDRAM(uint16_t) framePlaces[kColumns][4];
+MT_SDRAM(const uint16_t*) savedPlaces[12];
 uint16_t savedPlacesCount = 0;
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
-struct Region
+struct Region // in SDRAM, so no default values (modsSdram.h): findRegions() sets each one
 {
-    uint8_t first = 0;
-    uint8_t length = 0;     // 0: the track isn't filled
-    uint8_t instrument = 0; // the fill's (6.6)
+    uint8_t first;
+    uint8_t length;     // 0: the track isn't filled
+    uint8_t instrument; // the fill's (6.6)
 };
 
 bool opened = false;
@@ -170,20 +171,20 @@ uint8_t libraryLast = 0;   // the list Delete acts on: 0 progressions, 2 rhythms
 bool rewritePending = false;
 bool redrawPending = false;
 bool wroteAny = false;
-__NOINIT(EXTERNAL_RAM) Region regions[kAllTracks]; // set by findRegions()
+MT_SDRAM(Region) regions[kAllTracks]; // set by findRegions()
 hControl rowControl = -1;
 
 // ---- SDRAM: the copy, the steps worked out, the lists' rows ----------------------------------------
 
-__NOINIT(EXTERNAL_RAM) Pattern copy;
+MT_SDRAM(Pattern) copy;
 // Written has default values, which a __NOINIT array can't hold: raw bytes, all set by fill()
-__NOINIT(EXTERNAL_RAM) alignas(Written) uint8_t writtenBytes[sizeof(Written) * kMaxSteps];
+MT_SDRAM_ALIGNED(Written, uint8_t) writtenBytes[sizeof(Written) * kMaxSteps];
 Written* const written = reinterpret_cast<Written*>(writtenBytes);
 
 // The library's names, read when Arp Fill opens (section 8.4)
 constexpr uint8_t kLibraryMax = 64;
-__NOINIT(EXTERNAL_RAM) char savedChords[kLibraryMax][kNameSize + 4];
-__NOINIT(EXTERNAL_RAM) char savedRhythms[kLibraryMax][kNameSize + 4];
+MT_SDRAM(char) savedChords[kLibraryMax][kNameSize + 4];
+MT_SDRAM(char) savedRhythms[kLibraryMax][kNameSize + 4];
 uint8_t savedChordsCount = 0;
 uint8_t savedRhythmsCount = 0;
 bool listed = false;
@@ -209,33 +210,36 @@ enum Job : uint8_t
 };
 uint8_t job = jobNone;
 bool jobChords = true;
-__NOINIT(EXTERNAL_RAM) char jobName[kNameSize];
+MT_SDRAM(char) jobName[kNameSize];
 
 // List rows (pointers into flash, CE's tables or the texts below)
-__NOINIT(EXTERNAL_RAM) const char* chordsRows[1 + kProgressions + kLibraryMax];
-__NOINIT(EXTERNAL_RAM) const char* rhythmRows[1 + kRhythms + kLibraryMax];
-__NOINIT(EXTERNAL_RAM) const char* timeRows[kTimes];
-__NOINIT(EXTERNAL_RAM) const char* typeRows[kTypes];
-__NOINIT(EXTERNAL_RAM) const char* chordNumberRows[kMaxChords];
-__NOINIT(EXTERNAL_RAM) const char* degreeRows[12];
-__NOINIT(EXTERNAL_RAM) char degreeTexts[12][16];
-__NOINIT(EXTERNAL_RAM) const char* stepsRows[kMaxSteps];
-__NOINIT(EXTERNAL_RAM) char stepsTexts[kMaxSteps][4];
-__NOINIT(EXTERNAL_RAM) const char* startRows[kMaxCycle];
-__NOINIT(EXTERNAL_RAM) char startTexts[kMaxCycle][12];
-__NOINIT(EXTERNAL_RAM) const char* libraryChordRows[kLibraryMax];
-__NOINIT(EXTERNAL_RAM) const char* libraryRhythmRows[kLibraryMax];
+MT_SDRAM(const char*) chordsRows[1 + kProgressions + kLibraryMax];
+MT_SDRAM(const char*) rhythmRows[1 + kRhythms + kLibraryMax];
+MT_SDRAM(const char*) timeRows[kTimes];
+MT_SDRAM(const char*) typeRows[kTypes];
+MT_SDRAM(const char*) chordNumberRows[kMaxChords];
+MT_SDRAM(const char*) degreeRows[12];
+MT_SDRAM(char) degreeTexts[12][16];
+MT_SDRAM(const char*) stepsRows[kMaxSteps];
+MT_SDRAM(char) stepsTexts[kMaxSteps][4];
+MT_SDRAM(const char*) startRows[kMaxCycle];
+MT_SDRAM(char) startTexts[kMaxCycle][12];
+MT_SDRAM(const char*) libraryChordRows[kLibraryMax];
+MT_SDRAM(const char*) libraryRhythmRows[kLibraryMax];
 
 const char* const kOctaveRows[4] = { "1", "2", "3", "4" };
 const char* const kPlaceRows[2] = { "Exact", "Snap" };
 const char* const kInversionRows[4] = { "Root", "1st", "2nd", "3rd" };
-__NOINIT(EXTERNAL_RAM) const char* chordOrderRows[1 + kOrders]; // "Same", then orderName's
+MT_SDRAM(const char*) chordOrderRows[1 + kOrders]; // "Same", then orderName's
 const char* const kNumbers[kMaxChords] = { "1", "2", "3", "4", "5", "6", "7", "8" };
 
-__NOINIT(EXTERNAL_RAM) char valueTexts[kColumns][24];
+MT_SDRAM(char) valueTexts[kColumns][24];
 
-// Fill's five lists, in the order the page's columns take them
-__NOINIT(EXTERNAL_RAM) strList lists[5]; // zeroed in createControl()
+// Fill's five lists, in the order the page's columns take them. strList has default values, so an
+// array of it would get a static constructor, which writes SDRAM before main has set SDRAM up and
+// hangs the unit at boot: raw bytes instead, zeroed in createControl() (test_static_init.py).
+MT_SDRAM_ALIGNED(strList, uint8_t) listsBytes[sizeof(strList) * 5];
+strList* const lists = reinterpret_cast<strList*>(listsBytes);
 
 // ---- small helpers ------------------------------------------------------------------------------
 
@@ -355,7 +359,7 @@ bool findRegions()
     bool any = false;
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
-        regions[t] = Region{};
+        regions[t] = Region{ 0, 0, 0 };
         if (t < firstTrack || t > lastTrack || firstStep < 0)
         {
             continue;
@@ -1944,7 +1948,7 @@ bool isOpen()
 
 void createControl()
 {
-    memset(lists, 0, sizeof(lists));
+    memset(listsBytes, 0, sizeof(listsBytes));
     memset(valueTexts, 0, sizeof(valueTexts));
     if (rowControl >= 0)
     {

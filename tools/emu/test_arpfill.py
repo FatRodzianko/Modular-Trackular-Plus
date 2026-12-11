@@ -493,7 +493,9 @@ def test_display(axf: Path) -> None:
         u.button(2)
         u.jog(2)                                # and a Start
     chords = drawn()
-    lists_sym = next(sy for n, sy in m.elf.symbols.items() if n.endswith("arpfill12_GLOBAL__N_15listsE"))
+    # the five lists' storage: listsBytes since the boot fix (raw bytes, see arpfillCe.cpp), lists before
+    lists_sym = next(sy for n, sy in m.elf.symbols.items()
+                     if n.endswith("arpfill12_GLOBAL__N_110listsBytesE") or n.endswith("arpfill12_GLOBAL__N_15listsE"))
     list_size = lists_sym.size // 5
 
     def shown_lists() -> list[int]:
