@@ -209,6 +209,7 @@ class Settings:
     instruments: list[int | None] = field(default_factory=list)  # per rhythm step; None: the fill's
     place: str = "Exact"
     seed: int = 1
+    rests: str = "Mute note"              # Project Settings: a rest or tie uses up its note; "Move note": it doesn't
 
 
 @dataclass
@@ -274,7 +275,8 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
         slots.append((t, r, note, inst))
         if r not in (REST, TIE):
             last = note
-        idx += 1
+        if s.rests == "Mute note" or r not in (REST, TIE):
+            idx += 1                        # Move note: the next note that plays takes this one
         k += 1
 
     def place(t: F) -> tuple[int, int | None]:
@@ -292,6 +294,8 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
         while i + 1 + ties < len(slots) and slots[i + 1 + ties][1] == TIE:
             ties += 1
         step, m = place(t)
+        if step >= length:                  # Snap rounds a note in the region's last half step past its end
+            continue
         if s.velocity is None:
             v = None if r == 100 else r            # the firmware scales the instrument's own; shown as r %
         else:

@@ -464,7 +464,10 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
         {
             last = note;
         }
-        idx++;
+        if (s.rests == restsMute || (level != kRest && level != kTie))
+        {
+            idx++; // Move note: the next note that plays takes this one
+        }
     }
 
     auto place = [&](int32_t t, int8_t& m) -> int32_t {
@@ -503,6 +506,10 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
         }
         int8_t m;
         int32_t at = place(sl.t, m);
+        if (at >= length) // Snap rounds a note in the region's last half step past its end: none
+        {
+            continue;
+        }
         Written w;
         w.note = sl.note;
         w.micromove = m;
@@ -722,6 +729,10 @@ void clamp(Settings& s)
     {
         s.barLength = 0;
     }
+    if (s.rests > restsMove)
+    {
+        s.rests = restsMute;
+    }
     if (s.chordCount < 1 || s.chordCount > kMaxChords)
     {
         s.chordCount = 1;
@@ -867,12 +878,13 @@ size_t encode(const Settings& s, uint8_t* out)
     p += kNameSize - 1;
     memcpy(p, s.rhythmName, kNameSize - 1);
     p += kNameSize - 1;
+    *p++ = s.rests;
     return static_cast<size_t>(p - out);
 }
 
 bool decode(const uint8_t* data, size_t length, Settings& s)
 {
-    if (data == nullptr || length != kRecordSize)
+    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV1))
     {
         return false;
     }
@@ -899,6 +911,8 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     p += kNameSize - 1;
     memcpy(d.rhythmName, p, kNameSize - 1);
     d.rhythmName[kNameSize - 1] = 0;
+    p += kNameSize - 1;
+    d.rests = length == kRecordSize ? *p : static_cast<uint8_t>(restsMute); // a record from before Rests and ties: Mute note
     clamp(d);
     s = d;
     return true;
@@ -1014,6 +1028,8 @@ void degreeName(uint8_t root, uint8_t scale, const Chord& chord, char* out, size
 uint8_t timeNames = 0;
 
 const char* const kTimeNamesTexts[2] = { "Fractions", "Triplet, dotted" };
+
+const char* const kRestsTexts[2] = { "Mute note", "Move note" };
 
 const char* const kBarLengthTexts[kMaxBarLength + 1] = {
     "Metronome", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",

@@ -245,6 +245,31 @@ def test_ui(axf: Path) -> None:
     bad = matches(u, buf, 0, 0, 16, w2, 3, before)
     check(not bad, "(c) a jog on Root rewrites the region from the copy", "; ".join(bad[:4]))
 
+    # Project Settings' Rests and ties (Settings::rests, its last byte: arpfill.h) with a rhythm of
+    # play, rest, play, play: Move note gives every note of the order, as the model does
+    st = m.elf.symbols.get("_ZN4mods7arpfill8settingsE")
+    RESTS, RHYTHM_LENGTH, LEVEL = 163, 64, 65      # offsetof(Settings, ...) in arpfill.h's order
+    check(st is not None and st.size == 164, "(c) Settings is 164 bytes, Rests and ties at 163",
+          str(st.size if st else None))
+    if st is not None and st.size == 164:
+        m.write(st.addr + RHYTHM_LENGTH, bytes([4]))
+        m.write(st.addr + LEVEL, bytes([100, 0, 100, 100]))
+        m.write(st.addr + RESTS, bytes([1]))
+        u.jog(1)
+        u.jog(-1)       # a rewrite, Root D4 again
+        wm = expect(model.Settings(root=50, rhythm=[100, 0, 100, 100], rests="Move note"), 16)
+        bad = matches(u, buf, 0, 0, 16, wm, 3, before)
+        check(not bad and wm != expect(model.Settings(root=50, rhythm=[100, 0, 100, 100]), 16),
+              "(c) Rests and ties Move note: the firmware's fill is the model's (and not Mute note's)",
+              "; ".join(bad[:4]))
+        m.write(st.addr + RESTS, bytes([0]))
+        m.write(st.addr + RHYTHM_LENGTH, bytes([1]))
+        m.write(st.addr + LEVEL, bytes([100]))
+        u.jog(1)
+        u.jog(-1)
+        bad = matches(u, buf, 0, 0, 16, w2, 3, before)
+        check(not bad, "(c) back to Mute note and Straight: the arp as before", "; ".join(bad[:4]))
+
     u.button(5)         # Timing
     u.button(0)
     u.jog(6)            # Time 1/4: notes on steps 0, 4, 8, 12, OFFs on 2, 6, ...; 1, 3, 5 ... empty

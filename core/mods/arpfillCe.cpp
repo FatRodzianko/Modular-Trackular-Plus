@@ -1389,9 +1389,9 @@ class cArpFillRow : public cDisplayControl
         for (uint8_t n = 0; n < length; n++) // ties and rests
         {
             const uint8_t v = settings.level[n];
-            if (v == kTie)
+            if (v == kTie) // a gray bar at the foot of its own box, where a rest's dot sits (the user's choice)
             {
-                rect(cellX(n) - 6, cellY(n) + 30, kCellW, 14, kGrey57);
+                rect(cellX(n) + 4, cellY(n) + kCellH - 14, kCellW - 14, 10, kGrey57);
             }
             else if (v == kRest)
             {

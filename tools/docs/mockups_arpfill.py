@@ -357,7 +357,7 @@ def rhythm_page() -> Screen:
             if inside:
                 v = CUSTOM_RHYTHM[n]
                 if v == TIE:
-                    s.rect(x - 6, y + cell_h - cell_h * 100 // 100 + 30, cell_w, 14, GREY_57)
+                    s.rect(x + 4, y + cell_h - 14, cell_w - 14, 10, GREY_57)  # a bar at the foot of its box
                 elif v == REST:
                     s.parts.append(f'<circle cx="{x + (cell_w - 6) / 2:g}" cy="{y + cell_h - 10:g}" r="3" fill="{GREY_57}"/>')
                 else:
@@ -403,6 +403,8 @@ def pattern_page() -> Screen:
     label(s, 4, "Order", EXAMPLE.order, kind2="lbl")
     common_buttons(s, "Pattern")
     s.frame(column_x(3), 423, COL - 1, 55)
+    # Arp Fill's blue line round the page, under the title bar (arpfillCe.cpp, border())
+    s.parts.append('<rect x="1.5" y="30.5" width="797" height="448" fill="none" stroke="#2F9BFF" stroke-width="3"/>')
     s.mark(OFFSET + 1, POS_Y + 27, TRACK_W - 2, STEP_H * 15 - 28)
     s.mark(2, 427, 796, 50)
     s.mark(560, 3, 236, 22)
@@ -448,9 +450,9 @@ def main() -> None:
           "Arp Fill's Pattern page while the pattern plays: the arp written in track 1, the settings below")
     write("arpfill-after.svg", per_bar_after(),
           "After Fill with Time 5/bar: five notes in 16 steps, placed with Micro-move, ended with OFF")
-    write("arpfill-bar.svg", config_screen("Arp Fill: Project Settings", 0, "Arp Fill", ["Bar length"],
-                                           ["Metronome"], 0),
-          "Config, Project Settings, Arp Fill: Bar length Metronome")
+    write("arpfill-bar.svg", config_screen("Arp Fill: Project Settings", 0, "Arp Fill",
+                                           ["Bar length", "Rests and ties"], ["Metronome", "Mute note"], 0),
+          "Config, Project Settings, Arp Fill: Bar length Metronome, Rests and ties Mute note")
     write("arpfill-names.svg", config_screen("Arp Fill: Config, Mods", 6, "Arp Fill", ["Arp Fill", "Time names"],
                                              ["On", "Fractions"], 1),
           "Config, Mods, Arp Fill: the switch for new projects, and Time names Fractions")

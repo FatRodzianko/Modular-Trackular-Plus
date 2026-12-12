@@ -53,6 +53,7 @@ void testVectors()
         s.velocity = static_cast<uint8_t>(*p++);
         s.place = static_cast<uint8_t>(*p++);
         s.seed = static_cast<uint16_t>(*p++);
+        s.rests = static_cast<uint8_t>(*p++);
         uint8_t bar = static_cast<uint8_t>(*p++);
         uint8_t length = static_cast<uint8_t>(*p++);
         s.chordCount = static_cast<uint8_t>(*p++);
@@ -229,6 +230,7 @@ void testRecord()
     s.chord[3].start = 2;
     s.barLength = 12;
     s.seed = 0xBEEF;
+    s.rests = restsMove;
     s.chords = kSavedProgression;
     strcpy(s.chordsName, "Verse");
     uint8_t buffer[kRecordSize];
@@ -238,7 +240,13 @@ void testRecord()
     uint8_t again[kRecordSize];
     encode(d, again);
     check(memcmp(buffer, again, kRecordSize) == 0, "the record round trip");
-    check(!decode(buffer, kRecordSize - 1, d), "a short record is refused");
+    check(d.rests == restsMove, "Rests and ties round trip");
+    check(decode(buffer, kRecordSizeV1, d) && d.rests == restsMute && d.seed == 0xBEEF,
+          "a record from before Rests and ties: the rest read, Mute note");
+    check(!decode(buffer, kRecordSizeV1 - 1, d), "a short record is refused");
+    buffer[kRecordSize - 1] = 7;
+    check(decode(buffer, kRecordSize, d) && d.rests == restsMute, "Rests and ties out of range: Mute note");
+    buffer[kRecordSize - 1] = restsMove;
     buffer[0] = 200;   // root out of range
     buffer[5] = 99;    // time out of range
     decode(buffer, kRecordSize, d);
@@ -259,6 +267,34 @@ void testRecord()
     encode(settings, again);
     encode(s, buffer);
     check(memcmp(buffer, again, kRecordSize) == 0, "load gives back what was stored");
+}
+
+// The user page's example: C E G up, 16 steps at 1/16, rhythm x - x x x _ - x x - x _ _ - x x
+void testRests()
+{
+    Settings s;
+    s.root = 48;   // C4
+    s.scale = 2;   // Major
+    s.gate = kHold;
+    const uint8_t levels[16] = { 100, kRest, 100, 100, 100, kTie, kRest, 100, 100, kRest, 100, kTie, kTie, kRest, 100, 100 };
+    s.rhythmLength = 16;
+    memcpy(s.level, levels, 16);
+    Written out[16];
+    auto notes = [&](const char* name, const int8_t* want) {
+        fill(s, 16, 16, out);
+        bool same = true;
+        for (uint8_t i = 0; i < 16; i++)
+        {
+            same = same && out[i].note == want[i];
+        }
+        check(same, name);
+    };
+    const int8_t C = 48, E = 52, G = 55, x = kNoteEmpty;
+    const int8_t mute[16] = { C, x, G, C, E, x, x, E, G, x, E, x, x, x, G, C };
+    const int8_t move[16] = { C, x, E, G, C, x, x, E, G, x, C, x, x, x, E, G };
+    notes("Mute note: a rest or tie uses up its note", mute);
+    s.rests = restsMove;
+    notes("Move note: the next note that plays takes it", move);
 }
 
 void testFiles()
@@ -377,6 +413,7 @@ int main()
     testPresets();
     testAddDelete();
     testRecord();
+    testRests();
     testFiles();
     testCases();
     testNames();

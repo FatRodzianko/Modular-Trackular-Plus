@@ -325,7 +325,8 @@ vectors it generates (section 12.1).
 5. The slot's place in the cycle counts from the chord's start: each chord change starts the order
    again, from the chord's Start note (decision 6). Slot j of a chord plays cycle note
    (Start - 1 + j) mod the cycle's length.
-6. Every slot uses up its note, whatever the rhythm says (decision 5).
+6. Every slot uses up its note, whatever the rhythm says (decision 5), unless Project Settings'
+   Rests and ties is Move note: then only a slot that plays moves the order on (decision 7).
 7. A note outside 0-127 moves by octaves into range.
 
 ### 6.4 The rhythm
@@ -427,7 +428,7 @@ preview leaves the preview in the Workspace, not in the project, as with any uns
 ### 8.3 `mods.bin`
 
 `Mod::arpfill = 18` (the next free id), record id 19, version 1, per project like every mod's
-settings. Layout, little-endian, 160 bytes (`kRecordSize`):
+settings. Layout, little-endian, 161 bytes (`kRecordSize`; 160 before Rests and ties, `kRecordSizeV1`, still read):
 
 | Bytes | What |
 |---|---|
@@ -451,6 +452,7 @@ settings. Layout, little-endian, 160 bytes (`kRecordSize`):
 | 32 | Custom rhythm instruments (0 Default, else CE's instrument + 1) |
 | 16 | The saved progression's name, when Chords is 14 (shown until it's edited) |
 | 16 | The saved rhythm's name, when Rhythm is 13 |
+| 1 | Rests and ties (0 Mute note, 1 Move note), from 2026-12-12; a 160-byte record reads as Mute note |
 
 A missing or damaged record gives the defaults (section 5), with Root and Scale from the project.
 Unknown values clamp. The project keeps its own copy of the progression and rhythm, so a project
@@ -507,7 +509,7 @@ rig's per-call counts at build:
 
 | Page | What it draws | Bound |
 |---|---|---|
-| Rhythm | 32 cells: background, bar or dot or tie line, number | about 3 KB |
+| Rhythm | 32 cells: background, bar or dot or tie bar, number | about 3 KB |
 | Chords, Chord Arp | 8 boxes: background, number, steps, numeral, the notes as one text, the order line | about 2.8 KB |
 
 With the labels (about 1.2 KB) and, on the Chords page, three shortened lists, a frame must stay
@@ -692,6 +694,14 @@ Answered by the user on 2026-12-10:
 3. **What a bar is:** the metronome's bar, with a Bar length setting of its own (5.7).
 4. **Own progressions and rhythms:** a library on the card that every project can use (8.4).
 5. **Rests and ties** use up their note of the order.
+
+Added by the user on 2026-12-12:
+
+7. **Rests and ties setting:** Project Settings → Arp Fill → Rests and ties. Mute note (the default,
+   decision 5, as the MIDIcake ARP's Rhythm Pattern) or Move note (as Logic's Arpeggiator grid: the
+   note moves to the next step that plays). One byte at the end of the project's record; a record
+   without it reads as Mute note. The order still restarts at each chord (decision 6): the user
+   chose not to make that a setting.
 6. **Arp start:** the order restarts at each chord, counted from the first filled step. Each chord can
    also have its own Order and Start note; by default every chord uses the Notes page's Order from
    its first note (5.3).

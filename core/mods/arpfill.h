@@ -73,6 +73,14 @@ enum Place : uint8_t
     placeSnap
 };
 
+// Project Settings' Rests and ties: a rest or tie uses up its note of the order (Mute note), or the
+// next note that plays takes it (Move note)
+enum Rests : uint8_t
+{
+    restsMute,
+    restsMove
+};
+
 // Where Chords and Rhythm came from: the project's own, a ready-made one, or the library's
 constexpr uint8_t kCustom = 0;
 constexpr uint8_t kProgressions = 13;   // ready-made, 1-13
@@ -112,6 +120,7 @@ struct Settings
     uint8_t instrument[kMaxRhythm] = {}; // 0 = the fill's instrument, else CE's instrument + 1
     char chordsName[kNameSize] = {};  // the saved progression's, with chords kSavedProgression
     char rhythmName[kNameSize] = {};  // the saved rhythm's, with rhythm kSavedRhythm
+    uint8_t rests = restsMute;  // Project Settings' Rests and ties
 };
 
 // ---- the rules ---------------------------------------------------------------------------------
@@ -199,9 +208,11 @@ void clamp(Settings& s);
 
 // ---- the record and the library files ----------------------------------------------------------
 
-constexpr size_t kRecordSize = 15 + kMaxChords * 6 + 1 + 2 * kMaxRhythm + 2 * (kNameSize - 1);
+// Rests and ties is the last byte; a record without it (kRecordSizeV1, before it) reads as Mute note
+constexpr size_t kRecordSizeV1 = 15 + kMaxChords * 6 + 1 + 2 * kMaxRhythm + 2 * (kNameSize - 1);
+constexpr size_t kRecordSize = kRecordSizeV1 + 1;
 size_t encode(const Settings& s, uint8_t* out); // kRecordSize bytes
-bool decode(const uint8_t* data, size_t length, Settings& s);
+bool decode(const uint8_t* data, size_t length, Settings& s); // kRecordSize or kRecordSizeV1 bytes
 
 // A library file: magic, version, a spare byte, then the progression (count, chords) or the rhythm (length,
 // levels and instruments).
@@ -229,6 +240,7 @@ bool writeTimeNames(Store& config, uint8_t value);
 // Config's lists
 extern const char* const kTimeNamesTexts[2];
 extern const char* const kBarLengthTexts[kMaxBarLength + 1]; // "Metronome", "1" .. "64"
+extern const char* const kRestsTexts[2];                      // "Mute note", "Move note"
 
 // ---- the project's settings --------------------------------------------------------------------
 

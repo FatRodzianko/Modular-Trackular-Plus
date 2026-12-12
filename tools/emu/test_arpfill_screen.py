@@ -34,6 +34,10 @@ SCREEN = (0, 0, 800, 480)
 BORDER_BLUE = 0x2F9BFF                            # the Pattern page's border (kBorderBlue)
 BORDER_EDGES = ((0, 29, 800, 32), (0, 477, 800, 480), (0, 32, 3, 477), (797, 32, 800, 477))  # under the title bar
 BORDER_PIXELS = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in BORDER_EDGES)
+TIE_GRAY = 0x575757                               # a tie's bar (kGrey57); rests' dots and numbers too
+TIE_BOX = (57, 66, 100, 206)                      # step 2's box (cellX(1), cellY(1), kCellW - 6, kCellH)
+TIE_GAP = (51, 66, 57, 206)                       # the gap between steps 1 and 2
+TIE_PIXELS = 35 * 10                              # kCellW - 14 by 10
 
 failures = 0
 
@@ -164,6 +168,20 @@ def run(axf: Path, source: Path, out: Path) -> None:
     check(any("Arp Fill: Rhythm" in t for t in rhythm.strings()), "More: Arp Fill: Rhythm")
     cells = rhythm.count_color(0x080808, LISTS) + rhythm.count_color(0xFFFFFF, LISTS)
     check(cells > 2000, "the step boxes are drawn (Arp Fill's own control)", f"{cells} pixels")
+
+    # A tie is a gray bar at the foot of its own box, 35 x 10, and nothing in the gap before it
+    u.press(BUTTON[1])                       # Length: Straight is 1 step long
+    u.jog(15)                                # 16
+    u.press(BUTTON[2])                       # Step
+    u.jog(1)                                 # step 2
+    u.press(BUTTON[3])                       # Level
+    u.jog(20)                                # up to its end: Tie
+    tie = shot("5b_rhythm_tie")
+    check("Tie" in labels(tie), "Level reads Tie on step 2", str(labels(tie)))
+    in_box = tie.count_color(TIE_GRAY, TIE_BOX)
+    in_gap = tie.count_color(TIE_GRAY, TIE_GAP)
+    check(in_box == TIE_PIXELS and in_gap == 0, "the tie is a bar at the foot of step 2's box, inside it",
+          f"{in_box} of {TIE_PIXELS} pixels in the box, {in_gap} in the gap before it")
 
     u.press(BUTTON[5])
     library = shot("6_library")

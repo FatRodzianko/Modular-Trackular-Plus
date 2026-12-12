@@ -3,7 +3,7 @@
 (arpfill_model.py) writes for each, for the firmware's host test (test_arpfill.cpp) to match.
 
 Each vector is a run of int16 values: root, scale, octaves, order, time, gate, velocity, place, seed,
-bar, length, chord count, then each chord's degree, type, inversion, steps, order (0 Same, else 1 +
+rests (0 Mute note, 1 Move note), bar, length, chord count, then each chord's degree, type, inversion, steps, order (0 Same, else 1 +
 order) and start (0-based), the rhythm's length, its levels, its instruments (0 the fill's, else
 instrument + 1), then the steps written: count, and each step's index, note, m, V, q and instrument
 (-1 for none). The list ends with -32768.
@@ -50,14 +50,14 @@ def random_settings(rng: random.Random) -> tuple[Settings, int, int]:
                  gate=rng.choice([101, 5, 25, 50, 75, 100, rng.randrange(1, 21) * 5]),
                  velocity=rng.choice([None, 100, rng.randrange(1, 101)]), rhythm=levels,
                  instruments=instruments, place=rng.choice(["Exact", "Exact", "Snap"]),
-                 seed=rng.randrange(1, 32768))
+                 seed=rng.randrange(1, 32768), rests=rng.choice(["Mute note", "Move note"]))
     length = rng.choice([16, 64, 128, rng.randrange(1, 129)])
     return s, length, bar
 
 
 def encode(s: Settings, length: int, bar: int) -> list[int]:
     v = [s.root, s.scale, s.octaves, ORDERS.index(s.order), time_index(s.time), s.gate,
-         0 if s.velocity is None else s.velocity, 0 if s.place == "Exact" else 1, s.seed, bar, length,
+         0 if s.velocity is None else s.velocity, 0 if s.place == "Exact" else 1, s.seed, 0 if s.rests == "Mute note" else 1, bar, length,
          len(s.chords)]
     for c in s.chords:
         v += [c.degree, TYPE_NAMES.index(c.type), c.inversion, c.steps,

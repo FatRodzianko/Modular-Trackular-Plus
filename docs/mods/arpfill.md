@@ -152,7 +152,7 @@ Each chord starts its order again when it begins, from its Start note.
 ![Arp Fill's Rhythm page: a 16-step Custom rhythm of hits, rests and ties; step 5 selected, Level 100%, Instr MIDI 2](img/arpfill-rhythm.svg)
 
 *The Rhythm page. Each box is one note of the arp. A bar is a note that plays, as loud as its
-height; a dot is a rest; a gray line is a tie. Steps 5 and 9 play instrument M02 (MIDI 2), shown
+height; a dot at the bottom is a rest; a gray bar at the bottom is a tie. Steps 5 and 9 play instrument M02 (MIDI 2), shown
 under their numbers; the others use the fill's instrument. Step 5 is selected, with Instr chosen.
 Marked: the page.*
 
@@ -170,7 +170,8 @@ starts from it, and Rhythm then shows **Custom**.
   instrument can't play, so those steps use the fill's instrument there.
 
 A rest or a tie still uses up its note of the arp: the order keeps its place, and the rhythm only
-chooses which notes sound.
+chooses which notes sound. To have every note of the order play instead, set **Rests and ties** to
+**Move note** (see [Config settings](#config-settings)).
 
 ## Library: save for every project
 
@@ -238,12 +239,17 @@ Length, Micro-move and Volume FX, which it removes since they would change its n
 
 ## Config settings
 
-![Config, Project Settings, Arp Fill: Bar length Metronome](img/arpfill-bar.svg)
+![Config, Project Settings, Arp Fill: Bar length Metronome, Rests and ties Mute note](img/arpfill-bar.svg)
 
-*Config → Project Settings → Arp Fill. Marked: the group and its setting.*
+*Config → Project Settings → Arp Fill. Marked: the group and its settings.*
 
 - **Bar length**: the bar that **N/bar** and a new chord's Steps use. **Metronome** (the default)
   is the metronome's bar: 16 steps at 4/4, 12 at 3/4. Or set 1 to 64 steps, for this project only.
+- **Rests and ties**: what a rest or a tie does to the order. **Mute note** (the default): it uses
+  up its note, and the order goes on past it. **Move note**: the next note that plays takes it, so
+  every note of the order plays. With C E G going up and the rhythm play, rest, play, play: Mute
+  note plays C, G, C; Move note plays C, E, G. For this project only; it changes the next fill, not
+  notes already written.
 
 ![Config, Mods, Arp Fill: Arp Fill On, Time names Fractions](img/arpfill-names.svg)
 
@@ -273,6 +279,7 @@ All of them are on Arp Fill's pages and saved with the project, as are its progr
 | Chord Arp | each chord's Order, Start | Same and the seven orders; its notes | Same, the first note |
 | Rhythm | Length, each step's Level and Instr | 1 to 32; Rest, 10% to 100%, Tie; Default or any instrument | Straight |
 | Project Settings | Bar length | Metronome, 1 to 64 steps | Metronome |
+| Project Settings | Rests and ties | Mute note, Move note | Mute note |
 | Config → Mods | Time names (whole unit) | Fractions, Triplet, dotted | Fractions |
 
 ## The ready-made progressions and rhythms

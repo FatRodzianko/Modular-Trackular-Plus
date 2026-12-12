@@ -228,6 +228,12 @@ const char arpfillBarDesc[] = { "The bar Arp Fill counts in: for N/bar and a cho
 const strItemTypeListTextWithAction arpfillBarSetup{ &mods::arpfill::settings.barLength, mods::arpfill::kMaxBarLength + 1,
                                                      mods::arpfill::kBarLengthTexts, mods::projectSettingEdited };
 cMenuItem melArpfillBar(menuProjectArpfill, "Bar length", arpfillBarDesc, menuTypeItemListTextWithAction, &arpfillBarSetup);
+const char arpfillRestsDesc[] = { "Mute note: a rest or tie uses up its note, and the order goes on past it. "
+                                  "Move note: the next note that plays takes it, so every note of the order "
+                                  "plays. Used for the next fill. " };
+const strItemTypeListTextWithAction arpfillRestsSetup{ &mods::arpfill::settings.rests, 2, mods::arpfill::kRestsTexts,
+                                                       mods::projectSettingEdited };
+cMenuItem melArpfillRests(menuProjectArpfill, "Rests and ties", arpfillRestsDesc, menuTypeItemListTextWithAction, &arpfillRestsSetup);
 #endif
 
 #if MT_HAS_HUMANIZE // MT: Project Settings -> Humanize
