@@ -22,10 +22,12 @@
 #include "FT812.h"
 #include "core/interfaceDefs.h"
 #include "core/interfacePopups.h"
+#include "core/titleBar.h"
 #include "display.h"
 #include "displayControls.h"
 #include "fileManager.h"
 #include "mtPadBoard.h"
+#include "mtPadsBacklight.h"
 #include "mtSequencer.h"
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
@@ -679,7 +681,7 @@ void buildTextRows()
     chordOrderRows[0] = "Same";
     for (uint8_t i = 0; i < kOrders; i++)
     {
-        chordOrderRows[1 + i] = orderName(i);
+        chordOrderRows[1 + i] = orderName(1 + i); // orderName takes a chord's order: 0 Same, 1 + Order
     }
     for (uint8_t i = 0; i < kMaxChords; i++)
     {
@@ -768,7 +770,7 @@ void describe(Item item, uint8_t c, Column& col)
             break;
         case itOrder:
             col.title = "Order";
-            col.value = orderName(settings.order);
+            col.value = orderName(1 + settings.order);
             col.rows = &chordOrderRows[1];
             col.count = kOrders;
             col.at = settings.order;
@@ -1188,6 +1190,7 @@ constexpr uint32_t kGrey57 = 0x575757;
 constexpr uint32_t kGrey77 = 0x777777;
 constexpr uint32_t kWhite = 0xFFFFFF;
 constexpr uint32_t kBlack = 0x000000;
+constexpr uint32_t kBorderBlue = 0x2F9BFF; // the Pattern page's border, the user's choice
 
 // The display list is counted against the frame's 8,172 bytes (CLAUDE.md), so the rectangles go
 // in one RECTS block, between beginRects() and API_END(), with a colour word only where it changes,
@@ -1264,6 +1267,10 @@ class cArpFillRow : public cDisplayControl
         {
             stepRow();
         }
+        else if (page == pagePattern)
+        {
+            border();
+        }
     }
 
   private:
@@ -1278,6 +1285,20 @@ class cArpFillRow : public cDisplayControl
             API_VERTEX2F(cx, 463);
             API_VERTEX2F(cx, 463);
         }
+        API_END();
+    }
+
+    // The Pattern page looks like CE's pattern screen: a 3 pixel line round it says it's still Arp Fill's.
+    // It starts under the title bar's line (y 28): CE makes the title bar's controls at boot, so they're
+    // drawn after this one, over it. Under it, nothing covers the line (gPatternEdit.cpp).
+    void border()
+    {
+        constexpr int16_t top = 29;
+        beginRects();
+        rect(0, top, 800, 3, kBorderBlue);
+        rect(0, 477, 800, 3, kBorderBlue);
+        rect(0, top, 3, 480 - top, kBorderBlue);
+        rect(797, top, 3, 480 - top, kBorderBlue);
         API_END();
     }
 
@@ -1471,10 +1492,34 @@ void showFrame()
     display.refreshControl(e.frameControl);
 }
 
+// The pads: on Root, the root's pads lit as CE lights a step's note (lightUpPadBoard), and none
+// elsewhere, as only Root takes a pad. Otherwise CE's light for the note under the cursor stays from
+// before Arp Fill opened. finish() gives the pads back to CE.
+void lightPads()
+{
+    padsBacklight.clearGlobalPads(1, 1, 0);
+    if (dialog != dialogNone || kItems[page][column] != itRoot)
+    {
+        return;
+    }
+    uint8_t lit[interfacePadsCount];
+    if (mtPadBoard.countPadsWithNote(static_cast<int8_t>(settings.root), lit))
+    {
+        for (uint8_t i = 0; i < interfacePadsCount; i++)
+        {
+            if (lit[i])
+            {
+                padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, i);
+            }
+        }
+    }
+}
+
 void showPage()
 {
     cPatternEditor& e = editor();
     hideFillControls();
+    lightPads();
     for (uint8_t i = 0; i < 8; i++) // as CE's Fill sets them; the name keyboard changes them
     {
         display.setControlStyle(e.label[i],
@@ -1543,8 +1588,10 @@ void showPage()
         framePlaces[c][3] = static_cast<uint16_t>(fh);
 
         display.setControlText(e.label[c], col.title);
-        display.setControlText2(e.label[c], col.button ? "" : col.value);
-        display.setControlValue(e.label[c], 0);
+        // cLabel draws its second line only with a value of 1 or more (label.cpp), as CE's Fill sets it
+        const bool second = !col.button && col.value != nullptr && col.value[0] != 0;
+        display.setControlText2(e.label[c], second ? col.value : "");
+        display.setControlValue(e.label[c], second ? 1 : 0);
         display.setControlColors(e.label[c], col.enabled ? display.getTheme().activeLabelsColors
                                                          : display.getTheme().inactiveLabelsColors);
         display.refreshControl(e.label[c]);
@@ -1575,9 +1622,15 @@ void showPage()
         e.trackerPattern.popupMode &= ~1;
         display.setControlShow(e.patternControl);
         e.refreshPattern();
+        if (mtConfig.general.patternInfo == 0) // CE's title bar is shown (showTitleBar)
+        {
+            e.titleBar->setRightLabel("Arp Fill");
+            e.titleBar->showRightLabel(true);
+        }
     }
     else
     {
+        e.showActualParamOnBar(true); // CE's own right label on the other pages
         display.setControlText(e.patternPopupTitleLabel, kPageTitles[page]);
         display.setControlShow(e.patternPopupLabel);
         display.setControlShow(e.patternPopupTitleLabel);
@@ -1930,6 +1983,8 @@ void finish(bool keep, bool restartScreen)
     e.fillState = 0;
     e.selectedPlace = -1;
     e.hideFillPopup();
+    e.lightUpPadBoard(); // the pads back to CE's (lightPads)
+    e.showActualParamOnBar(true); // the title bar's right label back to CE's (showPage)
     display.setControlShow(e.patternControl);
     if (restartScreen)
     {
@@ -1950,10 +2005,9 @@ void createControl()
 {
     memset(listsBytes, 0, sizeof(listsBytes));
     memset(valueTexts, 0, sizeof(valueTexts));
-    if (rowControl >= 0)
-    {
-        return;
-    }
+    // Every time: leaving the Pattern screen deletes all its controls, this one with them
+    // (Interface::deactivateModule -> cDisplay::destroyModulesControls), and the slot goes to another
+    // control. Kept from before, the handle would show and hide that one and draw nothing of ours.
     strControlProperties prop;
     prop.x = 0;
     prop.y = 0;

@@ -118,6 +118,15 @@ class Ui:
                                 "_ZN14cPatternEditor14refreshPattern", "_ZN8cDisplay18synchronizeRefresh")):
                 if m.elf.symbols[name].is_func:
                     m.stub_function(m.addr(name), lambda mm: 0)
+        # The pads' lights: the real boot gives padsBacklight its Leds (test_arpfill_screen.py boots); this
+        # rig doesn't, so they're caught: (kind, pad) for each set, ("clear",) for a clear
+        self.lights: list[tuple] = []
+        for name, sy in m.elf.symbols.items():
+            if name.startswith("_ZN16cMtPadsBacklight") and sy.is_func:
+                kind = "back" if "setBackLayer" in name else "front" if "setFrontLayer" in name else \
+                    "clear" if "clearGlobalPads" in name else None
+                m.stub_function(sy.addr, lambda mm, k=kind: self.lights.append((k, mm.arg(3))) if k else None)
+        m.stub_function(m.addr("_ZN14cPatternEditor15lightUpPadBoardEv"), lambda mm: self.lights.append(("ce", 0)))
         m.call(m.addr("_GLOBAL__sub_I__ZN4mods4initEP10FileSystem"))
         self.sd = FakeSd(m)
         m.call(m.addr("_ZN4mods4initEP10FileSystem"), self.sd.obj)
@@ -212,7 +221,17 @@ def test_ui(axf: Path) -> None:
     r.put(0, 0, 3, fx=(FX_CHANCE, 40), fx2=(FX_VOLUME, 30))
     original = r.image(0)
     u.s.set_track(0)
+    # the pads laid out as a new project's (Chromatic, offset 11, root C3), as Project Settings does
+    pad_note = next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard14getNoteFromPad"))
+    board = m.addr("mtPadBoard")
+    m.call(next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard11setPadNotes")), board, 0, 11, 24)
+    u.lights.clear()
     check(u.open(), "(a) the button opens Arp Fill on the cursor's track")
+    # Root, the first column, takes a pad: its pads lit as CE lights a step's note, CE's own light cleared
+    root_pads = [p for p in range(48) if m.call(pad_note, board, p, 0) & 0xFF == 48]
+    lit = sorted(p & 0xFF for k, p in u.lights if k == "back")
+    check(("clear" in [k for k, _ in u.lights]) and lit == root_pads,
+          "(a) on Root the pads of the root (C4) are lit, and nothing else", f"lit {lit}, C4's pads {root_pads}")
     buf = 0 if r.image(0) != original else 1
     check(r.image(0) != original, "(a) the preview is written into the workspace pattern at once")
     before = original[tl.TRACK0 + 1: tl.TRACK0 + 1 + 16 * 8]
@@ -238,8 +257,10 @@ def test_ui(axf: Path) -> None:
     u.button(5, shift=True)  # and back to the Notes page, where the checks below start
 
     u.changed = 0
+    u.lights.clear()
     u.button(6)         # Cancel
     check(not u.is_open() and r.image(0) == original, "(c) Cancel puts the pattern back, byte for byte")
+    check(("ce", 0) in u.lights, "(c) closing gives the pads back to CE (lightUpPadBoard)", str(u.lights[-3:]))
     check(u.undo == 0 and u.changed == 1, "(c) Cancel stores no Undo revision and marks the pattern changed",
           f"undo {u.undo} changed {u.changed}")
 

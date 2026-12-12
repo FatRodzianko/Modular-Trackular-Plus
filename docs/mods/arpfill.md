@@ -198,11 +198,13 @@ used while the card is connected to a computer as USB storage.
 ![Arp Fill's Pattern page while the pattern plays: the arp in track 1, with Root, Chords, Time, Gate and Order on the bottom bar](img/arpfill-pattern.svg)
 
 *The Pattern page, playing. The arp is in track 1: the Verse progression in A minor, 1/16, Up-Down,
-Gate 50% written as Gate Length (`q 52`) in FX 1. Marked: the arp's steps, the bottom bar and the
-title.*
+Gate 50% written as Gate Length (`q 52`) in FX 1. Marked with dashes: the arp's steps, the bottom
+bar and the title. The solid blue line round the page, under the title bar, is Arp Fill's own.*
 
 The Pattern page shows the pattern with the arp in it, and five of the settings: **Root**,
-**Chords**, **Time**, **Gate** and **Order**. Change them here while the pattern plays.
+**Chords**, **Time**, **Gate** and **Order**. Change them here while the pattern plays. The blue line
+round the page and **Arp Fill** at the top right show that Arp Fill is still open: **Fill** keeps
+the arp, **Cancel** puts the track back.
 
 ## What Fill writes
 

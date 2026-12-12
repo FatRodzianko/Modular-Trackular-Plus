@@ -1,0 +1,212 @@
+# Modular-Trackular mods. SPDX-License-Identifier: MIT
+"""Arp Fill's pages as the unit draws them (screen_rig.py): the device test's project opened in the boot
+rig, the Pattern screen left and come back to, Arp Fill opened with the buttons a user presses, and every
+page drawn from the frame CE's display code sends. Each page is saved as a picture to compare with the
+mockups (docs/mods/img/arpfill-*.svg), and checked for what the user page's steps say is there.
+
+Arp Fill 1.0 failed on the unit in two ways no other rig could show (docs/mt/PAST_FAILURES.md): the
+labels' second lines (the values) weren't drawn, as cLabel draws one only with a value of 1 or more,
+and Arp Fill's own control (page dots, chord boxes, step boxes) was gone after the Pattern screen had
+been left once, as CE deletes its controls then and Arp Fill kept the old handle.
+
+    python tools/emu/test_arpfill_screen.py <axf> <source project> [<out folder>]
+
+The source project is read only (make_arpfill_test_projects.py copies it). Pictures go to
+<out folder>/<axf name>/, build/test_out/arpfill_screens by default.
+"""
+from __future__ import annotations
+
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import make_arpfill_test_projects as projects  # noqa: E402
+from screen_rig import ScreenRig  # noqa: E402
+
+REC, SHIFT, PATTERN, SONG = 28, 29, 22, 17       # interfaceButtonRec, Shift, Pattern, Song
+BUTTON = list(range(8))                          # interfaceButton0-7, under the screen
+LABELS = (0, 420, 800, 480)                      # the bottom row of labels
+DOTS = (500, 455, 600, 471)                      # Arp Fill's page dots, under More (kColumnWidth * 5 ...)
+LISTS = (0, 60, 800, 420)                        # the page between the title and the labels
+CHORD_ROW = (0, 60, 800, 192)                    # the chord boxes above the lists (kListY, kRowH)
+SCREEN = (0, 0, 800, 480)
+BORDER_BLUE = 0x2F9BFF                            # the Pattern page's border (kBorderBlue)
+BORDER_EDGES = ((0, 29, 800, 32), (0, 477, 800, 480), (0, 32, 3, 477), (797, 32, 800, 477))  # under the title bar
+BORDER_PIXELS = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in BORDER_EDGES)
+
+failures = 0
+
+
+def check(cond: bool, name: str, detail: str = "") -> None:
+    global failures
+    print(("PASS " if cond else "FAIL ") + name + (f" ({detail})" if detail else ""))
+    if not cond:
+        failures += 1
+
+
+class Ui:
+    def __init__(self, axf: Path, project: Path):
+        self.r = r = ScreenRig(str(axf))
+        r.card_from(project, project.name, workspace=False)
+        self.m = r.m
+
+    def loops(self, n: int = 4) -> None:
+        for _ in range(n):
+            self.r.loop()
+            self.r.interrupt()
+
+    def press(self, button: int, shift: bool = False) -> None:
+        if shift:
+            self.r.press(SHIFT)
+            self.loops(1)
+        self.r.press(button)
+        self.loops(2)
+        self.r.release(button)
+        if shift:
+            self.r.release(SHIFT)
+        self.loops(3)
+
+    def jog(self, value: int) -> None:
+        self.m.call(self.m.addr("_Z11onPotChangehs"), 0, value & 0xFFFF, max_insns=300_000_000)
+        self.loops(3)
+
+    def start(self, name: str) -> bool:
+        r = self.r
+        r.boot()
+        updates = [0]
+        r.watch(self.m.addr("_ZN14cPatternEditor6updateEv"), lambda mm: updates.__setitem__(0, updates[0] + 1))
+        for _ in range(3000):
+            self.loops(1)
+            if updates[0] > 5:
+                break
+        r.open_project(name)
+        before, quiet = len(r.sd.calls), 0
+        for _ in range(20000):
+            self.loops(1)
+            quiet = quiet + 1 if len(r.sd.calls) == before else 0
+            before = len(r.sd.calls)
+            if quiet > 200:
+                break
+        self.loops(20)
+        return updates[0] > 5
+
+
+def labels(frame) -> list[str]:
+    return [t for x, y, _, t, _ in frame.texts if LABELS[1] <= y < LABELS[3]]
+
+
+def right_title(frame) -> list[str]:
+    """The title bar's right label: the texts in its right half"""
+    return [t for x, y, _, t, _ in frame.texts if y < 28 and x >= 500]
+
+
+def run(axf: Path, source: Path, out: Path) -> None:
+    print(f"-- {axf.name} --")
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = projects.make(source, Path(tmp), "AF1 Arp", 0x40,
+                               [(0, 1, projects.switches(projects.MOD_ARPFILL))])
+        u = Ui(axf, folder)
+        if "_ZN4mods7arpfill4openEv" not in u.r.syms:
+            print(f"skip {axf.name}: no Arp Fill")
+            return
+        check(u.start("AF1 Arp"), "the project opens on the Pattern screen")
+    shots = out / axf.stem
+
+    def shot(name: str):
+        f = u.r.shoot()
+        f.save(shots / f"{name}.png")
+        return f
+
+    # Leave the Pattern screen and come back, as a user does before Arp Fill: CE deletes the screen's
+    # controls on the way out and makes them again on the way in
+    u.press(SONG)
+    u.press(PATTERN)
+    u.press(REC)
+    u.press(BUTTON[7])
+    u.press(BUTTON[7])
+    page3 = shot("0_pattern_page3")
+    check("Arp Fill" in labels(page3), "the Pattern screen's page 3 has Arp Fill", str(labels(page3)))
+    at = next((i for i in range(8) if any(abs(x - (100 * i + 50)) < 50 for x, y, _, t, _ in page3.texts
+                                          if t == "Arp Fill" and y >= LABELS[1])), 2)
+    u.press(BUTTON[at])
+
+    notes = shot("1_notes")
+    texts = labels(notes)
+    check(any("Arp Fill: Notes" in t for t in notes.strings()), "the title reads Arp Fill: Notes", str(notes.strings()[:12]))
+    check(notes.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(notes),
+          "no border and CE's own right label on the Notes page", str(right_title(notes)))
+    for title, value in (("Root", "C4"), ("Scale", "Chromatic"), ("Chords", None), ("Octaves", "1"), ("Order", "Up")):
+        check(title in texts and (value is None or value in texts),
+              f"the label {title} shows its value under it ({value})", str(texts))
+    check(notes.count_color(0x777777, DOTS) > 0 and notes.count_color(0x222222, DOTS) > 0,
+          "the page dots under More are drawn (Arp Fill's own control)")
+
+    u.press(BUTTON[5])
+    timing = shot("2_timing")
+    check(any("Arp Fill: Timing" in t for t in timing.strings()), "More: Arp Fill: Timing")
+    check("1/16" in labels(timing) and "50%" in labels(timing), "Time 1/16 and Gate 50% under their labels",
+          str(labels(timing)))
+
+    u.press(BUTTON[5])
+    chords = shot("3_chords")
+    check(any("Arp Fill: Chords" in t for t in chords.strings()), "More: Arp Fill: Chords")
+    boxes = chords.count_color(0x0A0A0A, CHORD_ROW)   # CE's lists have this grey too: only above them
+    check(boxes > 5000, "the chord boxes are drawn (Arp Fill's own control)", f"{boxes} pixels")
+
+    u.press(BUTTON[5])
+    arp = shot("4_chord_arp")
+    check(any("Arp Fill: Chord Arp" in t for t in arp.strings()), "More: Arp Fill: Chord Arp")
+    check(arp.count_color(0x0A0A0A, CHORD_ROW) > 5000, "the chord boxes are drawn on Chord Arp too")
+
+    u.press(BUTTON[5])
+    rhythm = shot("5_rhythm")
+    check(any("Arp Fill: Rhythm" in t for t in rhythm.strings()), "More: Arp Fill: Rhythm")
+    cells = rhythm.count_color(0x080808, LISTS) + rhythm.count_color(0xFFFFFF, LISTS)
+    check(cells > 2000, "the step boxes are drawn (Arp Fill's own control)", f"{cells} pixels")
+
+    u.press(BUTTON[5])
+    library = shot("6_library")
+    check(any("Arp Fill: Library" in t for t in library.strings()), "More: Arp Fill: Library")
+
+    u.press(BUTTON[5])
+    pattern = shot("7_pattern")
+    check("Root" in labels(pattern) and "C4" in labels(pattern), "the Pattern page's labels show their values",
+          str(labels(pattern)))
+    check("Arp Fill" in right_title(pattern), "the Pattern page's title bar reads Arp Fill at the right",
+          str(right_title(pattern)))
+    blue = pattern.count_color(BORDER_BLUE, SCREEN)
+    edges = sum(pattern.count_color(BORDER_BLUE, r) for r in BORDER_EDGES)
+    check(edges == BORDER_PIXELS and blue == edges, "the Pattern page has the blue border, whole, under the title bar",
+          f"{edges} of {BORDER_PIXELS} edge pixels, {blue} in all")
+
+    u.press(BUTTON[5])
+    back = shot("8_notes_again")
+    check(any("Arp Fill: Notes" in t for t in back.strings()), "More from the last page: back to Notes")
+    check(back.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(back),
+          "back on Notes: the border and the title are gone", str(right_title(back)))
+    u.press(BUTTON[5])
+    u.press(BUTTON[5])
+    u.press(BUTTON[5])
+    u.press(BUTTON[5])
+    u.press(BUTTON[5])
+    u.press(BUTTON[5])                       # round to the Pattern page again
+    u.press(BUTTON[6])                       # Cancel, from the Pattern page
+    after = shot("9_after_cancel")
+    check(after.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(after),
+          "Cancel from the Pattern page takes the border and the title away", str(right_title(after)))
+    print(f"  pictures in {shots}")
+
+
+def main() -> int:
+    if len(sys.argv) < 3:
+        print(__doc__)
+        return 2
+    out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).resolve().parents[2] / "build" / "test_out" / "arpfill_screens"
+    run(Path(sys.argv[1]), Path(sys.argv[2]), out)
+    print(f"{failures} failures")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

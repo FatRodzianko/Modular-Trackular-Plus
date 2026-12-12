@@ -7,8 +7,9 @@ From a project (read only), writes into "<out folder>"/Projects:
 
 - "AF1 Arp": every pattern 0x40 steps, track 1 holds one C4 on Synth 1 at step 0x00 (so Arp Fill takes
   Synth 1 as the track's instrument), the rest empty. All three parts ACD with its Init patch, 1 voice
-  each. Scale Major, Root note C, so Arp Fill opens on Root C4 and Scale Major. Arp Fill On in the
-  project's mods.bin; no Arp Fill record, so its settings are the defaults.
+  each. Project Settings' Scale, pad offset and Root note at CE's defaults (Chromatic, 11, C3: newProject's), so the pads
+  are laid out as on a new project and Arp Fill opens on Root C4 and Scale Chromatic (setProjectKey).
+  Arp Fill On in the project's mods.bin; no Arp Fill record, so its settings are the defaults.
 - "AF2 Lengths": the same with every pattern 0x10 steps, Variable Track Length On too, and track 1 of
   pattern 0x01 6 steps long (Trk Len 0x06).
 
@@ -28,8 +29,10 @@ import make_masterfx_test_project as mfx  # noqa: E402
 from make_masterfx_test_project import ce  # noqa: E402
 
 VALUES = 0x110                          # strMtValues in project.mt (sim_songstop.py)
-SCALE, ROOT = VALUES + 5, VALUES + 7    # padBoardScale, padBoardRootNote
-MAJOR = 2                               # scaleNames: Chromatic, Minor, Major, ...
+SCALE, OFFSET, ROOT = VALUES + 5, VALUES + 6, VALUES + 7  # padBoardScale, padBoardNoteOffset, padBoardRootNote
+CHROMATIC = 0                           # scaleNames: Chromatic, Minor, Major, ...
+C3 = 24                                 # padBoardRootNote: CE's default (fileManagerProject.cpp)
+NOTE_OFFSET = 11                        # padBoardNoteOffset: CE's default, the same place
 MOD_COUNT = 19                          # Mod::kCount
 MOD_TRACKLEN, MOD_ARPFILL = 12, 18
 TRACKLEN_RECORD = MOD_TRACKLEN + 1      # version 1: entries of (pattern number, 16 lengths)
@@ -68,7 +71,7 @@ def make(source: Path, out: Path, name: str, steps: int, records) -> Path:
     for f in list(folder.glob("*.bin")) + list(folder.glob("*.patch")):
         f.unlink()
     mt = bytearray(mfx.project_file((folder / "project.mt").read_bytes(), name, voices=(1, 1, 1), engine="ACD"))
-    mt[SCALE], mt[ROOT] = MAJOR, 0
+    mt[SCALE], mt[OFFSET], mt[ROOT] = CHROMATIC, NOTE_OFFSET, C3
     (folder / "project.mt").write_bytes(bytes(mt))
     (folder / "patterns").mkdir(exist_ok=True)
     data = pattern(steps)

@@ -230,6 +230,10 @@ def jobs_for(args, projects):
         # bit, page 2's Loop button, and the 1.2.0 slicethru.bin import (docs/mt/SLICETHRU_PORT_PLAN.md)
         jobs.append(Job("slicethru", e / "test_slicethru.py", mods, ref, args.project,
                         inputs=[mods, ref, Path(args.project)]))
+        # Arp Fill's pages as CE's display code draws them, after the Pattern screen was left once: the
+        # labels' values, its own control, every page saved as a picture (screen_rig.py)
+        jobs.append(Job("arpfill screen", e / "test_arpfill_screen.py", mods, args.project,
+                        inputs=[mods, Path(args.project)]))
         # The simulator (docs/mt/SIMULATOR_STAGE1.md): the whole firmware on a virtual clock, booting as
         # the unit boots with the audio interrupt on; then an 800 BPM song of 48 patterns that must play
         # through its pattern loads, with the card mods at work. Placeholder card timing: this compares

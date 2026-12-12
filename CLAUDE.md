@@ -38,7 +38,7 @@ Since CE's 9d6d10a, `cDisplay::buildControl` builds each control's display list 
 - A control's own list over 8 KB (`kFragmentWords`) is thrown away whole and draws nothing.
 - The lists of every control that exists, shown or hidden, share a 56 KB arena in SDRAM. A list that doesn't fit draws nothing.
 
-All three only add to `displayList::overflows`, which nothing shows; `lastMemoryUsed` is no longer set. Inside a control's `update()`, a coprocessor command with no MCU expansion is dropped (`displayList::droppedCommands`). The ones with an expansion are text, number, gradient, bitmap set-up and `API_BITMAP_ROTATE_270`. Draw with plain display-list words. The emulator rigs stub the `API_*` functions and count an upper bound per call; they don't run the MCU capture.
+All three only add to `displayList::overflows`, which nothing shows; `lastMemoryUsed` is no longer set. Inside a control's `update()`, a coprocessor command with no MCU expansion is dropped (`displayList::droppedCommands`). The ones with an expansion are text, number, gradient, bitmap set-up and `API_BITMAP_ROTATE_270`. Draw with plain display-list words. Most emulator rigs stub the `API_*` functions and count an upper bound per call; they don't run the MCU capture. `tools/emu/screen_rig.py` does: it draws the frames CE's display code sends in the boot rig, so a screen a mod changes can be checked as drawn, and after leaving and re-entering its screen (CE deletes a screen's controls when it's left; a handle kept from before points at another control).
 
 `controlStyle*` bits 0–29 are taken; only 30 and 31 are free.
 

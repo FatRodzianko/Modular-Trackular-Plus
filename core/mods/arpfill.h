@@ -185,7 +185,7 @@ const char* rhythmName(uint8_t n); // 0 is "Custom"
 const char* timeName(uint8_t time, bool noteNames);
 
 // The Order list's names, and a chord's ("Same", then these).
-const char* orderName(uint8_t order);
+const char* orderName(uint8_t order); // a chord's order: 0 Same, else 1 + Order
 const char* typeName(uint8_t type);
 
 // ---- edits on the Chords and Chord Arp pages ---------------------------------------------------
