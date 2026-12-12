@@ -61,8 +61,8 @@ in the Library. The examples on this page are made up.*
   [Chords](#chords-your-own-progression) page. Once you change it, Chords shows **Custom**.
 - **Octaves**: how many octaves the arp climbs, 1 to 4.
 - **Order**: the order the chord's notes play in. **Up**, **Down**, **Up-Down** and **Down-Up**
-  (the top and bottom notes play once at each turn), **Converge** (lowest, highest, then inwards),
-  **Diverge** (the reverse) and **Random**. Every chord plays in this order unless you give it its
+  (the top and bottom notes play once at each turn), **Converge** (lowest, highest, then inward),
+  **Diverge** (Converge played backward: from the middle outward) and **Random**. Every chord plays in this order unless you give it its
   own on the [Chord Arp](#chord-arp-each-chords-order-add-and-delete) page.
 
 ## Timing: the speed, the length of each note and the rhythm
