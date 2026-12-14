@@ -136,6 +136,9 @@ def jobs_for(args, projects):
         Job("resample", e / "test_resample.py", mods, ref, inputs=both),
         Job("pnemqol", e / "test_pnemqol.py", mods, ref, inputs=[mods, ref, ROOT / "build" / "Synths"]),
         Job("arpfill", e / "test_arpfill.py", mods, ref, inputs=both),
+        # CE's audio start against SAI1 as documented (sai_model.py): the fix's interrupt is set up and
+        # clears the start-up race; firmware from before the fix stays silent with the unit's reading
+        Job("sai start", e / "test_sai_start.py", mods, "--stock", MASTERFX_BEFORE, inputs=[mods, MASTERFX_BEFORE]),
         Job("sound rig", e / "test_sound_rig.py", mods, ref, inputs=both),
         # the simulator's clock on synthetic code, no firmware (docs/mt/SIMULATOR_STAGE1.md 2.4)
         Job("sim kernel", e / "test_sim_kernel.py"),
@@ -192,7 +195,7 @@ def jobs_for(args, projects):
                             inputs=[args.diag, projects["worst"]]))
     if projects:
         for label, folder in projects.items():
-            if label in ("tracklen", "synthfx", "synthfx hang"):
+            if label in ("tracklen", "synthfx", "synthfx hang", "arpfill"):
                 continue
             for firmware, axf in (("mods", mods), ("reference", ref)):
                 jobs.append(Job(f"boot {label} {firmware}", boot, axf, folder, "--blocks", 300, inputs=[axf, folder]))
@@ -234,6 +237,10 @@ def jobs_for(args, projects):
         # labels' values, its own control, every page saved as a picture (screen_rig.py)
         jobs.append(Job("arpfill screen", e / "test_arpfill_screen.py", mods, args.project,
                         inputs=[mods, Path(args.project)]))
+        # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
+        # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
+        jobs.append(Job("power-on sound arpfill", e / "test_power_on_sound.py", mods, *projects["arpfill"],
+                        inputs=[mods, *projects["arpfill"]]))
         # The simulator (docs/mt/SIMULATOR_STAGE1.md): the whole firmware on a virtual clock, booting as
         # the unit boots with the audio interrupt on; then an 800 BPM song of 48 patterns that must play
         # through its pattern loads, with the card mods at work. Placeholder card timing: this compares
@@ -270,7 +277,8 @@ def make_projects(source, parent):
     """The test projects, in a temporary folder: 8 voices held, and the worst case. Both with their effects.
     The third is the worst case with a track length on every track of every pattern, from a 1.2.0 tracklen.bin.
     The fourth is the worst case on PERC with Synth FX at its heaviest on every part. The fifth is one ACD
-    voice with GuardHang in FX1, the plugin that never returns."""
+    voice with GuardHang in FX1, the plugin that never returns. Last, Arp Fill's two device test projects."""
+    import make_arpfill_test_projects
     import make_masterfx_test_project as maker
     from test_tracklen import side_file
     short = maker.make(source, parent, "tracklen", keep_masterfx=True, worst=True)
@@ -280,7 +288,8 @@ def make_projects(source, parent):
             "worst": maker.make(source, parent, "worst", keep_masterfx=True, worst=True),
             "tracklen": short,
             "synthfx": maker.make_synthfx(source, parent),
-            "synthfx hang": maker.make_plugin_project(source, parent, maker.PLUGIN_LADDER[-1], "synthfx hang")}
+            "synthfx hang": maker.make_plugin_project(source, parent, maker.PLUGIN_LADDER[-1], "synthfx hang"),
+            "arpfill": make_arpfill_test_projects.make_all(Path(source), parent / "arpfill")}
 
 
 def main():

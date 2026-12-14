@@ -15,6 +15,13 @@ AUDIO_CORE_FLASH void enableAudioInterrupt()
     }
 }
 
+#ifdef MT_LOCKUP_RECORDER // MT: diagnostic builds log the count (core/mods/lockupRecorder.cpp)
+extern "C" uint32_t mtLockupAudioDisableCount()
+{
+    return s_audioIrqDisableCount;
+}
+#endif
+
 AUDIO_CORE_FLASH void disableAudioInterrupt()
 {
     NVIC_DisableIRQ(IRQn_Type::DMA0_DMA16_IRQn);

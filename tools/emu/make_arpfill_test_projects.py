@@ -13,6 +13,11 @@ From a project (read only), writes into "<out folder>"/Projects:
 - "AF2 Lengths": the same with every pattern 0x10 steps, Variable Track Length On too, and track 1 of
   pattern 0x01 6 steps long (Trk Len 0x06).
 
+Each part's six macro values are the Init patch's (ACD: all 0, read on the rig through
+Synth::initSynthPartMacrosValues). The source project's would stay otherwise: CE resets them only when a
+part opens without a Workspace patch, so a power-on after the first open played ACD with the source's
+macros, loud and noisy.
+
 The other mods' switches are Off in mods.bin. Side files (*.bin) of the source are removed, and the
 Workspace patches (*.patch), so each part opens on its engine's Init patch.
 """
@@ -39,6 +44,8 @@ TRACKLEN_RECORD = MOD_TRACKLEN + 1      # version 1: entries of (pattern number,
 SYNTH1 = 64
 C4 = 48                                 # mtNotes[48] is "C4" on the screen
 VOLUME = 60
+SLOT_MACROS, MACROS = 0x38, 6           # SynthPartSettings::macroValue[kSynthMacrosCount]
+ACD_INIT_MACROS = bytes(MACROS)         # ACD's Init patch: no bipolar macro, so each at kCCMinValue
 
 
 def mods_file(records) -> bytes:
@@ -72,6 +79,9 @@ def make(source: Path, out: Path, name: str, steps: int, records) -> Path:
         f.unlink()
     mt = bytearray(mfx.project_file((folder / "project.mt").read_bytes(), name, voices=(1, 1, 1), engine="ACD"))
     mt[SCALE], mt[OFFSET], mt[ROOT] = CHROMATIC, NOTE_OFFSET, C3
+    for part in range(3):
+        at = ce.SLOT_RECORDS + part * ce.SLOT_RECORD_SIZE + SLOT_MACROS
+        mt[at:at + MACROS] = ACD_INIT_MACROS
     (folder / "project.mt").write_bytes(bytes(mt))
     (folder / "patterns").mkdir(exist_ok=True)
     data = pattern(steps)
@@ -81,15 +91,19 @@ def make(source: Path, out: Path, name: str, steps: int, records) -> Path:
     return folder
 
 
+def make_all(source: Path, out: Path) -> list[Path]:
+    """Both projects, in out/Projects. tools/run_tests.py checks them with test_power_on_sound.py."""
+    lengths = bytes([1, 6]) + bytes(15)  # pattern 0x01: track 1 is 6 steps, the others the pattern's
+    return [make(source, out, "AF1 Arp", 0x40, [(0, 1, switches(MOD_ARPFILL))]),
+            make(source, out, "AF2 Lengths", 0x10, [(0, 1, switches(MOD_ARPFILL, MOD_TRACKLEN)),
+                                                  (TRACKLEN_RECORD, 1, lengths)])]
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
-    source, out = Path(sys.argv[1]), Path(sys.argv[2])
-    lengths = bytes([1, 6]) + bytes(15)  # pattern 0x01: track 1 is 6 steps, the others the pattern's
-    for folder in (make(source, out, "AF1 Arp", 0x40, [(0, 1, switches(MOD_ARPFILL))]),
-                   make(source, out, "AF2 Lengths", 0x10, [(0, 1, switches(MOD_ARPFILL, MOD_TRACKLEN)),
-                                                         (TRACKLEN_RECORD, 1, lengths)])):
+    for folder in make_all(Path(sys.argv[1]), Path(sys.argv[2])):
         print(f"wrote {folder}")
     return 0
 
