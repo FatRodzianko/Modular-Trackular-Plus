@@ -195,7 +195,7 @@ def jobs_for(args, projects):
                             inputs=[args.diag, projects["worst"]]))
     if projects:
         for label, folder in projects.items():
-            if label in ("tracklen", "synthfx", "synthfx hang", "arpfill"):
+            if label in ("tracklen", "synthfx", "synthfx hang") or label in POWER_ON_SOUND:
                 continue
             for firmware, axf in (("mods", mods), ("reference", ref)):
                 jobs.append(Job(f"boot {label} {firmware}", boot, axf, folder, "--blocks", 300, inputs=[axf, folder]))
@@ -239,8 +239,11 @@ def jobs_for(args, projects):
                         inputs=[mods, Path(args.project)]))
         # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
         # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
-        jobs.append(Job("power-on sound arpfill", e / "test_power_on_sound.py", mods, *projects["arpfill"],
-                        inputs=[mods, *projects["arpfill"]]))
+        # The same for every generator that puts parts on an engine's Init patch without patch files:
+        # make_masterfx_test_project.set_engine gives them the Init macros (2026-12-14)
+        for label in POWER_ON_SOUND:
+            jobs.append(Job(f"power-on sound {label}", e / "test_power_on_sound.py", mods, *projects[label],
+                            inputs=[mods, *projects[label]]))
         # The simulator (docs/mt/SIMULATOR_STAGE1.md): the whole firmware on a virtual clock, booting as
         # the unit boots with the audio interrupt on; then an 800 BPM song of 48 patterns that must play
         # through its pattern loads, with the card mods at work. Placeholder card timing: this compares
@@ -273,13 +276,24 @@ def jobs_for(args, projects):
     return jobs
 
 
+# The device test projects test_power_on_sound.py checks, by generator. "engines": one Init project per
+# engine of make_masterfx_test_project's ladders (OXIDE is in none); "dco6": E1-E3, the DCO6 set's
+# projects without patch files (E4 and E5 ship patches, made on the rig); "slicethru": SL1-SL4, whose
+# instruments 11 and 12 once named the template's sample, not their own, and played silence there
+POWER_ON_SOUND = ("arpfill", "pnemqol", "songloop", "engines", "dco6", "slicethru")
+
+
 def make_projects(source, parent):
     """The test projects, in a temporary folder: 8 voices held, and the worst case. Both with their effects.
     The third is the worst case with a track length on every track of every pattern, from a 1.2.0 tracklen.bin.
     The fourth is the worst case on PERC with Synth FX at its heaviest on every part. The fifth is one ACD
-    voice with GuardHang in FX1, the plugin that never returns. Last, Arp Fill's two device test projects."""
+    voice with GuardHang in FX1, the plugin that never returns. Last, the device test projects of POWER_ON_SOUND."""
     import make_arpfill_test_projects
+    import make_dco6_test_projects
     import make_masterfx_test_project as maker
+    import make_pnemqol_test_projects
+    import make_slicethru_test_projects
+    import make_songloop_test_projects
     from test_tracklen import side_file
     short = maker.make(source, parent, "tracklen", keep_masterfx=True, worst=True)
     (short / "mods.bin").unlink(missing_ok=True)
@@ -289,7 +303,14 @@ def make_projects(source, parent):
             "tracklen": short,
             "synthfx": maker.make_synthfx(source, parent),
             "synthfx hang": maker.make_plugin_project(source, parent, maker.PLUGIN_LADDER[-1], "synthfx hang"),
-            "arpfill": make_arpfill_test_projects.make_all(Path(source), parent / "arpfill")}
+            "arpfill": make_arpfill_test_projects.make_all(Path(source), parent / "arpfill"),
+            "pnemqol": make_pnemqol_test_projects.make_all(Path(source), parent / "pnemqol"),
+            "songloop": [make_songloop_test_projects.make(Path(source), parent / "songloop")],
+            "engines": [maker.make(source, parent / "engines", name, voices, engine=engine)
+                        for name, voices, _, engine in (maker.ENGINE_LADDER[:7] + maker.SYNTHS_LADDER[:2])],
+            "dco6": [maker.make(source, parent / "dco6", name, voices, engine="DCO6")
+                     for name, voices, values in make_dco6_test_projects.DCO6_LADDER if values is None],
+            "slicethru": make_slicethru_test_projects.make(Path(source), parent / "slicethru")}
 
 
 def main():

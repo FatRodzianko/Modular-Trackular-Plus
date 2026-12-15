@@ -19,6 +19,8 @@ From a project (read only), writes into "<out folder>"/Projects:
 PNEM QoL's own switches are the unit's (Mods/mods.cfg), so the steps turn them on in Config; mods.bin
 holds Synth FX's switch and slots (QOL1) or the Transpose record (QOL2, QOL3). Side files (*.bin) of the
 source are removed, and the Workspace patches (*.patch), so each part opens on its engine's Init patch.
+Each part's six macro values are that Init patch's (make_masterfx_test_project.set_engine): with the
+source's, every power-on after the first open played another sound (Synth 1 at 63,0,63,63,0,63).
 """
 from __future__ import annotations
 
@@ -93,7 +95,7 @@ def synth_mute(source: Path, out: Path) -> Path:
     name = "QOL1 synth mute"
     folder = fresh(source, out, name)
     mt = bytearray(mfx.project_file((folder / "project.mt").read_bytes(), name, voices=(4, 2, 2), engine="ACD"))
-    struct.pack_into("<i", mt, ce.SLOT_RECORDS + mfx.SLOT_TYPE, mfx.ENGINES.index("DIRT"))
+    mfx.set_engine(mt, 0, "DIRT")      # its Init macros too: a power-on keeps what project.mt stores
     for slot in range(3):
         struct.pack_into("<f", mt, ce.SLOT_RECORDS + slot * ce.SLOT_RECORD_SIZE + SLOT_GAIN, QUIET_DB)
     (folder / "project.mt").write_bytes(bytes(mt))
@@ -124,14 +126,18 @@ def tracks_project(source: Path, out: Path, name: str, max_tracks: int, in_scale
     return folder
 
 
+def make_all(source: Path, out: Path) -> list[Path]:
+    """The three projects, in out/Projects. tools/run_tests.py checks them with test_power_on_sound.py."""
+    return [synth_mute(source, out),
+            tracks_project(source, out, "QOL2 16 tracks", 16, True),
+            tracks_project(source, out, "QOL3 8 tracks", 8, False)]
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
-    source, out = Path(sys.argv[1]), Path(sys.argv[2])
-    for folder in (synth_mute(source, out),
-                   tracks_project(source, out, "QOL2 16 tracks", 16, True),
-                   tracks_project(source, out, "QOL3 8 tracks", 8, False)):
+    for folder in make_all(Path(sys.argv[1]), Path(sys.argv[2])):
         print(f"wrote {folder}")
     return 0
 
