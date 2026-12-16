@@ -27,7 +27,10 @@ from screen_rig import ScreenRig  # noqa: E402
 REC, SHIFT, PATTERN, SONG = 28, 29, 22, 17       # interfaceButtonRec, Shift, Pattern, Song
 DELETE = 27                                      # interfaceButtonDelete
 LIB = "Mods/Arp Fill"                            # the Library's folder on the card
-LONG_NAME = "arp-fill-save-v"                    # the name that ran over its column on the unit (diag11)
+LONG_NAME = "arp-fill-save-very long WWWW.+@x"   # 32 characters; 15 ran over their column on the unit (diag11)
+OTHER_NAME = "zz a name that is not selected.."  # 32 too
+LIST_CHARACTERS = 20                             # what the Library's lists show of a name that isn't selected
+                                                 # (showPage's lineTextLenMax); CE's list scrolls the selected one
 VALUE_WIDTH = 94                                 # a value's most pixels under its column (kColumnWidth - 6)
 BUTTON = list(range(8))                          # interfaceButton0-7, under the screen
 LABELS = (0, 420, 800, 480)                      # the bottom row of labels
@@ -295,6 +298,7 @@ def buttons_and_names(u: Ui, shot) -> None:
     u.press(BUTTON[5])                       # Library
     u.press(BUTTON[1])                       # Save, beside Chords
     m = u.m
+    u.r.sd.files[f"{LIB}/Chords/{OTHER_NAME}.afc"] = bytes(55)     # on the card, listed after the next save
     text = m.alloc(64, 4)
     m.write(text, LONG_NAME.encode() + b"\0")
     kb = next(sy.addr for n, sy in u.r.syms.items() if n.endswith("15keyboardManagerE"))
@@ -304,8 +308,12 @@ def buttons_and_names(u: Ui, shot) -> None:
     saved = shot("14_library_long_name")
     check(f"{LIB}/Chords/{LONG_NAME}.afc" in u.r.sd.files, "the long name is saved",
           str([p for p in u.r.sd.files if p.startswith(LIB)]))
-    check(LONG_NAME in saved.strings() and LONG_NAME not in labels(saved), "the list shows all of it, the label "
-          "under it doesn't", str(labels(saved)))
+    check(LONG_NAME in saved.strings(), "the list has the whole name of the selected one, which scrolls",
+          str(saved.strings()))
+    check(OTHER_NAME[:LIST_CHARACTERS] in saved.strings() and OTHER_NAME not in saved.strings(),
+          f"and the first {LIST_CHARACTERS} characters of the others", str(saved.strings()))
+    beside = {saved.pixel(x, y) for x in range(204, 396) for y in range(62, 120)}   # the Rhythms list, empty
+    check(len(beside) == 1, "neither runs into the Rhythms list", f"{len(beside)} colors there")
     check(any(t and LONG_NAME.startswith(t) for t in labels(saved)) and not too_wide(u, saved),
           "the label shows its start, cut to the column", f"{labels(saved)}, too wide: {too_wide(u, saved)}")
     check(frame_on(saved) == {0}, "the frame is on the Chords list, not on Save", str(frame_on(saved)))
@@ -321,11 +329,11 @@ def buttons_and_names(u: Ui, shot) -> None:
     u.press(DELETE)
     asked = shot("17_library_delete_key")
     check("Do you want to delete file:" in asked.strings() and LONG_NAME in asked.strings(),
-          "the Delete key on Library asks first", str(asked.strings()[-12:]))
+          "the Delete key on Library asks first, with the whole name", str(asked.strings()[-12:]))
     u.press(BUTTON[7])                       # Yes
     u.loops(30)
     gone = shot("18_library_deleted")
-    check(not [p for p in u.r.sd.files if p.startswith(LIB)] and frame_on(gone) == {0},
+    check([p for p in u.r.sd.files if p.startswith(LIB)] == [f"{LIB}/Chords/{OTHER_NAME}.afc"] and frame_on(gone) == {0},
           "Yes deletes it, and the frame stays on the Chords list",
           f"{[p for p in u.r.sd.files if p.startswith(LIB)]}, frame on {frame_on(gone)}")
     u.press(BUTTON[6])

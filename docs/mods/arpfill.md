@@ -38,7 +38,8 @@ Rhythm, Library and Pattern. **More** goes to the next one. On every page:
   first, as in Fill. Left and Right move between columns.
 - **Add**, **Save** and **Delete** are buttons: they act when you press them, and the red frame stays
   on the column you were on.
-- A name too long for its column is cut off under it. The Library's lists show the whole name.
+- A name too long for its column is cut off under it. In the lists, a long name scrolls while it's
+  selected; the Library shows the first 20 characters of the others.
 - **Cancel** closes Arp Fill and puts the steps back as they were.
 - **Fill** closes Arp Fill and keeps the arp.
 
@@ -190,8 +191,9 @@ ones appear at the end of the Chords list (Notes page) and the Rhythm list (Timi
 
 - **Chords**: the progressions saved on the card.
 - **Save** (next to Chords): saves the project's progression. Type a name with the keyboard, as for
-  a pattern name. To replace a saved one, select it first and keep its name: Arp Fill asks before it
-  replaces it.
+  a pattern name. A name can have up to 32 characters, as a project's can. To replace a saved one,
+  select it first and keep its name: Arp Fill asks before it replaces it. Capitals don't make a name
+  different: **verse** replaces **Verse**, after asking.
 - **Rhythms** and its **Save**: the same, for the rhythm.
 - **Delete**: deletes the selected name in the list with the red frame from the card, after asking.
   To delete a rhythm, select Rhythms first. The Tracker's **Delete** button does the same. Projects

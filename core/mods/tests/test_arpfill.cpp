@@ -232,7 +232,8 @@ void testRecord()
     s.seed = 0xBEEF;
     s.rests = restsMove;
     s.chords = kSavedProgression;
-    strcpy(s.chordsName, "Verse");
+    strcpy(s.chordsName, "A verse of thirty-two characters");
+    strcpy(s.rhythmName, "Funk 1");
     uint8_t buffer[kRecordSize];
     check(encode(s, buffer) == kRecordSize, "the record's size");
     Settings d;
@@ -241,9 +242,22 @@ void testRecord()
     encode(d, again);
     check(memcmp(buffer, again, kRecordSize) == 0, "the record round trip");
     check(d.rests == restsMove, "Rests and ties round trip");
-    check(decode(buffer, kRecordSizeV1, d) && d.rests == restsMute && d.seed == 0xBEEF,
+    check(kRecordSize == 193 && kRecordSizeV2 == 161 && kRecordSizeV1 == 160, "the three records' sizes");
+    check(strcmp(d.chordsName, "A verse of thirty-two characters") == 0 && strcmp(d.rhythmName, "Funk 1") == 0,
+          "names of up to 32 characters round trip");
+    // the records with 16-character names, as arpfill-diag12 and before wrote them
+    uint8_t old[kRecordSizeV2] = {};
+    memcpy(old, buffer, kRecordNamesAt);
+    memcpy(old + kRecordNamesAt, "Sixteen letters.", kOldNameLength);
+    memcpy(old + kRecordNamesAt + kOldNameLength, "Funk 1", 6);
+    old[kRecordSizeV2 - 1] = restsMove;
+    check(decode(old, kRecordSizeV2, d) && d.rests == restsMove && d.seed == 0xBEEF &&
+            strcmp(d.chordsName, "Sixteen letters.") == 0 && strcmp(d.rhythmName, "Funk 1") == 0,
+          "a record with 16-character names reads whole");
+    check(decode(old, kRecordSizeV1, d) && d.rests == restsMute && d.seed == 0xBEEF &&
+            strcmp(d.chordsName, "Sixteen letters.") == 0 && strcmp(d.rhythmName, "Funk 1") == 0,
           "a record from before Rests and ties: the rest read, Mute note");
-    check(!decode(buffer, kRecordSizeV1 - 1, d), "a short record is refused");
+    check(!decode(old, kRecordSizeV1 - 1, d) && !decode(buffer, kRecordSize - 1, d), "a short record is refused");
     buffer[kRecordSize - 1] = 7;
     check(decode(buffer, kRecordSize, d) && d.rests == restsMute, "Rests and ties out of range: Mute note");
     buffer[kRecordSize - 1] = restsMove;
@@ -321,10 +335,13 @@ void testFiles()
     rfile[4] = 9;
     check(!decodeRhythm(rfile, kRhythmFileSize, d), "an unknown version is refused");
 
-    check(validName("Verse") && validName("Chorus A") && validName("a-b_c 1"), "names that work");
-    check(!validName("") && !validName(" lead") && !validName("a/b") && !validName("x.afc") &&
-            !validName("12345678901234567"),
-          "names that don't: empty, a leading space, / and ., 17 characters");
+    check(validName("Verse") && validName("Chorus A") && validName("a-b_c 1") && validName("A.B") &&
+            validName("me@home") && validName("1+1") && validName(" lead") &&
+            validName("12345678901234567890123456789012"),
+          "names that work: what CE's keyboard types, up to 32 characters");
+    check(!validName("") && !validName("  ") && !validName("a/b") && !validName("a:b") && !validName("a*") &&
+            !validName("123456789012345678901234567890123"),
+          "names that don't: empty, only spaces, characters a file name can't have, 33 characters");
 }
 
 // ---- rules worth a direct look -----------------------------------------------------------------

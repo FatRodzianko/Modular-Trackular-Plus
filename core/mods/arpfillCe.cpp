@@ -209,6 +209,7 @@ enum Dialog : uint8_t
     dialogDelete,    // "Do you want to delete file:"
 };
 uint8_t dialog = dialogNone;
+bool nameEntered = false; // the keyboard's Save was pressed: update() looks for the name on the card
 bool dialogChords = true; // the progression's or the rhythm's
 enum Job : uint8_t
 {
@@ -1770,6 +1771,7 @@ void endDialog()
         mtPopups.hideInfoPopup();
     }
     dialog = dialogNone;
+    nameEntered = false;
     e.showTitleBar();
 }
 
@@ -1800,6 +1802,7 @@ void showKeyboard(const char* name)
 {
     cPatternEditor& e = editor();
     dialog = dialogName;
+    nameEntered = false;
     hidePage();
     e.keyboardManager.fillName(name);
     e.keyboardManager.activateKeyboard(kNameSize - 1);
@@ -1854,6 +1857,14 @@ void nameCancel()
 
 void nameConfirm()
 {
+    nameEntered = true;
+}
+
+// The keyboard's Save, in update() once the card is free: it asks first if the card has the name. The
+// card is asked, not the list: FatFs takes "verse" for "Verse", and the list stops at 64 names.
+void checkName()
+{
+    nameEntered = false;
     cPatternEditor& e = editor();
     const char* name = e.keyboardManager.getName();
     if (!validName(name))
@@ -1861,16 +1872,14 @@ void nameConfirm()
         return; // nothing to save under: the keyboard stays
     }
     snprintf(jobName, sizeof(jobName), "%s", name);
-    const uint8_t count = dialogChords ? savedChordsCount : savedRhythmsCount;
-    for (uint8_t i = 0; i < count; i++)
+    char path[64];
+    libraryPath(path, sizeof(path), dialogChords, jobName, dialogChords ? ".afc" : ".afr");
+    if (arpfillFiles().exists(path))
     {
-        if (strcmp(dialogChords ? savedChords[i] : savedRhythms[i], jobName) == 0)
-        {
-            e.keyboardManager.deactivateKeyboard();
-            dialog = dialogOverwrite;
-            showConfirm("This name already exists.", "Do you want to overwrite it?");
-            return;
-        }
+        e.keyboardManager.deactivateKeyboard();
+        dialog = dialogOverwrite;
+        showConfirm("This name already exists.", "Do you want to overwrite it?");
+        return;
     }
     queueJob(jobSave, dialogChords, jobName);
     backToPage();
@@ -2265,6 +2274,10 @@ void update(bool cardLent)
     {
         lentNow = cardLent;
         redrawPending = opened && page == pageLibrary;
+    }
+    if (nameEntered && job == jobNone && cardFree(cardLent))
+    {
+        checkName();
     }
     if (job != jobNone && cardFree(cardLent))
     {

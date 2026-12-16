@@ -36,7 +36,7 @@ constexpr uint8_t kRecordVersion = 1;
 constexpr uint8_t kMaxChords = 8;
 constexpr uint8_t kMaxRhythm = 32;
 constexpr uint8_t kMaxSteps = 128;      // a region, and a chord's Steps
-constexpr uint8_t kNameSize = 17;       // a library name, 16 characters and the 0
+constexpr uint8_t kNameSize = 33;       // a library name, 32 characters and the 0, as CE's project names
 constexpr uint8_t kMaxBarLength = 64;
 
 // Rhythm levels: 0 rest, 10-100 (%), kTie
@@ -208,11 +208,15 @@ void clamp(Settings& s);
 
 // ---- the record and the library files ----------------------------------------------------------
 
-// Rests and ties is the last byte; a record without it (kRecordSizeV1, before it) reads as Mute note
-constexpr size_t kRecordSizeV1 = 15 + kMaxChords * 6 + 1 + 2 * kMaxRhythm + 2 * (kNameSize - 1);
-constexpr size_t kRecordSize = kRecordSizeV1 + 1;
+// The two names are followed by Rests and ties, the last byte. The size tells the older records apart:
+// kRecordSizeV2 has names of 16 characters, kRecordSizeV1 those and no Rests and ties (Mute note).
+constexpr size_t kOldNameLength = 16;
+constexpr size_t kRecordNamesAt = 15 + kMaxChords * 6 + 1 + 2 * kMaxRhythm;
+constexpr size_t kRecordSizeV1 = kRecordNamesAt + 2 * kOldNameLength;
+constexpr size_t kRecordSizeV2 = kRecordSizeV1 + 1;
+constexpr size_t kRecordSize = kRecordNamesAt + 2 * (kNameSize - 1) + 1;
 size_t encode(const Settings& s, uint8_t* out); // kRecordSize bytes
-bool decode(const uint8_t* data, size_t length, Settings& s); // kRecordSize or kRecordSizeV1 bytes
+bool decode(const uint8_t* data, size_t length, Settings& s); // one of the three sizes
 
 // A library file: magic, version, a spare byte, then the progression (count, chords) or the rhythm (length,
 // levels and instruments).
@@ -223,7 +227,8 @@ bool decodeChords(const uint8_t* data, size_t length, Settings& s);
 size_t encodeRhythm(const Settings& s, uint8_t* out);
 bool decodeRhythm(const uint8_t* data, size_t length, Settings& s);
 
-// A name the card can take as a file name: letters, digits, space, - and _, 1-16 characters.
+// A name the card can take as a file name, 1-32 characters: everything CE's name keyboard types (letters,
+// digits, space, - + @ .) and _. Spaces alone aren't a name.
 bool validName(const char* name);
 
 // A chord's numeral, as the Chords page shows it: I..VII from the scale's own chord on its degree,

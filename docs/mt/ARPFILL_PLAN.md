@@ -410,8 +410,8 @@ test 12.2 (d) checks it in the rig before anything else is built on it.
 | What | Where | Size |
 |---|---|---|
 | The pattern copy taken at open (`strPattern`) | SDRAM, `__NOINIT(EXTERNAL_RAM)`, written whole at open | `k16TracksPatternSize` (about 16.4 KB) |
-| Settings, the project's progression and rhythm | SDRAM, zeroed/defaulted by `load()` | about 160 B |
-| The library's names (up to 64 progressions, 64 rhythms, 16 characters each) | SDRAM, filled when Arp Fill opens | about 2.2 KB |
+| Settings, the project's progression and rhythm | SDRAM, zeroed/defaulted by `load()` | about 200 B |
+| The library's names (up to 64 progressions, 64 rhythms, 32 characters each) | SDRAM, filled when Arp Fill opens | about 4.6 KB |
 | Open state (page, column, region per track, pattern number) | DTCM | about 48 B |
 | Ready-made tables, strings | flash | about 2 KB |
 | Menu items (Project Settings → Mods, Config → Mods) | DTCM, as every mod's | about 56 B |
@@ -435,7 +435,8 @@ preview leaves the preview in the Workspace, not in the project, as with any uns
 ### 8.3 `mods.bin`
 
 `Mod::arpfill = 18` (the next free id), record id 19, version 1, per project like every mod's
-settings. Layout, little-endian, 161 bytes (`kRecordSize`; 160 before Rests and ties, `kRecordSizeV1`, still read):
+settings. Layout, little-endian, 193 bytes (`kRecordSize`). The two older sizes are still read, told apart by their length: 161
+(`kRecordSizeV2`, names of 16 characters, to arpfill-diag12) and 160 (`kRecordSizeV1`, also without Rests and ties):
 
 | Bytes | What |
 |---|---|
@@ -457,8 +458,8 @@ settings. Layout, little-endian, 161 bytes (`kRecordSize`; 160 before Rests and 
 | 1 | Custom rhythm length |
 | 32 | Custom rhythm levels (0 Rest, 1-10 = 10%-100%, 11 Tie) |
 | 32 | Custom rhythm instruments (0 Default, else CE's instrument + 1) |
-| 16 | The saved progression's name, when Chords is 14 (shown until it's edited) |
-| 16 | The saved rhythm's name, when Rhythm is 13 |
+| 32 | The saved progression's name, when Chords is 14 (shown until it's edited) |
+| 32 | The saved rhythm's name, when Rhythm is 13 |
 | 1 | Rests and ties (0 Mute note, 1 Move note), from 2026-12-12; a 160-byte record reads as Mute note |
 
 A missing or damaged record gives the defaults (section 5), with Root and Scale from the project.
@@ -476,8 +477,10 @@ Saved progressions and rhythms are shared by every project on the card:
   small binary record: magic `AFC1`/`AFR1`, version, a spare byte, then the progression (count, 8 × 6
   bytes) or the rhythm (length, 32 levels, 32 instruments), the same layout as in `mods.bin` (8.3).
   55 and 71 bytes.
-- Names: what CE's name keyboard allows, up to 16 characters; the Notes and Timing lists show what fits
-  a column (about 9 characters), the Library page's two-column lists about 20. A column's value under
+- Names: what CE's name keyboard types (letters, digits, space, `- + @ .`), and `_`, up to 32
+  characters, as CE's project names (16 to arpfill-diag12; the user asked for longer ones, cut where
+  they're shown). The Notes and Timing lists show what fits a column (about 9 characters), the Library
+  page's two-column lists 20, and CE's list scrolls the selected one; the Delete question shows all of it. A column's value under
   its title is cut to the column (`fitValue`): CE's label limits its first line only, and a long name
   ran over the columns beside it on the unit (diag11).
 - Up to 64 of each are listed, sorted by name. More files are ignored (the user page says so).
@@ -486,7 +489,9 @@ Saved progressions and rhythms are shared by every project on the card:
   the old file or the new one, never half of one: when the library is next read, a `.bak` with no
   file of its name is renamed back, a `.bak` beside its file is removed, and so is any `.tmp`.
   Saving over a name asks first, with CE's question ("This name already exists." / "Do you want to
-  overwrite it?", No and Yes); No goes back to the name.
+  overwrite it?", No and Yes); No goes back to the name. The keyboard's Save only sets a flag; `update()`
+  looks for the name on the card once the card is free (`checkName`), and Cancel before that drops it. The
+  card is asked, not the list: FatFs ignores capitals, so "verse" is "Verse", and the list stops at 64.
 - **Delete** asks first, with CE's "Do you want to delete file:" and the name, then removes the file.
   It deletes from the list with the red frame (Chords or Rhythms).
 - Insert and Delete work on the keyboard as on CE's (Insert enters the key, Delete is backspace).
@@ -630,6 +635,10 @@ Through the real Pattern screen code (button and jog events as the page rigs sen
   change the bottom bar's page behind the popup.
 - (p) The button of the framed column on every setting, the frame off the buttons, the Library's
   Delete on the framed list, and the Delete key; long names as drawn are in `test_arpfill_screen.py`.
+- (q) Names: every character CE's keyboard types, 32 characters, a leading space or dot; an empty name
+  or only spaces keeps the keyboard; a name that differs only in capitals, or isn't among the 64
+  listed, asks before replacing; Save waits while the card is lent, and Cancel drops it. The rig's card
+  tells capitals apart (`test_step0.card_path`), so this section puts one that doesn't in its place.
 
 Then `tools/run_tests.py --tier release`, and `check_mockups.py` with the firmware's strings (the
 mockups regenerated from them).

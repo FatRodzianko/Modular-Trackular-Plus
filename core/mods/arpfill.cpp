@@ -884,7 +884,7 @@ size_t encode(const Settings& s, uint8_t* out)
 
 bool decode(const uint8_t* data, size_t length, Settings& s)
 {
-    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV1))
+    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV2 && length != kRecordSizeV1))
     {
         return false;
     }
@@ -906,13 +906,12 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     d.barLength = *p++;
     p = getChords(d, p);
     p = getRhythm(d, p);
-    memcpy(d.chordsName, p, kNameSize - 1);
-    d.chordsName[kNameSize - 1] = 0;
-    p += kNameSize - 1;
-    memcpy(d.rhythmName, p, kNameSize - 1);
-    d.rhythmName[kNameSize - 1] = 0;
-    p += kNameSize - 1;
-    d.rests = length == kRecordSize ? *p : static_cast<uint8_t>(restsMute); // a record from before Rests and ties: Mute note
+    const size_t nameLength = length == kRecordSize ? kNameSize - 1 : kOldNameLength;
+    memcpy(d.chordsName, p, nameLength); // d's names are all zeros, so a name that fills its place ends
+    p += nameLength;
+    memcpy(d.rhythmName, p, nameLength);
+    p += nameLength;
+    d.rests = length != kRecordSizeV1 ? *p : static_cast<uint8_t>(restsMute); // a record from before Rests and ties: Mute note
     clamp(d);
     s = d;
     return true;
@@ -970,22 +969,24 @@ bool decodeRhythm(const uint8_t* data, size_t length, Settings& s)
 
 bool validName(const char* name)
 {
-    if (name == nullptr || name[0] == 0 || name[0] == ' ')
+    if (name == nullptr)
     {
         return false;
     }
+    bool blank = true;
     size_t n = 0;
     for (; name[n] != 0; n++)
     {
         char c = name[n];
         bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' ||
-                  c == '-' || c == '_';
+                  c == '-' || c == '+' || c == '@' || c == '.' || c == '_';
         if (!ok || n >= kNameSize - 1)
         {
             return false;
         }
+        blank = blank && c == ' ';
     }
-    return true;
+    return !blank;
 }
 
 // ---- the Chords page's numerals ----------------------------------------------------------------

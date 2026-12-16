@@ -38,8 +38,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
 from test_legato import MIDI1, NOTE_OFF, PLAIN, Rig  # noqa: E402
 import test_tracklen as tl  # noqa: E402
+import test_step0 as step0  # noqa: E402
 from test_step0 import FakeSd  # noqa: E402
 import arpfill_model as model  # noqa: E402
+
+SETTINGS_SIZE = 196              # sizeof(arpfill::Settings): its two names are 33 bytes each
 
 ARPFILL_ID = 18                 # Mod::arpfill
 FX_CHANCE, FX_VOLUME, FX_GATE = 4, 18, 20
@@ -252,10 +255,10 @@ def test_ui(axf: Path) -> None:
     # Project Settings' Rests and ties (Settings::rests, its last byte: arpfill.h) with a rhythm of
     # play, rest, play, play: Move note gives every note of the order, as the model does
     st = m.elf.symbols.get("_ZN4mods7arpfill8settingsE")
-    RESTS, RHYTHM_LENGTH, LEVEL = 163, 64, 65      # offsetof(Settings, ...) in arpfill.h's order
-    check(st is not None and st.size == 164, "(c) Settings is 164 bytes, Rests and ties at 163",
+    RESTS, RHYTHM_LENGTH, LEVEL = SETTINGS_SIZE - 1, 64, 65      # offsetof(Settings, ...) in arpfill.h's order
+    check(st is not None and st.size == SETTINGS_SIZE, f"(c) Settings is {SETTINGS_SIZE} bytes, Rests and ties last",
           str(st.size if st else None))
-    if st is not None and st.size == 164:
+    if st is not None and st.size == SETTINGS_SIZE:
         m.write(st.addr + RHYTHM_LENGTH, bytes([4]))
         m.write(st.addr + LEVEL, bytes([100, 0, 100, 100]))
         m.write(st.addr + RESTS, bytes([1]))
@@ -447,8 +450,8 @@ def test_library(axf: Path) -> None:
     check(keyboard(), "(m) Save opens CE's name keyboard")
     typed("Verse 1")
     u.button(7)                                      # the keyboard's Save
-    check(not keyboard(), "(m) the keyboard's Save closes it")
     u.update()
+    check(not keyboard(), "(m) the keyboard's Save closes it")
     f = sd.files.get(f"{chords}/Verse 1.afc")
     check(f is not None and bytes(f)[:4] == b"AFC1" and len(f) == 55,
           "(m) the progression is written as Verse 1.afc, 55 bytes, AFC1",
@@ -458,6 +461,7 @@ def test_library(axf: Path) -> None:
     u.button(1)
     typed("Verse 1")
     u.button(7)
+    u.update()
     check(popups and popups[-1][0] == "This name already exists.",
           "(m) saving over a name asks first, with CE's question", str(popups[-1:]))
     before = bytes(sd.files[f"{chords}/Verse 1.afc"])
@@ -470,6 +474,7 @@ def test_library(axf: Path) -> None:
     u.button(1)
     typed("Verse 1")
     u.button(7)
+    u.update()
     u.button(7)                                      # Yes
     u.update()
     check(f"{chords}/Verse 1.afc" in sd.files and not [p for p in sd.files if p.endswith((".tmp", ".bak"))],
@@ -497,6 +502,30 @@ SETTINGS = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2], [0, 1,
             [0, 1, 2, 3, 4]]
 CHORD_ARP, RHYTHM, LIBRARY = 3, 4, 5
 INSTRUMENT = 97                 # offsetof(Settings, instrument): after rhythmLength (64) and 32 levels
+
+
+class AnyCase(step0.CardFiles):
+    """The fake card's files, found whatever the capitals, as FatFs finds them (step0.card_path says the
+    rig's card doesn't model that). A file that's written over keeps the name it has."""
+
+    def _as_on_card(self, key):
+        path = step0.card_path(key)
+        return next((k for k in self if k.lower() == path.lower()), path)
+
+    def __setitem__(self, key, value):
+        super().__setitem__(self._as_on_card(key), value)
+
+    def __getitem__(self, key):
+        return super().__getitem__(self._as_on_card(key))
+
+    def __contains__(self, key):
+        return isinstance(key, str) and super().__contains__(self._as_on_card(key))
+
+    def get(self, key, default=None):
+        return super().get(self._as_on_card(key), default)
+
+    def pop(self, key, *default):
+        return super().pop(self._as_on_card(key), *default)
 
 
 def test_buttons(axf: Path) -> None:
@@ -632,9 +661,9 @@ def test_buttons(axf: Path) -> None:
     bad = []
     for p in (0, 1, 2, 4, 6):
         to_page(p)
-        image, kept = r.image(0), bytes(m.read(settings, 164))
+        image, kept = r.image(0), bytes(m.read(settings, SETTINGS_SIZE))
         delete_key()
-        if r.image(0) != image or bytes(m.read(settings, 164)) != kept or m.r8(own["dialog"]) or not u.is_open():
+        if r.image(0) != image or bytes(m.read(settings, SETTINGS_SIZE)) != kept or m.r8(own["dialog"]) or not u.is_open():
             bad.append(f"page {p}")
     check(not bad, "(p) on the other pages the Delete key does nothing", str(bad))
 
@@ -685,6 +714,78 @@ def test_buttons(axf: Path) -> None:
     check(popups[-1] == ("Do you want to delete file:", "Some chords"), "(p) back on Chords, it asks about them",
           str(popups[-1:]))
     u.button(6)
+
+    # (q) names: every character CE's keyboard types, and a name the card already has
+    sd.files = AnyCase(sd.files)
+    folder = f"{LIB}/Chords"
+    exists = ("This name already exists.", "Do you want to overwrite it?")
+
+    def on_card() -> list[str]:
+        return sorted(p[len(folder) + 1:] for p in list(sd.files) if p.startswith(folder))
+
+    def open_keyboard() -> bool:
+        return m.call(get_state, kb) & 0xFF != 0
+
+    def save(name: str) -> None:
+        """Save next to Chords, the name, the keyboard's Save; the main loop runs on"""
+        u.button(1)
+        typed(name)
+        u.button(7)
+        u.update()
+
+    def leave() -> None:
+        """No and Cancel, back to the page"""
+        for _ in range(2):
+            if m.r8(own["dialog"]):
+                u.button(6)
+        u.update()
+
+    for name in ("A.B", "me@home", "1+1", "a-b", "a.afc", " lead", ".dot", "32 characters, all of them kept.".replace(",", "+")):
+        save(name)
+        check(f"{name}.afc" in on_card() and not m.r8(own["dialog"]), f"(q) {name!r} is saved under that name",
+              f"dialog {m.r8(own['dialog'])}, {on_card()}")
+        leave()
+    for name in ("", "   "):
+        before = on_card()
+        save(name)
+        check(open_keyboard() and on_card() == before, f"(q) {name!r} is no name: the keyboard stays, as CE's does",
+              str(on_card()))
+        leave()
+
+    files = on_card()
+    old = bytes(sd.files[f"{folder}/Some chords.afc"])
+    asked = len(popups)
+    save("some CHORDS")
+    check(popups[asked:] == [exists] and on_card() == files, "(q) a name that differs only in capitals asks first",
+          f"{popups[asked:]}, {on_card()}")
+    leave()
+    check(on_card() == files and bytes(sd.files[f"{folder}/Some chords.afc"]) == old,
+          "(q) No and Cancel leave the old one as it was", str(on_card()))
+    asked = len(popups)
+    save("some CHORDS")
+    if popups[asked:] == [exists]:
+        u.button(7)                         # Yes
+        u.update()
+    check(on_card() == sorted(["some CHORDS.afc"] + [f for f in files if f != "Some chords.afc"]),
+          "(q) Yes replaces it, under the new capitals, with nothing left behind", str(on_card()))
+
+    u.button(1)                             # Save while the card is lent: it waits, and Cancel drops it
+    typed("Waiting")
+    m.call(u.press[7], max_insns=50_000_000)    # not u.button, which runs update() with the card free
+    m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)
+    check(open_keyboard() and "Waiting.afc" not in on_card(), "(q) with the card lent, Save waits on the keyboard",
+          str(on_card()))
+    leave()
+    check("Waiting.afc" not in on_card(), "(q) and Cancel drops it", str(on_card()))
+
+    for i in range(70):                     # more than the 64 the list takes; the last isn't in it
+        sd.files[f"{folder}/n{i:02}.afc"] = old
+    sd.files[f"{folder}/zz last.afc"] = old
+    save("b")                               # reads the list again
+    asked = len(popups)
+    save("zz last")
+    check(popups[asked:] == [exists], "(q) a name past the 64 listed asks too", str(popups[asked:]))
+    leave()
     u.button(6)
 
 
