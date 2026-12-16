@@ -136,6 +136,9 @@ def jobs_for(args, projects):
         Job("visualizer", e / "test_visualizer.py", mods, ref, inputs=both),
         Job("resample", e / "test_resample.py", mods, ref, inputs=both),
         Job("pnemqol", e / "test_pnemqol.py", mods, ref, inputs=[mods, ref, ROOT / "build" / "Synths"]),
+        # CE's audio start against SAI1 as documented (sai_model.py): the fix's interrupt is set up and
+        # clears the start-up race; firmware from before the fix stays silent with the unit's reading
+        Job("sai start", e / "test_sai_start.py", mods, "--stock", MASTERFX_BEFORE, inputs=[mods, MASTERFX_BEFORE]),
         Job("sound rig", e / "test_sound_rig.py", mods, ref, inputs=both),
         # the simulator's clock on synthetic code, no firmware (docs/mt/SIMULATOR_STAGE1.md 2.4)
         Job("sim kernel", e / "test_sim_kernel.py"),
