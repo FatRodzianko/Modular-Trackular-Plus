@@ -21,6 +21,7 @@ For each project, on the boot rig:
 What this can't show: anything inside the closed engines, the unit's output stage, or a project with its
 own patch files (CE keeps the stored macros on both paths then).
 """
+import re
 import struct
 import sys
 from pathlib import Path
@@ -33,6 +34,7 @@ from test_templates import InstrumentLists  # noqa: E402
 PLAY = 23
 BLOCKS = 300
 SLOT_KEY = 0x30                 # SynthPartSettings up to the sends: gain, voices, engine, pan, patch name
+SLOT_TYPE = 8                   # synthType: not part of the key (part_macros)
 SLOT_MACROS, MACROS = 0x38, 6   # macroValue[kSynthMacrosCount]
 PARTS = 3
 MOST_DIFFERENCE = 0.03
@@ -89,15 +91,19 @@ def quiet(r):
 
 
 def part_macros(r, stored):
-    """Each part's macros in mtProject, found by the start of its record as the project file stores it."""
+    """Each part's macros in mtProject, found by the start of its record as the project file stores it.
+    The engine field is left out: a part with a patch file takes its engine from the patch, and a project
+    saved before CE's 95333a0 stores the engines by another numbering (a copy of a real project: 6, 0, 2
+    in the file, 1, 3, 8 in RAM)."""
     project = r.m.sym("mtProject")
     ram = r.m.read(project.addr, project.size)
     out = []
     for part in range(PARTS):
         record = stored[ce.SLOT_RECORDS + part * ce.SLOT_RECORD_SIZE:][:SLOT_KEY]
-        at = ram.find(record)
-        if at < 0:
+        found = re.search(re.escape(record[:SLOT_TYPE]) + b".{4}" + re.escape(record[SLOT_TYPE + 4:]), ram, re.S)
+        if not found:
             return None
+        at = found.start()
         out.append(bytes(ram[at + SLOT_MACROS:at + SLOT_MACROS + MACROS]))
     return out
 

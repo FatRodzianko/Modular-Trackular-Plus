@@ -81,6 +81,7 @@ SLOT_PATCH_NAME = 0x10
 SLOT_PATCH_NAME_SIZE = 32
 SLOT_REVERB_SEND = 0x30
 SLOT_DELAY_SEND = 0x34
+SLOT_MACROS, MACROS = 0x38, 6           # macroValue[kSynthMacrosCount]
 PROJECT_CRC = ce.PROJECT_SIZE - 4       # 0 means "no CRC", as older firmware wrote it
 
 SYNTH_INSTRUMENTS = 64                  # SYNTH_INSTRUMENTS_START_IDX
@@ -172,14 +173,26 @@ def project_file(source: bytes, name: str, voices=VOICES, tempo=None, engine=Non
         struct.pack_into("<f", mt, record + SLOT_REVERB_SEND, SEND)
         struct.pack_into("<f", mt, record + SLOT_DELAY_SEND, SEND)
     for slot in range(3) if engine else ():
-        record = ce.SLOT_RECORDS + slot * ce.SLOT_RECORD_SIZE
-        struct.pack_into("<i", mt, record + SLOT_TYPE, ENGINES.index(engine))
-        mt[record + SLOT_PATCH_NAME:record + SLOT_PATCH_NAME + SLOT_PATCH_NAME_SIZE] = \
-            b"Init".ljust(SLOT_PATCH_NAME_SIZE, b"\0")
+        set_engine(mt, slot, engine)
     if tempo:
         struct.pack_into("<f", mt, PROJECT_TEMPO, tempo)
     mt[PROJECT_CRC:PROJECT_CRC + 4] = bytes(4)
     return bytes(mt)
+
+
+def set_engine(mt: bytearray, slot: int, engine: str) -> None:
+    """A part on this engine's Init patch, with the Init patch's six macro values.
+
+    The macros matter: CE resets them (Synth::initSynthPartMacrosValues) only when a part opens without a
+    Workspace patch, which is the File open of a project without patch files. Every power-on after that
+    finds the Workspace patch and keeps what project.mt stores. Left as the source project's, a power-on
+    played another sound than the File open did (Arp Fill's AF1 Arp: ACD with four macros at 63, loud
+    noise). tools/emu/test_power_on_sound.py checks both."""
+    record = ce.SLOT_RECORDS + slot * ce.SLOT_RECORD_SIZE
+    struct.pack_into("<i", mt, record + SLOT_TYPE, ENGINES.index(engine))
+    mt[record + SLOT_PATCH_NAME:record + SLOT_PATCH_NAME + SLOT_PATCH_NAME_SIZE] = \
+        b"Init".ljust(SLOT_PATCH_NAME_SIZE, b"\0")
+    mt[record + SLOT_MACROS:record + SLOT_MACROS + MACROS] = INIT_MACROS[engine]
 
 
 def masterfx_file(reverb: int, delay: int) -> bytes:
@@ -202,6 +215,23 @@ ENGINES = ("ACD", "CHIP", "DCO6", "DIRT", "FAT", "OXIDE", "PERC", "PHASE", "VAP"
 # clamps a stored count on open only when the part's engine changes: a count above the limit runs above
 # it whenever the project open before had the same engine (CE_FIRMWARE_MAP.md, 2026-11-10).
 MAX_VOICES = {"PERC": 1}
+# Each engine's Init patch's macro values, as CE's open host sets them (Synth::initSynthPartMacroValue:
+# kCCMidValue for a bipolar macro, kCCMinValue otherwise). Read on the boot rig: a File open of a project
+# on that engine without patch files, then mtProject's synthPart[].macroValue (2026-12-14, modular a3a1e0f).
+INIT_MACROS = {engine: bytes(values) for engine, values in {
+    "ACD": (0, 0, 0, 0, 0, 0),
+    "CHIP": (63, 0, 63, 63, 0, 63),
+    "DCO6": (63, 63, 63, 63, 63, 0),
+    "DIRT": (0, 0, 0, 0, 0, 0),
+    "FAT": (0, 0, 0, 0, 0, 0),
+    "OXIDE": (0, 63, 0, 0, 0, 63),
+    "PERC": (0, 0, 0, 0, 0, 0),
+    "PHASE": (63, 63, 63, 63, 63, 63),
+    "VAP": (0, 0, 0, 0, 0, 0),
+    "WAVE": (63, 63, 63, 63, 63, 63),
+    "WTFM": (0, 0, 0, 0, 0, 0),
+}.items()}
+assert set(INIT_MACROS) == set(ENGINES)
 
 # name, voices, (reverb, delay), the parts' engine. 8 voices split as L7 and L8 do: with all 8 on one
 # part, the pattern sounded only 4 notes.
