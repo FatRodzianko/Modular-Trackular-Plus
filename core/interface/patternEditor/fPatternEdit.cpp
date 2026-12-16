@@ -3361,12 +3361,12 @@ static void functCopyPaste(uint8_t state)
 
 static void functDeleteBackspace(uint8_t state)
 {
-#if MT_HAS_ARPFILL // MT: Delete is backspace on Arp Fill's name keyboard, as on CE's
-    if (PTE->fillState == 2 && PTE->keyboardManager.getState())
+#if MT_HAS_ARPFILL // MT: in Arp Fill, the page's Delete, or backspace on its name keyboard
+    if (PTE->fillState == 2)
     {
         if (state == buttonPress)
         {
-            PTE->keyboardManager.makeBackspace();
+            mods::arpfill::deleteKey();
         }
         return;
     }

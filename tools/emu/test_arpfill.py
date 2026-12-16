@@ -13,6 +13,10 @@
 (n) Arp Fill's own control (page dots, chord row, step row) at its largest: 8 chords with an order and
     start each, 32 rhythm steps with an instrument each. An upper bound per call, as
     test_masterfx_rig.py counts it (text 24 B + 12 B a character, other commands 4 B).
+(p) The buttons: pressing the button of the column with the red frame goes one value on and from the
+    last to the first, as CE's Fill, for every setting on every page; the frame never goes on Save,
+    Add or Delete; the Library's Delete acts on the list with the frame; the Delete key presses the
+    page's Delete, is backspace on the name keyboard and does nothing on the other pages.
 (a, b, c, e, o) Arp Fill on CE's own Pattern screen code (mods build only): the page 3 button's
     open on the cursor's track and on a selection, the preview written from the copy (notes, m, V,
     q, the fill's instrument, the FX kept and removed), a jog's rewrite, Cancel putting the pattern
@@ -270,8 +274,7 @@ def test_ui(axf: Path) -> None:
         bad = matches(u, buf, 0, 0, 16, w2, 3, before)
         check(not bad, "(c) back to Mute note and Straight: the arp as before", "; ".join(bad[:4]))
 
-    u.button(5)         # Timing
-    u.button(0)
+    u.button(5)         # Timing: the frame stays on the first column, Time
     u.jog(6)            # Time 1/4: notes on steps 0, 4, 8, 12, OFFs on 2, 6, ...; 1, 3, 5 ... empty
     w8 = expect(model.Settings(root=50, time="1/4"), 16)
     bad = matches(u, buf, 0, 0, 16, w8, 3, before)
@@ -472,8 +475,7 @@ def test_library(axf: Path) -> None:
     check(f"{chords}/Verse 1.afc" in sd.files and not [p for p in sd.files if p.endswith((".tmp", ".bak"))],
           "(m) Yes replaces it, with nothing left behind")
 
-    u.button(0)                                      # the Chords list: Delete acts on it
-    u.button(4)                                      # Delete
+    u.button(4)                                      # Delete: the Chords list has the frame
     check(popups and popups[-1][0] == "Do you want to delete file:", "(m) Delete asks first",
           str(popups[-1:]))
     deleted = popups[-1][1]
@@ -486,6 +488,203 @@ def test_library(axf: Path) -> None:
     u.button(1)
     check(not keyboard(), "(m) Save does nothing while the card is lent")
     u.update()
+    u.button(6)
+
+
+# ---- (p) a column's button again, the frame and the Delete key ------------------------------------
+# The pages (arpfillCe.cpp's kItems): each page's columns that are settings, not buttons
+SETTINGS = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2], [0, 1, 2, 3, 4], [0, 2],
+            [0, 1, 2, 3, 4]]
+CHORD_ARP, RHYTHM, LIBRARY = 3, 4, 5
+INSTRUMENT = 97                 # offsetof(Settings, instrument): after rhythmLength (64) and 32 levels
+
+
+def test_buttons(axf: Path) -> None:
+    probe = tl.Machine(axf) if hasattr(tl, "Machine") else None
+    if probe is not None and "_ZN4mods7arpfill4openEv" not in probe.elf.symbols:
+        return
+    u = Ui(axf)
+    r, m, sd = u.r, u.m, u.sd
+
+    class BySuffix(dict):
+        """the listing's filter: its lambda's one capture, the suffix, is the function object's first word"""
+        def get(self, folder, default=None):
+            if folder.startswith(LIB):
+                suffix = m.cstr(m.r32(m.arg(3))).lower()
+                return lambda name: name.lower().endswith(suffix) and len(name) > len(suffix)
+            return dict.get(self, folder, default)
+    sd.list_filters = BySuffix(sd.list_filters)
+    popups: list[tuple] = []
+    for name in ("_ZN17mtKeyboardManager12showKeyboardEv", "_ZN17mtKeyboardManager12showKeyboardEv.part.0",
+                 "_ZN17mtKeyboardManager12hideKeyboardEv", "_ZN17mtKeyboardManager20showKeyboardEditNameEv",
+                 "_ZN17mtKeyboardManager12hideEditNameEv", "_ZN14cPatternEditor20showKeyboardNameEditEPKcb",
+                 "_ZN14cPatternEditor12showTitleBarEv", "_ZN15InterfacePopups13hideInfoPopupEv"):
+        if name in m.elf.symbols:
+            m.stub_function(m.addr(name), lambda mm: 0)
+    m.stub_function(m.addr("_ZN15InterfacePopups13showInfoPopupEPKcS1_"),
+                    lambda mm: popups.append((mm.cstr(mm.arg(1)), mm.cstr(mm.arg(2)) if mm.arg(2) else "")))
+    anon = "_ZN4mods7arpfill12_GLOBAL__N_1"
+    own = {n: next(sy.addr for s, sy in m.elf.symbols.items() if s.startswith(anon + f"{len(n)}{n}E"))
+           for n in ("page", "column", "dialog", "valueTexts")}
+    settings = m.addr("_ZN4mods7arpfill8settingsE")
+    kb = next(sy.addr for n, sy in m.elf.symbols.items() if n.endswith("15keyboardManagerE"))
+    fill_name = m.addr("_ZN17mtKeyboardManager8fillNameEPKc")
+    get_state = m.addr("_ZN17mtKeyboardManager8getStateEv")
+    get_name = m.addr("_ZN17mtKeyboardManager7getNameEv")
+    text = m.alloc(64, 4)
+
+    def typed(name: str) -> None:
+        m.write(text, name.encode() + b"\0")
+        m.call(fill_name, kb, text)
+
+    def column() -> int:
+        return m.r8(own["column"])
+
+    def value(c: int) -> str:
+        if m.r8(own["page"]) == RHYTHM and c == 4:      # Instr: this rig has no instrument names
+            return str(m.r8(settings + INSTRUMENT))     # step 1's: Step is back on 1 by then
+        return m.cstr(own["valueTexts"] + 24 * c)
+
+    def delete_key() -> None:
+        m.call(m.addr("_ZN4mods7arpfill9deleteKeyEv"), max_insns=50_000_000)
+        u.update()
+
+    def to_page(p: int) -> None:
+        for _ in range(7):
+            if m.r8(own["page"]) == p:
+                return
+            u.button(5)
+
+    r.clear(16)
+    u.s.set_track(0)
+    u.open()
+    # two chords, so Chord has somewhere to go
+    to_page(CHORD_ARP)
+    u.button(3)                             # Add
+    check(column() == 0 and value(0) == "2/2", "(p) Add adds a chord and the frame stays on Chord",
+          f"column {column()}, {value(0)}")
+    u.right(4)
+    check(column() == 2, "(p) Right stops at Start, the last setting before Add and Delete", str(column()))
+
+    # every setting: its button pressed again and again gives what the jog gives, then the first again
+    bad = []
+    for p, columns in enumerate(SETTINGS):
+        if p == LIBRARY:
+            continue                        # its lists are empty here; below
+        to_page(p)
+        for c in columns:
+            if column() == c:               # put the frame elsewhere, so the press below only selects
+                u.button(columns[0] if c != columns[0] else columns[1])
+            if (p, c) == (RHYTHM, 2):       # Length is back on 1: 3 steps, so Step has somewhere to go
+                u.button(1)
+                u.jog(2)
+            u.button(c)
+            if column() != c:
+                bad.append(f"page {p} column {c}: the press didn't select it")
+                continue
+            u.jog(-1000)
+            first_text = value(c)
+            by_jog = []
+            for _ in range(200):
+                u.jog(1)
+                if value(c) == (by_jog[-1] if by_jog else first_text):
+                    break
+                by_jog.append(value(c))
+            u.button(columns[0] if c != columns[0] else columns[1])   # away and back: a first press
+            held = by_jog[-1] if by_jog else first_text
+            u.button(c)
+            if value(c) != held:
+                bad.append(f"page {p} column {c}: the first press changed {held} to {value(c)}")
+            u.jog(-1000)
+            by_button = []
+            for _ in range(len(by_jog)):
+                u.button(c)
+                by_button.append(value(c))
+            u.button(c)
+            if not by_jog or by_button != by_jog or value(c) != first_text:
+                bad.append(f"page {p} column {c}: jog {first_text} {by_jog[:4]}..{by_jog[-1:]}, "
+                           f"button {by_button[:4]}..{by_button[-1:]}, then {value(c)}")
+    check(not bad, "(p) a framed column's button goes one value on, as the jog, and from the last to the first, "
+          "on every setting; the first press only selects", "; ".join(bad[:4]))
+
+    # the picked column is kept past a page where it's a button
+    to_page(2)
+    u.button(4)                             # Steps
+    u.button(5)
+    on_arp = column()
+    u.button(5)
+    check((on_arp, column()) == (2, 4), "(p) picked Steps, the frame is on Start on Chord Arp and on Instr after it",
+          f"{on_arp}, {column()}")
+
+    # the Delete key on Chord Arp: as its Delete; on the other pages, nothing
+    to_page(CHORD_ARP)
+    u.button(1)
+    before = value(0)
+    u.button(3)
+    added = value(0)
+    delete_key()
+    check(added.endswith(f"/{int(before.split('/')[1]) + 1}") and value(0).endswith("/" + before.split("/")[1])
+          and column() == 1, "(p) the Delete key removes the chord on Chord Arp, as Delete, and the frame stays",
+          f"{before}, Add {added}, the key {value(0)}, column {column()}")
+    for _ in range(9):
+        delete_key()
+    check(value(0) == "1/1", "(p) and stops at one chord", value(0))
+    bad = []
+    for p in (0, 1, 2, 4, 6):
+        to_page(p)
+        image, kept = r.image(0), bytes(m.read(settings, 164))
+        delete_key()
+        if r.image(0) != image or bytes(m.read(settings, 164)) != kept or m.r8(own["dialog"]) or not u.is_open():
+            bad.append(f"page {p}")
+    check(not bad, "(p) on the other pages the Delete key does nothing", str(bad))
+
+    # the Library: a progression and a rhythm saved, the frame, and Delete on the framed list
+    to_page(LIBRARY)
+    u.button(0)
+    at = column()
+    u.button(1)
+    typed("Some chords")
+    u.button(7)
+    u.update()
+    u.button(1)                             # the keyboard again, with the saved name in it, all selected
+    name = m.cstr(m.call(get_name, kb))
+    delete_key()
+    cleared = m.cstr(m.call(get_name, kb))
+    check(name == "Some chords" and cleared == "" and not popups,
+          "(p) the Delete key is backspace on the name keyboard", f"{name!r}, then {cleared!r}")
+    u.button(6)                             # its Cancel
+    check(at == 0 and column() == 0, "(p) Save leaves the frame on the Chords list", f"column {at}, {column()}")
+    u.button(3)
+    typed("A rhythm")
+    u.button(7)
+    u.update()
+    files = sorted(p for p in sd.files if p.startswith(LIB))
+    check(files == [f"{LIB}/Chords/Some chords.afc", f"{LIB}/Rhythms/A rhythm.afr"], "(p) both are on the card",
+          str(files))
+    u.right()
+    check(column() == 2, "(p) Right goes from Chords to Rhythms, past Save", str(column()))
+    u.right()
+    check(column() == 2, "(p) and not on to Save or Delete", str(column()))
+    u.button(4)                             # Delete, with no jog on the list since
+    asked = popups[-1:]
+    u.button(6)                             # No
+    delete_key()
+    check(asked == [("Do you want to delete file:", "A rhythm")] and popups[-1:] == asked and len(popups) == 2,
+          "(p) Delete and the Delete key ask about the list with the frame, the rhythms", str(popups))
+    delete_key()
+    check(len(popups) == 2, "(p) the Delete key does nothing while the question is on screen", str(popups))
+    u.button(7)                             # Yes
+    u.update()
+    files = sorted(p for p in sd.files if p.startswith(LIB))
+    check(files == [f"{LIB}/Chords/Some chords.afc"] and column() == 2,
+          "(p) Yes deletes the rhythm, the progression stays, and so does the frame", f"{files}, column {column()}")
+    delete_key()
+    check(len(popups) == 2, "(p) with the framed list empty, the Delete key does nothing", str(popups))
+    u.button(0)
+    delete_key()
+    check(popups[-1] == ("Do you want to delete file:", "Some chords"), "(p) back on Chords, it asks about them",
+          str(popups[-1:]))
+    u.button(6)
     u.button(6)
 
 
@@ -662,6 +861,7 @@ def main() -> int:
         test_micromove_off(Path(a))
         test_ui(Path(a))
         test_library(Path(a))
+        test_buttons(Path(a))
         test_display(Path(a))
     print(f"{failures} failures")
     return 1 if failures else 0

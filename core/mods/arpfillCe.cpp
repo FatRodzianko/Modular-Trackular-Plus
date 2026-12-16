@@ -117,6 +117,12 @@ const Item kItems[kPages][kColumns] = {
     { itRoot, itChords, itTime, itGate, itOrder },
 };
 
+// A column that's a button, not a setting: pressing it acts at once, and the red frame never goes on it.
+bool isButton(Item item)
+{
+    return item == itAdd || item == itDelete || item == itSaveChords || item == itSaveRhythm || item == itLibDelete;
+}
+
 // What a column shows: its label's two lines, and a list or a bar above it.
 struct Column
 {
@@ -164,12 +170,12 @@ struct Region // in SDRAM, so no default values (modsSdram.h): findRegions() set
 
 bool opened = false;
 uint8_t page = pageNotes;
-uint8_t column = 0;
+uint8_t column = 0;        // the one with the red frame: always a setting
+uint8_t pickedColumn = 0;  // the one the user picked, kept past a page where it's a button
 uint8_t chordAt = 0;       // the Chords and Chord Arp pages' chord
 uint8_t stepAt = 0;        // the Rhythm page's step
 uint8_t libraryChord = 0;  // the Library page's picks
 uint8_t libraryRhythm = 0;
-uint8_t libraryLast = 0;   // the list Delete acts on: 0 progressions, 2 rhythms
 bool rewritePending = false;
 bool redrawPending = false;
 bool wroteAny = false;
@@ -285,6 +291,46 @@ const char* noteText(int16_t note)
 int clampTo(int v, int lo, int hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
+}
+
+// The Library's list Delete acts on: the one with the red frame. False: the rhythms.
+bool libraryOnChords()
+{
+    return kItems[pageLibrary][column] != itLibRhythms;
+}
+
+// The user's pick, which every later page opens on
+void pickColumn(uint8_t c)
+{
+    column = c;
+    pickedColumn = c;
+}
+
+// After a page change: the frame goes to the column the user picked or, where that's a button, left to
+// the setting beside it. A page's first column is always a setting.
+void placeFrame()
+{
+    column = pickedColumn;
+    while (column > 0 && isButton(kItems[page][column]))
+    {
+        column--;
+    }
+}
+
+// A value's text in its column's own buffer, cut to the label's width: CE's label cuts its first line
+// only (controlStyleLimitTextWidth), and a saved name or an instrument's is wider than a column.
+const char* fitValue(uint8_t c, const char* value)
+{
+    constexpr uint32_t kSecondLine = controlStyleFont2; // as showPage() sets it
+    const strFont* font = &fonts[((kSecondLine >> 8) & 15) - 1];
+    size_t n = getMaxTextLengthThatFitSpecificWidth(font, value, kColumnWidth - 6);
+    if (n > sizeof(valueTexts[c]) - 1)
+    {
+        n = sizeof(valueTexts[c]) - 1;
+    }
+    memmove(valueTexts[c], value, n); // value can be this buffer
+    valueTexts[c][n] = 0;
+    return valueTexts[c];
 }
 
 // ---- the region and the writing -----------------------------------------------------------------
@@ -963,7 +1009,7 @@ void describe(Item item, uint8_t c, Column& col)
         case itLibDelete:
             col.title = "Delete";
             col.button = true;
-            col.enabled = !lentNow && (libraryLast == 0 ? savedChordsCount : savedRhythmsCount) > 0;
+            col.enabled = !lentNow && (libraryOnChords() ? savedChordsCount : savedRhythmsCount) > 0;
             break;
     }
 }
@@ -1136,12 +1182,10 @@ bool change(Item item, int16_t delta)
             break;
         case itLibChords:
             libraryChord = static_cast<uint8_t>(clampTo(libraryChord + delta, 0, savedChordsCount ? savedChordsCount - 1 : 0));
-            libraryLast = 0;
             return false;
         case itLibRhythms:
             libraryRhythm =
               static_cast<uint8_t>(clampTo(libraryRhythm + delta, 0, savedRhythmsCount ? savedRhythmsCount - 1 : 0));
-            libraryLast = 2;
             return false;
         default: return false;
     }
@@ -1150,6 +1194,42 @@ bool change(Item item, int16_t delta)
         settings.chords = kCustom;
     }
     return true;
+}
+
+// Whether a setting is at its last value, where the next press goes round to the first.
+bool atLast(Item item, uint8_t c)
+{
+    switch (item)
+    {
+        case itRoot: return settings.root >= 127;
+        case itGate: return settings.gate == kHold;
+        case itVelocity: return settings.velocity >= 100;
+        case itLength: return settings.rhythmLength >= kMaxRhythm;
+        case itStep: return stepAt + 1 >= settings.rhythmLength;
+        case itLevel: return settings.level[stepAt] == kTie;
+        case itInstr: return settings.instrument[stepAt] >= kTotalInstrumentsCount;
+        case itTime:
+            for (int t = settings.time + 1; t < kTimes; t++)
+            {
+                if (timeAvailable(static_cast<uint8_t>(t), bar()))
+                {
+                    return false;
+                }
+            }
+            return true;
+        default: break;
+    }
+    Column col;
+    describe(item, c, col);
+    return col.at + 1 >= col.count;
+}
+
+// The button of the column that has the frame already: one on, and from the last value to the first,
+// as CE's Fill (changeFillDataByActionButton). True if the arp changes.
+bool changeByButton(Item item, uint8_t c)
+{
+    constexpr int16_t kToFirst = -1000; // past every setting's range: change() stops at the first
+    return change(item, atLast(item, c) ? kToFirst : static_cast<int16_t>(1));
 }
 
 // A button column's press (Add, Delete). True if the arp changes.
@@ -1590,7 +1670,7 @@ void showPage()
         display.setControlText(e.label[c], col.title);
         // cLabel draws its second line only with a value of 1 or more (label.cpp), as CE's Fill sets it
         const bool second = !col.button && col.value != nullptr && col.value[0] != 0;
-        display.setControlText2(e.label[c], second ? col.value : "");
+        display.setControlText2(e.label[c], second ? fitValue(c, col.value) : "");
         display.setControlValue(e.label[c], second ? 1 : 0);
         display.setControlColors(e.label[c], col.enabled ? display.getTheme().activeLabelsColors
                                                          : display.getTheme().inactiveLabelsColors);
@@ -1798,7 +1878,7 @@ void nameConfirm()
 
 void askDelete()
 {
-    dialogChords = libraryLast == 0;
+    dialogChords = libraryOnChords();
     const uint8_t at = dialogChords ? libraryChord : libraryRhythm;
     snprintf(jobName, sizeof(jobName), "%s", dialogChords ? savedChords[at] : savedRhythms[at]);
     dialog = dialogDelete;
@@ -1877,25 +1957,38 @@ void buttonPressed(uint8_t button)
     if (button < kColumns)
     {
         const Item item = kItems[page][button];
-        Column col;
-        describe(item, button, col);
-        if (col.button && col.enabled && (item == itSaveChords || item == itSaveRhythm))
+        if (isButton(item)) // at once; the frame stays on the setting it's on
         {
-            column = button;
-            startSave(item == itSaveChords);
-            return;
+            Column col;
+            describe(item, button, col);
+            if (!col.enabled)
+            {
+                return;
+            }
+            if (item == itSaveChords || item == itSaveRhythm)
+            {
+                startSave(item == itSaveChords);
+                return;
+            }
+            if (item == itLibDelete)
+            {
+                askDelete();
+                return;
+            }
+            if (press(item)) // Add, Delete
+            {
+                rewritePending = true;
+            }
         }
-        if (col.button && col.enabled && item == itLibDelete)
+        else
         {
-            column = button;
-            askDelete();
-            return;
+            const bool again = column == button;
+            pickColumn(button);
+            if (again && changeByButton(item, button))
+            {
+                rewritePending = true;
+            }
         }
-        if (col.button && col.enabled && press(item)) // Add, Delete: at once
-        {
-            rewritePending = true;
-        }
-        column = button;
         redrawPending = true;
         return;
     }
@@ -1904,10 +1997,7 @@ void buttonPressed(uint8_t button)
         const bool back = editor().buttons->isButtonPressed(interfaceButtonShift);
         page = static_cast<uint8_t>(back ? (page + kPages - 1) % kPages : (page + 1) % kPages);
         settings.page = page;
-        if (column >= kColumns)
-        {
-            column = 0;
-        }
+        placeFrame();
         redrawPending = true;
         return;
     }
@@ -2039,7 +2129,7 @@ void open()
         settings.time = static_cast<uint8_t>(kDivisions + (perBar > 0 ? perBar : 1) - 1);
     }
     page = settings.page < kPages ? settings.page : pageNotes;
-    column = 0;
+    pickColumn(0);
     chordAt = 0;
     stepAt = 0;
     libraryChord = 0;
@@ -2109,7 +2199,15 @@ void arrow(int8_t x, int8_t y)
     }
     if (x != 0)
     {
-        column = static_cast<uint8_t>(clampTo(column + x, 0, kColumns - 1));
+        int to = column + x;
+        while (to >= 0 && to < kColumns && isButton(kItems[page][to])) // past the buttons
+        {
+            to += x;
+        }
+        if (to >= 0 && to < kColumns)
+        {
+            pickColumn(static_cast<uint8_t>(to));
+        }
         redrawPending = true;
         return;
     }
@@ -2117,6 +2215,24 @@ void arrow(int8_t x, int8_t y)
     describe(kItems[page][column], column, col);
     // a list goes down the rows with Down, a bar or a number goes up with Up (CE's Fill)
     jog(static_cast<int16_t>(col.rows != nullptr && showsVisuals() ? -y : y));
+}
+
+void deleteKey()
+{
+    if (!opened)
+    {
+        return;
+    }
+    if (dialog == dialogName) // backspace, as on CE's name keyboard
+    {
+        editor().keyboardManager.makeBackspace();
+        return;
+    }
+    constexpr uint8_t last = kColumns - 1; // where both pages with a Delete have it
+    if (kItems[page][last] == itDelete || kItems[page][last] == itLibDelete)
+    {
+        buttonPressed(last);
+    }
 }
 
 void pad(uint8_t padIndex)

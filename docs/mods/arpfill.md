@@ -34,7 +34,11 @@ Rhythm, Library and Pattern. **More** goes to the next one. On every page:
 - **More** goes to the next page; hold **Shift** and press **More** to go back a page. Both go
   round: More on Pattern goes to Notes, and Shift + More on Notes goes to Pattern.
 - Press the button under a column to select it (the red frame), then turn the jog wheel to change
-  it. Left and Right also move between columns.
+  it. Pressing the same button again also goes one step on, and from the last choice back to the
+  first, as in Fill. Left and Right move between columns.
+- **Add**, **Save** and **Delete** are buttons: they act when you press them, and the red frame stays
+  on the column you were on.
+- A name too long for its column is cut off under it. The Library's lists show the whole name.
 - **Cancel** closes Arp Fill and puts the steps back as they were.
 - **Fill** closes Arp Fill and keeps the arp.
 
@@ -143,7 +147,8 @@ starts again; if they add up to more, it stops where the fill ends. In the pictu
   plays B4, G4, D4; Start on **2 G4** plays G4, D4, B4, G4, ... With Random, the first note is the
   Start note and the rest are random. Changing Order puts Start back on the first note.
 - **Add**: puts a copy of the selected chord after it, and selects the copy. Up to 8 chords.
-- **Delete**: removes the selected chord. A progression keeps at least 1 chord.
+- **Delete**: removes the selected chord. A progression keeps at least 1 chord. The Tracker's
+  **Delete** button does the same.
 
 Each chord starts its order again when it begins, from its Start note.
 
@@ -188,8 +193,9 @@ ones appear at the end of the Chords list (Notes page) and the Rhythm list (Timi
   a pattern name. To replace a saved one, select it first and keep its name: Arp Fill asks before it
   replaces it.
 - **Rhythms** and its **Save**: the same, for the rhythm.
-- **Delete**: deletes the selected progression or rhythm from the card, after asking. Projects that
-  used it keep their own copy.
+- **Delete**: deletes the selected name in the list with the red frame from the card, after asking.
+  To delete a rhythm, select Rhythms first. The Tracker's **Delete** button does the same. Projects
+  that used it keep their own copy.
 
 Up to 64 of each are listed. They're kept in the card's `Mods/Arp Fill` folder. The Library can't be
 used while the card is connected to a computer as USB storage.

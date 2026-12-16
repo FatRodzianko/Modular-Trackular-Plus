@@ -140,6 +140,13 @@ column. More goes to the next page and wraps from Pattern to Notes; Shift + More
 one and wraps the other way. CE's own More (the Pattern screen's pages) has no way back; this one is
 Arp Fill's handler, so CE's is unchanged, and no mod uses Shift + More.
 
+Pressing the button of the column that has the frame goes one value on, and from the last to the
+first, as CE's Fill (`changeFillDataByActionButton`). Add, Save and Delete act on the press and never
+take the frame: on a page where the picked column is a button, the frame is on the setting to its left
+(and back on the picked column on the next page), and Left and Right pass them. The Delete
+key presses the page's Delete (Chord Arp, Library) and does nothing on the other pages. All three were
+the user's, after the diag11 run on the unit (2026-12-15).
+
 | Page | Mockup | Columns 0-4 | Controls |
 |---|---|---|---|
 | Notes | `arpfill-notes.svg` | Root, Scale, Chords, Octaves, Order | Fill's bar for Root (note text, as Fill's Note), its lists for the rest |
@@ -470,7 +477,9 @@ Saved progressions and rhythms are shared by every project on the card:
   bytes) or the rhythm (length, 32 levels, 32 instruments), the same layout as in `mods.bin` (8.3).
   55 and 71 bytes.
 - Names: what CE's name keyboard allows, up to 16 characters; the Notes and Timing lists show what fits
-  a column (about 9 characters), the Library page's two-column lists about 20.
+  a column (about 9 characters), the Library page's two-column lists about 20. A column's value under
+  its title is cut to the column (`fitValue`): CE's label limits its first line only, and a long name
+  ran over the columns beside it on the unit (diag11).
 - Up to 64 of each are listed, sorted by name. More files are ignored (the user page says so).
 - **Save** writes `<name>.tmp` whole, then renames it to `<name>.afc`. CE's rename won't replace a
   file, so a file already there is first renamed `<name>.bak` and removed last. A power cut leaves
@@ -479,7 +488,7 @@ Saved progressions and rhythms are shared by every project on the card:
   Saving over a name asks first, with CE's question ("This name already exists." / "Do you want to
   overwrite it?", No and Yes); No goes back to the name.
 - **Delete** asks first, with CE's "Do you want to delete file:" and the name, then removes the file.
-  It deletes from the list last used on the Library page (Chords or Rhythms).
+  It deletes from the list with the red frame (Chords or Rhythms).
 - Insert and Delete work on the keyboard as on CE's (Insert enters the key, Delete is backspace).
 - Reads and writes go through `mods::FileIo` in the main loop, and start only when the card guard
   (`modsCardGuard.h`, `loadRequestNear`) says no pattern load is near. Otherwise they wait for the
@@ -619,6 +628,8 @@ Through the real Pattern screen code (button and jog events as the page rigs sen
   nothing in the pattern.
 - (o) More and Shift + More: every page forwards and backwards, both wraps; Shift + More doesn't
   change the bottom bar's page behind the popup.
+- (p) The button of the framed column on every setting, the frame off the buttons, the Library's
+  Delete on the framed list, and the Delete key; long names as drawn are in `test_arpfill_screen.py`.
 
 Then `tools/run_tests.py --tier release`, and `check_mockups.py` with the firmware's strings (the
 mockups regenerated from them).

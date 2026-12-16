@@ -261,6 +261,7 @@ void createControl();         // once, with the Pattern screen's controls (befor
 void redraw();                // CE asks for its Fill popup again (a view change)
 void jog(int16_t value);      // the encoder
 void arrow(int8_t x, int8_t y); // Left/Right (x), Up/Down (y)
+void deleteKey();             // the Delete key: the page's Delete, or backspace on the name keyboard
 void pad(uint8_t pad);
 void close();                 // the screen stops: as Cancel
 void beforePatternLoad();     // cFileManager starts a pattern load: as Cancel, before its save

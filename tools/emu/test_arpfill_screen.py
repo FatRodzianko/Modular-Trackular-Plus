@@ -25,6 +25,10 @@ import make_arpfill_test_projects as projects  # noqa: E402
 from screen_rig import ScreenRig  # noqa: E402
 
 REC, SHIFT, PATTERN, SONG = 28, 29, 22, 17       # interfaceButtonRec, Shift, Pattern, Song
+DELETE = 27                                      # interfaceButtonDelete
+LIB = "Mods/Arp Fill"                            # the Library's folder on the card
+LONG_NAME = "arp-fill-save-v"                    # the name that ran over its column on the unit (diag11)
+VALUE_WIDTH = 94                                 # a value's most pixels under its column (kColumnWidth - 6)
 BUTTON = list(range(8))                          # interfaceButton0-7, under the screen
 LABELS = (0, 420, 800, 480)                      # the bottom row of labels
 DOTS = (500, 455, 600, 471)                      # Arp Fill's page dots, under More (kColumnWidth * 5 ...)
@@ -53,7 +57,16 @@ class Ui:
     def __init__(self, axf: Path, project: Path):
         self.r = r = ScreenRig(str(axf))
         r.card_from(project, project.name, workspace=False)
-        self.m = r.m
+        self.m = m = r.m
+
+        class BySuffix(dict):
+            """the listing's filter: its lambda's one capture, the suffix, is the function object's first word"""
+            def get(self, folder, default=None):
+                if folder.startswith(LIB):
+                    suffix = m.cstr(m.r32(m.arg(3))).lower()
+                    return lambda name: name.lower().endswith(suffix) and len(name) > len(suffix)
+                return dict.get(self, folder, default)
+        r.sd.list_filters = BySuffix(r.sd.list_filters)
 
     def loops(self, n: int = 4) -> None:
         for _ in range(n):
@@ -213,7 +226,109 @@ def run(axf: Path, source: Path, out: Path) -> None:
     after = shot("9_after_cancel")
     check(after.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(after),
           "Cancel from the Pattern page takes the border and the title away", str(right_title(after)))
+    buttons_and_names(u, shot)
     print(f"  pictures in {shots}")
+
+
+def frame_on(frame) -> set[int]:
+    """The columns (0-4) with a red frame's left side at their left edge, over the lists"""
+    found = set()
+    for c in range(5):
+        for x in range(100 * c, 100 * c + 4):     # a frame's right side ends before the next column's x
+            column = [frame.pixel(x, y) for y in range(200, 400, 10)]
+            if all((p >> 16) > 0x60 and (p >> 8 & 255) < 0x60 and (p & 255) < 0x60 for p in column):
+                found.add(c)
+    return found
+
+
+def too_wide(u: Ui, frame) -> list[str]:
+    """The bottom labels' texts wider than a column, by the firmware's own font widths"""
+    fonts = u.r.fonts()
+    out = []
+    for x, y, handle, t, _ in frame.texts:
+        if LABELS[1] <= y < LABELS[3]:
+            wide = sum(fonts[handle]["widths"][ord(ch)] for ch in t)
+            if wide > VALUE_WIDTH:
+                out.append(f"{t} {wide}")
+    return out
+
+
+def buttons_and_names(u: Ui, shot) -> None:
+    """What the user asked for after diag11: a button pressed again, the frame, the Delete key, long names"""
+    for _ in range(6):                       # Arp Fill's button, on the Pattern screen's page 3
+        page = u.r.shoot()
+        at = [x // 100 for x, y, _, t, _ in page.texts if t == "Arp Fill" and y >= LABELS[1]]
+        if at:
+            break
+        u.press(BUTTON[7])
+    u.press(BUTTON[at[0] if at else 2])
+    u.press(BUTTON[5])                       # it opens on Pattern, the last page: More, to Notes
+    u.press(BUTTON[1])
+    first = shot("10_scale_selected")
+    u.press(BUTTON[1])
+    second = shot("11_scale_pressed_again")
+    check("Chromatic" in labels(first) and frame_on(first) == {1}, "the first press on Scale selects it",
+          f"{labels(first)}, frame on {frame_on(first)}")
+    check("Chromatic" not in labels(second) and frame_on(second) == {1}, "the second goes to the next scale",
+          str(labels(second)))
+    u.jog(100)
+    last = labels(u.r.shoot())
+    u.press(BUTTON[1])
+    wrapped = labels(u.r.shoot())
+    check("Chromatic" not in last and "Chromatic" in wrapped, "from the last scale it goes to the first",
+          f"{last}, {wrapped}")
+
+    for _ in range(3):
+        u.press(BUTTON[5])                   # Chord Arp
+    u.press(BUTTON[0])
+    start = labels(u.r.shoot())
+    u.press(BUTTON[3])
+    added = shot("12_chord_arp_added")
+    u.press(DELETE)
+    deleted = shot("13_chord_arp_delete_key")
+    check("2/2" in labels(added) and frame_on(added) == {0}, "Add adds a chord, the frame stays on Chord",
+          f"{start}, {labels(added)}, frame on {frame_on(added)}")
+    check("1/1" in labels(deleted) and frame_on(deleted) == {0}, "the Delete key removes it",
+          f"{labels(deleted)}, frame on {frame_on(deleted)}")
+
+    u.press(BUTTON[5])
+    u.press(BUTTON[5])                       # Library
+    u.press(BUTTON[1])                       # Save, beside Chords
+    m = u.m
+    text = m.alloc(64, 4)
+    m.write(text, LONG_NAME.encode() + b"\0")
+    kb = next(sy.addr for n, sy in u.r.syms.items() if n.endswith("15keyboardManagerE"))
+    m.call(m.addr("_ZN17mtKeyboardManager8fillNameEPKc"), kb, text)
+    u.press(BUTTON[7])
+    u.loops(30)
+    saved = shot("14_library_long_name")
+    check(f"{LIB}/Chords/{LONG_NAME}.afc" in u.r.sd.files, "the long name is saved",
+          str([p for p in u.r.sd.files if p.startswith(LIB)]))
+    check(LONG_NAME in saved.strings() and LONG_NAME not in labels(saved), "the list shows all of it, the label "
+          "under it doesn't", str(labels(saved)))
+    check(any(t and LONG_NAME.startswith(t) for t in labels(saved)) and not too_wide(u, saved),
+          "the label shows its start, cut to the column", f"{labels(saved)}, too wide: {too_wide(u, saved)}")
+    check(frame_on(saved) == {0}, "the frame is on the Chords list, not on Save", str(frame_on(saved)))
+    u.press(BUTTON[5])
+    on_pattern = shot("15_pattern_long_name")
+    u.press(BUTTON[5])
+    on_notes = shot("16_notes_long_name")
+    for frame, name in ((on_pattern, "Pattern"), (on_notes, "Notes")):
+        check(any(t and LONG_NAME.startswith(t) for t in labels(frame)) and not too_wide(u, frame),
+              f"the {name} page's Chords is cut too", f"{labels(frame)}, too wide: {too_wide(u, frame)}")
+    for _ in range(5):
+        u.press(BUTTON[5])                   # Library
+    u.press(DELETE)
+    asked = shot("17_library_delete_key")
+    check("Do you want to delete file:" in asked.strings() and LONG_NAME in asked.strings(),
+          "the Delete key on Library asks first", str(asked.strings()[-12:]))
+    u.press(BUTTON[7])                       # Yes
+    u.loops(30)
+    gone = shot("18_library_deleted")
+    check(not [p for p in u.r.sd.files if p.startswith(LIB)] and frame_on(gone) == {0},
+          "Yes deletes it, and the frame stays on the Chords list",
+          f"{[p for p in u.r.sd.files if p.startswith(LIB)]}, frame on {frame_on(gone)}")
+    u.press(BUTTON[6])
 
 
 def main() -> int:
