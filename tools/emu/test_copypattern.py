@@ -361,7 +361,9 @@ def test_copy(mt: Path) -> None:
     check(c.r.pattern_number() == 1, "you stay on pattern 1")
     ram_now = m.read(c.r.pattern(0), 2 * c.r.pattern_size)
     # CE's writer sets the header and CRC fields of the pattern it's given, as its own save does
-    check(ram_now[TRACK0:c.r.pattern_size] == ram_before[TRACK0:c.r.pattern_size]
+    # (cFileManager::writePatternFile: setPatternHeader, then crc = calculate32bitCrc), so neither is compared.
+    # The CRC once passed by luck: this rig's CRC comes out 0, and the RAM held zeros before the junk
+    check(ram_now[TRACK0:c.r.pattern_size - 4] == ram_before[TRACK0:c.r.pattern_size - 4]
           and ram_now[c.r.pattern_size:] == ram_before[c.r.pattern_size:], "both RAM patterns' steps untouched")
 
     # the next copy skips pattern 2, now used

@@ -70,7 +70,6 @@ r.watch(m.addr("_ZN9Sequencer10sendNoteOnEhPNS_9strPlayer14strPlayerTrack11strSe
 updates = [0]
 r.watch(m.addr("_ZN14cPatternEditor6updateEv"), lambda mm: updates.__setitem__(0, updates[0] + 1))
 
-r.fill_stack()
 r.boot()
 for i in range(3000):
     step()

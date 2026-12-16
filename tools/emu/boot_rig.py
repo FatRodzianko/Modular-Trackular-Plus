@@ -26,9 +26,15 @@ from test_step0 import card_path  # noqa: E402
 from vtables import slots  # noqa: E402
 
 STACK_SIZE = 20480
+# A run fails when its stack high-water mark passes this. The unit reads 7,105 to 7,849 B (CE_FIRMWARE_MAP.md
+# section 15) and the rig a little more. The rig nests only the audio interrupt on the main loop; the LCD
+# DMA and GPIO (priority 15), SDHC (6), MIDI UART and TMR4 with its MIDI clock callback (1) and USB and
+# SysTick (0) can all nest on top on the unit, each with a 104-byte FP frame. This leaves 8 KB for them.
+STACK_CEILING = 12288
 
 
 class BootRig(SoundRig):
+    RUNS_TRACKER_INIT = True     # boot() runs TrackerImpl::init, and with it mods::init
     rng = random.Random(1)
     masked = 0
     in_interrupt = False
@@ -227,13 +233,14 @@ class BootRig(SoundRig):
             uc.context_restore(state)
             fired += 1
 
-    def fill_stack(self):
-        """As ResetISR does for Profiler::maxStackBytes, so the deepest stack can be read after."""
-        self.m.write(STACK_TOP - STACK_SIZE, bytes([0xAA]) * (STACK_SIZE - 0x400))
-
     def max_stack(self):
-        data = bytes(self.m.read(STACK_TOP - STACK_SIZE, STACK_SIZE))
-        return STACK_SIZE - (len(data) - len(data.lstrip(bytes([0xAA]))))
+        """The stack's high-water mark since the reset: ResetISR filled it with the watermark (machine.py's
+        power-on mode), so this covers the static constructors too, as on the unit."""
+        return self.m.stack_deepest()
+
+    def stack_text(self):
+        return (f"stack {self.m.stack_deepest()} (Config's read {self.m.stack_profiler()}, "
+                f"ceiling {STACK_CEILING})")
 
     def press(self, button):
         """A button press as the hardware reports one (hardware.cpp hands these to the interface)."""
@@ -318,7 +325,6 @@ def second_start(axf, first, blocks):
     status = m.addr("_ZN4mods7synthfx10slotStatusEii")
     instance = m.addr("_ZN4mods7synthfx12slotInstanceEii")
     try:
-        r.fill_stack()
         r.boot()
         for i in range(3000):
             r.loop()
@@ -385,8 +391,30 @@ def main():
                     help="the project's GuardHang plugin never returns: fail unless the Open hangs inside the "
                          "plugins' code with the start marker on the card and no file open, and a second start "
                          "from that card is in safe mode (the project's plugin not made) and plays")
+    ap.add_argument("--shadow", action="store_true",
+                    help="fail on any read of .noinit memory before anything wrote it (shadow_read.py; slow)")
+    ap.add_argument("--shadow-wide", action="store_true",
+                    help="--shadow, also over the audio blocks' pool (.dmabuffers), the heap and .noinit symbols "
+                         "up to 2 MB, naming who read (boot, main loop, audio interrupt) and the first writer; "
+                         "reports without failing (very slow)")
+    ap.add_argument("--workspace", action="store_true",
+                    help="the project in the Workspace, as the unit has it after a power-on: the boot opens it, "
+                         "with no File > Open")
     args = ap.parse_args()
-    r = BootRig(args.axf)
+    shadow = []
+    phase = ["boot"]
+    if args.shadow or args.shadow_wide:
+        from shadow_read import ShadowRead
+
+        def install(rig):
+            heap = None
+            if args.shadow_wide and "_pvHeapLimit" in rig.syms and "_pvHeapStart" in rig.syms:
+                heap = (rig.heap_base, rig.syms["_pvHeapLimit"].addr - rig.syms["_pvHeapStart"].addr)
+            context = lambda: "audio interrupt" if rig.in_interrupt else phase[0]  # noqa: E731
+            shadow.append(ShadowRead(rig.m, rig.guard.ranges, wide=args.shadow_wide, heap=heap, context=context))
+        r = BootRig(args.axf, before_reset=install)
+    else:
+        r = BootRig(args.axf)
     m = r.m
     if args.card_files:
         card_files(r, args.card_files)
@@ -429,7 +457,7 @@ def main():
         return r.interrupt()
 
     if args.project:
-        r.card_from(args.project, "MFX test", workspace=False)
+        r.card_from(args.project, "MFX test", workspace=args.workspace)
     pattern_updates = [0]
     played = [0]
     notes = [0]
@@ -457,8 +485,8 @@ def main():
                           m.r8(m.addr("_ZN4mods8masterfx11activeDelayE")))
     PLAY = 23
     try:
-        r.fill_stack()
         r.boot()
+        phase[0] = "main loop"
         print("boot done: failures", r.failures, "free heap", r.free_heap(), "stack", r.max_stack(), flush=True)
         for i in range(3000):
             step()
@@ -470,7 +498,8 @@ def main():
             print("Pattern screen never came up", flush=True)
             return 1
         if args.project:
-            print("open:", r.open_project("MFX test"), flush=True)
+            if not args.workspace:
+                print("open:", r.open_project("MFX test"), flush=True)
             before = len(r.sd.calls)
             quiet = 0
             for i in range(20000):
@@ -516,6 +545,16 @@ def main():
         return 1
     if args.expect_hang:
         print("FAILED: the project's plugin never hung")
+        return 1
+    print(r.stack_text(), flush=True)
+    if shadow:
+        print(shadow[0].summary(), flush=True)
+        if shadow[0].new() and not args.shadow_wide:
+            print("FAILED: memory read before anything wrote it; on the unit it holds junk at power-on. Write "
+                  "down what the firmware does with it before adding it to shadow_read.KNOWN")
+            return 1
+    if r.max_stack() > STACK_CEILING:
+        print(f"FAILED: the stack's high-water mark, {r.max_stack()} B, is over the ceiling of {STACK_CEILING} B")
         return 1
     print("sd unexpected", sorted(set(r.sd.unexpected))[:12], "allocations in the interrupt", r.interrupt_allocs)
     if args.expect_tracklen:

@@ -44,7 +44,7 @@ POOL_USED, POOL_MAX = "_ZN11AudioStream11memory_usedE", "_ZN11AudioStream15memor
 TAP_MISSING = "_ZN4mods8resample10tapMissingE"
 ENGINE_OPEN = "_ZN4mods8resample10engineOpenE"
 TAP_STORE, TAP_STORE_SIZE = "_ZN4mods8resample12_GLOBAL__N_113tapQueueStoreE", 0x90
-STACK_FILLED = 20480 - 0x400            # boot_rig.fill_stack paints all but the top 1 KB
+STACK_FILLED = 20480 - 200              # the watermark covers all but the top 200 bytes (ResetISR's offset)
 TAP_LIMIT = 3800                        # 1 % of the CPU (test_bundle_cost.py's figure)
 
 
@@ -129,7 +129,7 @@ def recorder_run(axf, project, seed, takes):
     run = Pre(axf, project, seed)
     m, r = run.m, run.r
     hash0 = run.pattern_hash()
-    r.fill_stack()
+    m.repaint_stack()                    # so the high-water mark below is the recorder's, not the boot's
     masks0 = dict(r.interrupts)          # boot enables once before any disable
     check(run.enter_recorder() and to_line_in(run), f"seed {seed}: the recorder on Line In")
     run.press(KEY[1])
