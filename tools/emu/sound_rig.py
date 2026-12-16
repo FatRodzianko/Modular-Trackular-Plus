@@ -234,11 +234,14 @@ class Guard:
 
 
 class SoundRig:
-    def __init__(self, axf):
-        self.m = m = Machine(axf)
+    # Whether this rig runs TrackerImpl::init itself (BootRig does). If not, the mods' own init runs here.
+    RUNS_TRACKER_INIT = False
+
+    def __init__(self, axf, junk_seed="default", before_reset=None):
+        # The unit's own start (machine.py's power-on mode): all RAM junk, SDRAM locked until main's
+        # SEMC_ConfigureSDRAM, and the peripherals as plain memory
+        self.m = m = Machine(axf, power_on=True, junk_seed=junk_seed)
         self.guard = Guard(m)
-        m.uc.mem_map(0x40000000, 0x10000000)        # peripherals read as 0
-        m.uc.mem_map(0xE0000000, 0x100000)
         self.syms = m.elf.symbols
         self.now = 0
         self.failures = []
@@ -254,8 +257,19 @@ class SoundRig:
 
         self._stub_newlib()
         self._stub_hardware()
+        # ResetISR (data copy, bss zeroing, stack fill, static constructors) and main up to SDRAM's set-up.
+        # The rig's own writes to firmware RAM come after it, as ResetISR would wipe them.
+        if before_reset:                            # hooks that must see every write (shadow_read.py)
+            before_reset(self)
+        self.reset_info = m.reset()
         self._fake_timer()
-        self._run_static_constructors()
+        if not self.RUNS_TRACKER_INIT and "_ZN4mods8registry4initEv" in self.syms:
+            # On the unit TrackerImpl::init's mods::init runs each mod's own init (registry::init) before
+            # anything reads the mods' SDRAM state: Master FX's settings, Synth FX's slots, the Visualizer's
+            # state. A rig that skips TrackerImpl::init would leave that state as power-on junk
+            m.call(m.addr("_ZN4mods8registry4initEv"), max_insns=50_000_000)
+        if not self.RUNS_TRACKER_INIT:
+            self._font_metrics()
         self.sd = PsynCard(m, self._image_read)
         for folder in ("System",) + SYNTH_DIRS:
             self.sd.dirs.add(folder)
@@ -336,6 +350,9 @@ class SoundRig:
         # (__check_heap_overflow), and CE's Profiler::init takes the heap to that limit at every boot.
         self.heap_size = (self.syms["_pvHeapLimit"].addr - self.syms["_pvHeapStart"].addr
                           if "_pvHeapLimit" in self.syms and "_pvHeapStart" in self.syms else HEAP_SIZE)
+        # The unit's heap (.heap) isn't in ResetISR's bss table: what malloc hands out starts as junk
+        m.fill_junk(self.heap_base, self.heap_size,
+                    like=self.syms["_pvHeapStart"].addr if "_pvHeapStart" in self.syms else None)
 
         def sbrk(mm):
             increase = mm.arg(index)
@@ -378,6 +395,28 @@ class SoundRig:
             elif "disableAudioInterrupt" in name:
                 self.stub(s.addr, counted("disable"))
 
+    def _font_metrics(self):
+        """fonts[] as the display's start leaves it (cDisplay::loadFont, from startDisplay): each font
+        unpacked from flash, its first 256 bytes (the character widths) and its sizes kept. Only the
+        upload to the display chip is left out. fonts[] is in SDRAM with no initial value, so without
+        this a label's text would be cut by junk widths."""
+        m = self.m
+        need = ("_ZL10fontsData1", "fonts", "_Z10decompressPK14CompressedDataiPh", "decompressedFontsCommonBuffer")
+        if not all(n in self.syms for n in need):
+            return
+        table, fonts = self.syms["_ZL10fontsData1"], self.syms["fonts"]
+        count, size = table.size // 8, fonts.size // (table.size // 8)    # CompressedFontData: data, count
+        buf = m.addr("decompressedFontsCommonBuffer")
+        for i in range(count):
+            data, n = struct.unpack("<II", m.read(table.addr + 8 * i, 8))
+            m.call(m.addr("_Z10decompressPK14CompressedDataiPh"), data, n, buf, max_insns=50_000_000)
+            unpacked = m.read(buf, 144)
+            a = fonts.addr + i * size
+            m.write(a, m.read(buf, 256))                                  # data[256]: the widths first
+            m.write(a + 260, struct.pack("<h", i + 1))                   # handle
+            m.write(a + 272, struct.pack("<HHB", unpacked[136], unpacked[140], unpacked[128]))  # width, height, format
+            m.write(a + 278, struct.pack("<H", unpacked[132]))           # linestride
+
     def _fake_timer(self):
         m = self.m
         vtable = m.alloc(4 * 32, 4)
@@ -390,12 +429,6 @@ class SoundRig:
                      "_ZN18elapsedMicrosAudio5timerE", "_ZN18elapsedMillisAudio5timerE"):
             if name in self.syms:
                 m.w32(self.syms[name].addr, self.timer)
-
-    def _run_static_constructors(self):
-        m = self.m
-        start, end = m.addr("__init_array_start"), m.addr("__init_array_end")
-        for i in range((end - start) // 4):
-            m.call(m.r32(start + 4 * i), max_insns=30_000_000)
 
     def _fake_platform(self):
         m = self.m
@@ -486,8 +519,8 @@ class PlayRig(SoundRig):
     the sends are the project's. Still not here: the main loop, and CPU, which only a device can measure.
     """
 
-    def __init__(self, axf):
-        super().__init__(axf)
+    def __init__(self, axf, junk_seed="default"):
+        super().__init__(axf, junk_seed)
         m = self.m
         self.fm = m.addr("newFileManager")
         self.seq = m.addr("sequencer")

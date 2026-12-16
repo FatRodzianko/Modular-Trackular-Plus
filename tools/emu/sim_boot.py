@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from boot_rig import STACK_CEILING  # noqa: E402
+from machine import dump_ram  # noqa: E402
 from sim_kernel import Log, Params  # noqa: E402
 from sim_rig import PLAY, Sim  # noqa: E402
 
@@ -33,9 +35,9 @@ def card_hash(sim):
     return h.hexdigest()[:16]
 
 
-def run(axf, project, params, play_s, log_path=None, open_limit_s=30.0):
+def run(axf, project, params, play_s, log_path=None, open_limit_s=30.0, junk_seed="default"):
     t0 = time.perf_counter()
-    sim = Sim(axf, params, Log(log_path))
+    sim = Sim(axf, params, Log(log_path), junk_seed=junk_seed)
     sim.card_from(project, Path(project).name, workspace=True)
     record = {"params": params.to_json(), "axf": str(axf), "project": str(project), "play_s": play_s,
               "axf_sha256": hashlib.sha256(Path(axf).read_bytes()).hexdigest(), "card": card_hash(sim)}
@@ -70,9 +72,32 @@ def run(axf, project, params, play_s, log_path=None, open_limit_s=30.0):
     out["final"] = sim.report()
     out["final"]["free_heap"] = sim.free_heap()
     out["state"] = sim.state_hash()
+    out["card_after"] = card_hash(sim)
+    out["junk_seed"] = sim.m.junk_seed
+    out["audio"] = audio_state(sim)
+    out["stack"] = {"deepest": sim.m.stack_deepest(), "config_read": sim.m.stack_profiler(), "ceiling": STACK_CEILING}
     ok = sim.notes > notes0 and not sim.failures and not sim.invariants
     out["result"] = "ok" if ok else "FAILED: no notes, a failure or a broken invariant"
+    if ok and sim.m.stack_deepest() > STACK_CEILING:
+        out["result"] = f"FAILED: the stack's high-water mark, {sim.m.stack_deepest()} B, is over the ceiling of {STACK_CEILING} B"
     return sim, record, out
+
+
+def audio_state(sim):
+    """Whether the audio interrupt is let through at the end, as the firmware left it: the rig's mask (the
+    firmware's disableAudioInterrupt and enableAudioInterrupt are counted, as interruptsControl.cpp counts),
+    PRIMASK and BASEPRI, and the values TrackerImpl::updateAudioBuffers' first lines depend on."""
+    m, uc = sim.m, sim.m.uc
+    from unicorn.arm_const import UC_ARM_REG_BASEPRI, UC_ARM_REG_PRIMASK
+    state = {"masked_by_count": bool(sim.audio_masked), "count": getattr(sim, "audio_mask_depth", None),
+             "calls": dict(sim.interrupts), "primask": uc.reg_read(UC_ARM_REG_PRIMASK),
+             "basepri": uc.reg_read(UC_ARM_REG_BASEPRI), "irqs_out": sim.kernel.c.irqs_out}
+    for label, name in (("renderMode", "_ZN11AudioStream10renderModeE"),
+                        ("updateBuffersFunc", "_ZN14AudioOutputI2S17updateBuffersFuncE"),
+                        ("trackerInstance", "trackerInstance")):
+        if name in m.elf.symbols:
+            state[label] = m.r32(m.addr(name)) if label != "renderMode" else m.r8(m.addr(name))
+    return state
 
 
 def main():
@@ -89,12 +114,18 @@ def main():
     ap.add_argument("--log", type=Path, help="the event log, as JSON lines")
     ap.add_argument("--record", type=Path, help="write the run's parameters here, for --replay")
     ap.add_argument("--replay", type=Path, help="rerun a recorded run and compare its log hash")
+    ap.add_argument("--junk-seed", default=None, help="the seed of the RAM's power-on junk, or none for zeros "
+                    "(default: machine.py's)")
+    ap.add_argument("--blocks-out", type=Path, help="write the result and each block's CRC here, as JSON")
+    ap.add_argument("--dump-ram", type=Path, help="write every RAM region here at the end, for a later run's "
+                    "--junk-seed from:<folder> (another firmware's leftovers)")
     args = ap.parse_args()
 
     if args.replay:
         rec = json.loads(args.replay.read_text())
         params = Params.from_json(rec["params"])
         axf, project, play_s = rec["axf"], rec["project"], rec["play_s"]
+        junk_seed = rec.get("junk_seed", "default")
     else:
         if not (args.axf and args.project):
             ap.error("give a firmware and a project, or --replay")
@@ -102,9 +133,11 @@ def main():
                         input_interrupt=not args.no_input_interrupt,
                         interrupts_during_init=not args.interrupts_after_init)
         axf, project, play_s = args.axf, args.project, args.play
+        junk_seed = ("default" if args.junk_seed is None else None if args.junk_seed == "none"
+                     else args.junk_seed if args.junk_seed.startswith("from:") else int(args.junk_seed, 0))
     print("UNCALIBRATED: every timing value is a placeholder; nothing here is the unit's timing", flush=True)
     try:
-        sim, record, out = run(axf, project, params, play_s, args.log)
+        sim, record, out = run(axf, project, params, play_s, args.log, junk_seed=junk_seed)
     except RuntimeError as e:
         print(json.dumps({"result": f"STOPPED: {e}"}), flush=True)
         return 1
@@ -115,8 +148,15 @@ def main():
         if not same:
             out["result"] = "FAILED: the replay's log differs (a determinism bug)"
     sim.kernel.log.close()          # the interrupt watchdog thread keeps sim alive at exit, so close it here
+    out.setdefault("audio", audio_state(sim))
+    if args.dump_ram:
+        heap = sim.m.elf.symbols.get("_pvHeapStart")
+        dump_ram(sim.m.uc, args.dump_ram, moved=[(sim.heap_base, sim.heap_size, heap.addr)] if heap else ())
+    if args.blocks_out:
+        args.blocks_out.write_text(json.dumps({"out": out, "block_sums": sim.block_sums}))
     if args.record and "final" in out:
         record["log_hash"] = out["final"]["log_hash"]
+        record["junk_seed"] = sim.m.junk_seed
         args.record.write_text(json.dumps(record, indent=1))
     print(json.dumps(out, indent=1), flush=True)
     return 0 if out["result"] == "ok" else 1
