@@ -9,6 +9,7 @@
 
 #include "polyassert.h"
 
+#include "arpfill.h" // MT:
 #include "convertOldFileVersionVolume.h"
 
 #include <string.h>
@@ -268,7 +269,13 @@ bool cFileManager::saveWorkspacePatternNow(uint8_t index)
     {
         changesFlags.pattern[index] = 0;
         snprintf(patternToSave, PATCH_SIZE, cWorkspacePatternFileFormat, index);
+#if MT_HAS_ARPFILL // MT: the pattern without Arp Fill's preview
+        status = writePatternFile(patternToSave,
+                                  static_cast<Sequencer::strPattern*>(
+                                    mods::arpfill::patternToSave(sequencer.getPatternToSaveToFile())));
+#else
         status = writePatternFile(patternToSave, sequencer.getPatternToSaveToFile());
+#endif
         sequencer.saveToFileDone();
 
         mtProject.values.projectNotSavedFlag |= 1;

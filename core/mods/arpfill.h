@@ -260,7 +260,7 @@ bool storeIfEdited(Store& store);
 #ifndef MT_HOST_TEST
 // ---- the Pattern screen (arpfillCe.cpp): main loop only ------------------------------------------
 
-bool isOpen();
+bool isOpen();                // also read in the audio interrupt (Sequencer::handleNoteOn)
 void open();                  // page 3's Arp Fill button (edit mode)
 void createControl();         // once, with the Pattern screen's controls (before its frame)
 void redraw();                // CE asks for its Fill popup again (a view change)
@@ -268,8 +268,10 @@ void jog(int16_t value);      // the encoder
 void arrow(int8_t x, int8_t y); // Left/Right (x), Up/Down (y)
 void deleteKey();             // the Delete key: the page's Delete, or backspace on the name keyboard
 void pad(uint8_t pad);
-void close();                 // the screen stops: as Cancel
-void beforePatternLoad();     // cFileManager starts a pattern load: as Cancel, before its save
+void close();                 // the screen stops or starts again: as Cancel
+void beforePatternLoad();     // another pattern is about to come: as Cancel, and CE's screen again
+void cardChanged();           // a project was opened, maybe from another card: the Library is read again
+void* patternToSave(void* pattern); // a save while open: the pattern as it was, without the preview
 void update(bool cardLent);   // mods::update
 void timeNamesChanged();      // Config: mods.cpp saves mods.cfg
 #endif

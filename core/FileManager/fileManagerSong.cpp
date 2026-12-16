@@ -1,3 +1,4 @@
+#include "arpfill.h" // MT:
 #include "colorsong.h" // MT:
 #include "songloop.h" // MT:
 #include "fileManagerDefs.h"
@@ -229,7 +230,13 @@ void cFileManager::updateActualPatternBitmask()
 {
     assert(mtProject.values.actualPattern > 0);
 
+#if MT_HAS_ARPFILL // MT: the pattern without Arp Fill's preview
+    if (updatePatternBitmask(mtProject.values.actualPattern,
+                             static_cast<Sequencer::strPattern*>(
+                               mods::arpfill::patternToSave(sequencer.getPatternToSaveToFile()))))
+#else
     if (updatePatternBitmask(mtProject.values.actualPattern, sequencer.getPatternToSaveToFile()))
+#endif
     {
         setProjectStructChanged();
     }

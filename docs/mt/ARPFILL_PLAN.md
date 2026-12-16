@@ -426,11 +426,40 @@ pattern's file. Arp Fill hooks the main-loop start of a pattern load (`cFileMana
 `startRequestedPatternLoad`, which saves the workspace pattern first) and, before that save, puts the
 copy back and closes as Cancel. CE's MIDI Start in song mode starts the song in the interrupt
 (`handleMidiInStart`), but the load and its save still start in the main loop since CE's 15c3d23, so
-the hook is on the main-loop side. To be confirmed by test 12.2 (h).
+the hook is on the main-loop side.
 
-An autosave while Arp Fill is open saves the preview into the Workspace like any edit; Cancel puts it
-back and marks the pattern changed, so the next save writes the original. A power cut during the
-preview leaves the preview in the Workspace, not in the project, as with any unsaved edit.
+That hook alone missed two cases, found in the audit after the diag13 device run (2026-12-16):
+
+- A Program Change while stopped goes through `cPatternEditor::setActualPattern`, which saves the
+  pattern before any load starts. It and `changeActualPattern` now call `beforePatternLoad()` first.
+- When the next pattern is already loaded as Arp Fill opens, no load is left to catch: the audio
+  interrupt swaps the two RAM patterns (`switchRamPatternsNow`). So Arp Fill keeps the pattern it
+  opened on (`openedOn`, `openedNumber`), writes and restores only there, and `update()` closes it as
+  Cancel once the unit is on another one.
+
+**What a save writes while Arp Fill is open:** the copy, not the preview (`patternToSave()`, at CE's
+autosave, `saveWorkspacePatternNow` and the song's pattern bitmask). A power cut during the preview
+leaves the pattern as it was.
+
+### 8.2.1 CE's `fillState`
+
+Arp Fill is `fillState` 2; CE's Fill is 1, and CE's guards for it test `== 1`. Every CE path that does
+something inside Fill's screen needs its own test for 2, and **`opened` must always agree with
+`fillState == 2`**:
+
+- Note, Instrument, FX1 and FX2 do nothing in Arp Fill (`arpfillTakesStepKey`), and no step popup shows
+  over it. A held one used to end in `cancelPopups()`, which opens CE's Fill for any nonzero
+  `fillState` (the diag13 fault, `PAST_FAILURES.md`).
+- Rec does nothing, as in CE's Fill. Play and Stop leave the red frame and the pads alone
+  (`focusOnPattern`, `lightUpPadBoard`).
+- A MIDI note in edit mode sounds and isn't written (`Sequencer::handleNoteOn`).
+- With performance tracks loaded (the title says "Pattern PERF": performance mode left while it plays,
+  until the pattern ends) it doesn't open. A fill would mark the mix as changed, and CE would save it.
+- `cPatternEditor::start()` and `stop()` both close Arp Fill, whatever `fillState` says, and `update()`
+  closes it if the two ever differ, so it can't stay open behind another screen.
+
+A CE merge that adds a `fillState == 1` test, or code that runs on a nonzero `fillState`, has to be
+checked against this list. `test_arpfill_keys.py` presses every button on every page.
 
 ### 8.3 `mods.bin`
 
@@ -639,6 +668,20 @@ Through the real Pattern screen code (button and jog events as the page rigs sen
   or only spaces keeps the keyboard; a name that differs only in capitals, or isn't among the 64
   listed, asks before replacing; Save waits while the card is lent, and Cancel drops it. The rig's card
   tells capitals apart (`test_step0.card_path`), so this section puts one that doesn't in its place.
+  A Save that waits for the card writes what was there when Save was pressed, even if another project's
+  settings have come in since, and Save and Delete are off until it's done.
+- (r) `tools/emu/test_arpfill_keys.py`: all 33 buttons on each page, on the Library's name keyboard and
+  on its Delete question; tapped, held past CE's popup times with key repeats, and with Shift; with the
+  pattern stopped and playing. After each: `opened` and `fillState` agree, the page is whole or Arp Fill
+  is gone from the screen, the preview is there or the pattern is as it was, and Arp Fill opens again.
+- (s) The same script's events: a Program Change, a queued pattern with its load before and after Arp
+  Fill opens, MIDI notes in edit mode, a save, a file error, a step key held while Arp Fill opens, the
+  card pulled, USB storage, the power button, performance tracks loaded, PNEM QoL's 8-track view, and
+  `fillState` changed under it.
+- (t) From the audit (2026-12-16): Scale turned through the 5- and 6-note scales and back leaves the
+  progression as it was (a degree past the scale's notes plays from the next octave and is kept);
+  Inversion and Start show what plays after another Type or Octaves; a saved file that can't be read
+  doesn't hold the jog; the lists are read again after USB storage or another card.
 
 Then `tools/run_tests.py --tier release`, and `check_mockups.py` with the firmware's strings (the
 mockups regenerated from them).

@@ -168,7 +168,9 @@ struct Region // in SDRAM, so no default values (modsSdram.h): findRegions() set
     uint8_t instrument; // the fill's (6.6)
 };
 
-bool opened = false;
+bool opened = false;       // and CE's fillState is 2: update() closes Arp Fill if they ever differ
+Pattern* openedOn = nullptr; // the RAM pattern it opened on: the audio interrupt can swap the two (8.2)
+uint8_t openedNumber = 0;  // and its number
 uint8_t page = pageNotes;
 uint8_t column = 0;        // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;  // the one the user picked, kept past a page where it's a button
@@ -220,6 +222,11 @@ enum Job : uint8_t
 uint8_t job = jobNone;
 bool jobChords = true;
 MT_SDRAM(char) jobName[kNameSize];
+// What a save writes, taken when it's asked for: the card may be busy for a while, and the settings may
+// be edited, or another project's, by the time it's free
+constexpr size_t kJobDataSize = kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize;
+MT_SDRAM(uint8_t) jobData[kJobDataSize];
+uint8_t jobDataSize = 0;
 
 // List rows (pointers into flash, CE's tables or the texts below)
 MT_SDRAM(const char*) chordsRows[1 + kProgressions + kLibraryMax];
@@ -282,6 +289,27 @@ uint8_t chordCycle(const Chord& c, int8_t* out)
     const uint8_t n = chordTones(settings.root, settings.scale, c, tones);
     const uint8_t order = c.order ? static_cast<uint8_t>(c.order - 1) : settings.order;
     return cycle(tones, n, settings.octaves, order, out);
+}
+
+// What a chord's Degree list goes up to: the scale's notes, or the chord's own degree from a longer scale
+uint8_t degreesFor(const Chord& c)
+{
+    const uint8_t n = scaleDegrees();
+    return c.degree > n && c.degree <= 12 ? c.degree : n;
+}
+
+// The inversion and the first note that play, as chordTones() and fill() take them: another Type, Order or
+// Octaves can leave a chord with fewer notes than it was set on
+uint8_t inversionOf(const Chord& c)
+{
+    const uint8_t notes = chordNotes(c);
+    const uint8_t last = static_cast<uint8_t>((notes < 4 ? notes : 4) - 1);
+    return c.inversion < last ? c.inversion : last;
+}
+
+uint8_t startOf(const Chord& c, uint8_t length)
+{
+    return length ? static_cast<uint8_t>(c.start % length) : 0;
 }
 
 const char* noteText(int16_t note)
@@ -435,7 +463,8 @@ bool removedFx(uint8_t type)
 }
 
 // One step from the copy and what Arp Fill writes there (6.6). A step it writes a note or an OFF on
-// is replaced whole, both FX included: the gate in FX 1, FX 2 empty. A step it leaves empty keeps its
+// is replaced whole, both FX included: the gate in FX 1, FX 2 empty (CE stores FX 1 as fx[1] and FX 2 as
+// fx[0]: cPatternEditor::cancelPopups, refreshPattern). A step it leaves empty keeps its
 // FX but q, m and V. The fields go in the order instrument, m, V, FX, note, so the interrupt never
 // plays a new note on an old instrument.
 void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint8_t fillInstr)
@@ -464,10 +493,10 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
         out.note = w.note;
         out.micromove = w.micromove;
         out.volume = w.volume;
-        out.fx[0].type = w.gate >= 0 ? sequencer.fx.FX_TYPE_GATE_LENGTH : 0;
-        out.fx[0].value = w.gate >= 0 ? static_cast<uint8_t>(w.gate) : 0;
-        out.fx[1].type = 0;
-        out.fx[1].value = 0;
+        out.fx[1].type = w.gate >= 0 ? sequencer.fx.FX_TYPE_GATE_LENGTH : 0;
+        out.fx[1].value = w.gate >= 0 ? static_cast<uint8_t>(w.gate) : 0;
+        out.fx[0].type = 0;
+        out.fx[0].value = 0;
     }
     else if (w.note == kNoteOff)
     {
@@ -486,9 +515,18 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
     to.note = out.note;
 }
 
+// False once the sequencer has moved on to another pattern by itself: song mode, or a queued pattern,
+// whose file was already loaded when Arp Fill opened, so beforePatternLoad() had nothing to catch.
+bool onItsPattern()
+{
+    return sequencer.getPatternToUI() == openedOn && mtProject.values.actualPattern == openedNumber;
+}
+
+// Both write to the pattern Arp Fill opened on, wherever it is now. After a swap that's the RAM pattern
+// the next load fills, so neither can reach another pattern's steps.
 void writeArp()
 {
-    Pattern* pattern = sequencer.getPatternToUI();
+    Pattern* pattern = openedOn;
     const uint8_t b = bar();
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
@@ -509,7 +547,7 @@ void writeArp()
 
 void restoreCopy()
 {
-    Pattern* pattern = sequencer.getPatternToUI();
+    Pattern* pattern = openedOn;
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
         const Region& r = regions[t];
@@ -614,6 +652,14 @@ void tidyLibrary(bool chords, char (*names)[kNameSize + 4])
     }
 }
 
+// The lists' rows after the names changed, with the Library's picks still in them
+void showSaved()
+{
+    buildPickRows();
+    libraryChord = static_cast<uint8_t>(clampTo(libraryChord, 0, savedChordsCount ? savedChordsCount - 1 : 0));
+    libraryRhythm = static_cast<uint8_t>(clampTo(libraryRhythm, 0, savedRhythmsCount ? savedRhythmsCount - 1 : 0));
+}
+
 void readLibrary()
 {
     tidyLibrary(true, savedChords);
@@ -621,7 +667,24 @@ void readLibrary()
     tidyLibrary(false, savedRhythms);
     savedRhythmsCount = listNames(kRhythmsDir, ".afr", savedRhythms);
     listed = true;
-    buildPickRows();
+    pendingChords = -1; // a pick waiting for the card was a place in the list before
+    pendingRhythm = -1;
+    showSaved();
+}
+
+// A file that can't be read (damaged, or gone) leaves the list until the card is read again. Left in, it
+// would hold the jog: every step on from the one before it would pick it again.
+void dropSaved(bool chords, uint8_t index)
+{
+    char(*names)[kNameSize + 4] = chords ? savedChords : savedRhythms;
+    uint8_t& count = chords ? savedChordsCount : savedRhythmsCount;
+    if (index >= count)
+    {
+        return;
+    }
+    memmove(names[index], names[index + 1], static_cast<size_t>(count - index - 1) * sizeof(names[0]));
+    count--;
+    showSaved();
 }
 
 // A saved item's file into settings; false if it can't be read.
@@ -654,21 +717,24 @@ bool readSaved(bool chords, uint8_t index)
 
 // Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak
 // first and goes last, so a power cut leaves the old file or the new one (tidyLibrary).
+size_t encodeSettings(bool chords, uint8_t* data)
+{
+    return chords ? encodeChords(settings, data) : encodeRhythm(settings, data);
+}
+
 bool saveFile(bool chords, const char* name)
 {
     FileIo& io = arpfillFiles();
     io.makeDir("/Mods");
     io.makeDir("/Mods/Arp Fill");
     io.makeDir(chords ? kChordsDir : kRhythmsDir);
-    uint8_t data[kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize];
-    const size_t n = chords ? encodeChords(settings, data) : encodeRhythm(settings, data);
     char tmp[64];
     char file[64];
     char bak[64];
     libraryPath(tmp, sizeof(tmp), chords, name, ".tmp");
     libraryPath(file, sizeof(file), chords, name, chords ? ".afc" : ".afr");
     libraryPath(bak, sizeof(bak), chords, name, ".bak");
-    if (!io.write(tmp, data, n))
+    if (!io.write(tmp, jobData, jobDataSize))
     {
         io.remove(tmp);
         return false;
@@ -878,7 +944,7 @@ void describe(Item item, uint8_t c, Column& col)
         case itDegree:
         {
             col.title = "Degree";
-            const uint8_t n = scaleDegrees();
+            const uint8_t n = degreesFor(chord);
             for (uint8_t d = 0; d < n; d++)
             {
                 Chord triad;
@@ -905,10 +971,10 @@ void describe(Item item, uint8_t c, Column& col)
         {
             col.title = "Inversion";
             const uint8_t notes = chordNotes(chord);
-            col.value = kInversionRows[chord.inversion < 4 ? chord.inversion : 0];
+            col.value = kInversionRows[inversionOf(chord)];
             col.rows = kInversionRows;
             col.count = static_cast<uint16_t>(notes < 4 ? notes : 4);
-            col.at = chord.inversion;
+            col.at = inversionOf(chord);
             break;
         }
         case itSteps:
@@ -935,10 +1001,10 @@ void describe(Item item, uint8_t c, Column& col)
                 snprintf(startTexts[i], sizeof(startTexts[i]), "%d %s", i + 1, noteText(notes[i]));
                 startRows[i] = startTexts[i];
             }
-            col.value = n ? noteText(notes[chord.start < n ? chord.start : 0]) : "";
+            col.value = n ? noteText(notes[startOf(chord, n)]) : "";
             col.rows = startRows;
             col.count = n;
-            col.at = chord.start;
+            col.at = startOf(chord, n);
             break;
         }
         case itAdd:
@@ -997,7 +1063,7 @@ void describe(Item item, uint8_t c, Column& col)
         case itSaveRhythm:
             col.title = "Save";
             col.button = true;
-            col.enabled = listed && !lentNow;
+            col.enabled = listed && !lentNow && job == jobNone; // one job at a time: it has the only jobName
             break;
         case itLibRhythms:
             col.title = "Rhythms";
@@ -1010,7 +1076,7 @@ void describe(Item item, uint8_t c, Column& col)
         case itLibDelete:
             col.title = "Delete";
             col.button = true;
-            col.enabled = !lentNow && (libraryOnChords() ? savedChordsCount : savedRhythmsCount) > 0;
+            col.enabled = !lentNow && job == jobNone && (libraryOnChords() ? savedChordsCount : savedRhythmsCount) > 0;
             break;
     }
 }
@@ -1136,7 +1202,7 @@ bool change(Item item, int16_t delta)
         case itPlace: settings.place = delta > 0 ? placeSnap : placeExact; break;
         case itChord: chordAt = static_cast<uint8_t>(clampTo(chordAt + delta, 0, settings.chordCount - 1)); return false;
         case itDegree:
-            chord.degree = static_cast<uint8_t>(clampTo(chord.degree + delta, 1, scaleDegrees()));
+            chord.degree = static_cast<uint8_t>(clampTo(chord.degree + delta, 1, degreesFor(chord)));
             clamp(settings);
             break;
         case itType:
@@ -1146,7 +1212,7 @@ bool change(Item item, int16_t delta)
         case itInversion:
         {
             const uint8_t notes = chordNotes(chord);
-            chord.inversion = static_cast<uint8_t>(clampTo(chord.inversion + delta, 0, (notes < 4 ? notes : 4) - 1));
+            chord.inversion = static_cast<uint8_t>(clampTo(inversionOf(chord) + delta, 0, (notes < 4 ? notes : 4) - 1));
             break;
         }
         case itSteps: chord.steps = static_cast<uint8_t>(clampTo(chord.steps + delta, 1, kMaxSteps)); break;
@@ -1158,7 +1224,7 @@ bool change(Item item, int16_t delta)
         {
             int8_t notes[kMaxCycle];
             const uint8_t n = chordCycle(chord, notes);
-            chord.start = static_cast<uint8_t>(clampTo(chord.start + delta, 0, n ? n - 1 : 0));
+            chord.start = static_cast<uint8_t>(clampTo(startOf(chord, n) + delta, 0, n ? n - 1 : 0));
             break;
         }
         case itLength:
@@ -1426,7 +1492,7 @@ class cArpFillRow : public cDisplayControl
                 int8_t notes[kMaxCycle];
                 const uint8_t length = chordCycle(c, notes);
                 snprintf(t, sizeof(t), "%s %s", chordOrderRows[c.order <= kOrders ? c.order : 0],
-                         length ? noteText(notes[c.start < length ? c.start : 0]) : "");
+                         length ? noteText(notes[startOf(c, length)]) : "");
                 drawText(static_cast<int16_t>(columnX(i) + w / 2), kListY + 126, kFont12,
                          OPT_CENTERX | OPT_CENTERY, t, kGrey77);
             }
@@ -1847,7 +1913,14 @@ void queueJob(uint8_t what, bool chords, const char* name)
 {
     job = what;
     jobChords = chords;
-    snprintf(jobName, sizeof(jobName), "%s", name);
+    if (name != jobName) // the dialogs have it there already
+    {
+        snprintf(jobName, sizeof(jobName), "%s", name);
+    }
+    if (what == jobSave)
+    {
+        jobDataSize = static_cast<uint8_t>(encodeSettings(chords, jobData));
+    }
 }
 
 void nameCancel()
@@ -1936,7 +2009,8 @@ void runJob()
     {
         return;
     }
-    if (what == jobSave)
+    uint8_t now[kJobDataSize];
+    if (what == jobSave && encodeSettings(chords, now) == jobDataSize && memcmp(now, jobData, jobDataSize) == 0)
     {
         // the project's progression or rhythm is now the saved one, by its name (until it's edited)
         if (chords)
@@ -2059,18 +2133,20 @@ void finish(bool keep, bool restartScreen)
     {
         return;
     }
-    opened = false;
+    const bool here = onItsPattern(); // if not, its pattern is gone from the screen: only Cancel's part
+    keep = keep && here;
     if (dialog != dialogNone)
     {
         endDialog();
     }
     restoreCopy();
+    opened = false; // after the copy is back, so a save (patternToSave) never has the preview
     if (keep)
     {
         newFileManager.storePatternUndoRevision();
         writeArp();
     }
-    if (keep || wroteAny)
+    if (here && (keep || wroteAny))
     {
         newFileManager.setActualPatternStructChanged();
     }
@@ -2119,11 +2195,22 @@ void createControl()
 void open()
 {
     cPatternEditor& e = editor();
-    if (opened || e.fillState != 0 || !on(Mod::arpfill))
+    // a step popup's end gives the screen back to CE (cancelPopups), so not while one is up
+    if (opened || e.fillState != 0 || !on(Mod::arpfill) || mtPopups.getStepPopupState() != stepPopupNone)
     {
         return;
     }
-    memcpy(&copy, sequencer.getPatternToUI(), sizeof(Pattern));
+    // Left while it plays, performance mode keeps other patterns' tracks in this one until it ends (the
+    // title says Pattern PERF). A fill would mark the mix as changed, and CE would save it as the pattern.
+    if (sequencer.isPerformancePatternChanged())
+    {
+        return;
+    }
+    DISABLE_GLOBAL_INTERRUPTS(); // the two together: the interrupt changes both on a pattern switch
+    openedOn = sequencer.getPatternToUI();
+    openedNumber = mtProject.values.actualPattern;
+    ENABLE_GLOBAL_INTERRUPTS();
+    memcpy(&copy, openedOn, sizeof(Pattern));
     if (!findRegions())
     {
         return;
@@ -2160,10 +2247,10 @@ void open()
         savedPlaces[i] = e.frameData.places[i];
     }
 
+    e.focusOnPattern(); // before fillState 2, which leaves the focus to Arp Fill
     e.fillState = 2;
     e.undoRedoButtonReleaseBlocker = 1;
     e.trackerPattern.popupMode |= 1;
-    e.focusOnPattern();
     bindButtons();
 
     writeArp();
@@ -2172,7 +2259,7 @@ void open()
 
 void redraw()
 {
-    if (opened)
+    if (opened && dialog == dialogNone)
     {
         showPage();
     }
@@ -2268,11 +2355,28 @@ void beforePatternLoad()
     }
 }
 
+void cardChanged()
+{
+    listed = false;
+}
+
+void* patternToSave(void* pattern)
+{
+    return opened && pattern == openedOn ? &copy : pattern;
+}
+
 void update(bool cardLent)
 {
+    // Its pattern gone (onItsPattern), or CE's screen no longer Arp Fill's: close as Cancel. Open behind
+    // another screen it would draw over CE's and stop open() until power-off (the diag13 device run).
+    if (opened && (!onItsPattern() || editor().fillState != 2))
+    {
+        finish(false, true); // the Pattern screen is up: its stop() closes Arp Fill before it goes
+    }
     if (lentNow != cardLent)
     {
         lentNow = cardLent;
+        listed = false; // the computer may have changed the files: read again once the card is back
         redrawPending = opened && page == pageLibrary;
     }
     if (nameEntered && job == jobNone && cardFree(cardLent))
@@ -2305,11 +2409,18 @@ void update(bool cardLent)
             const int16_t index = chords ? pendingChords : pendingRhythm;
             pendingChords = chords ? -1 : pendingChords;
             pendingRhythm = chords ? pendingRhythm : -1;
-            if (index < (chords ? savedChordsCount : savedRhythmsCount) && readSaved(chords, static_cast<uint8_t>(index)))
+            if (index < (chords ? savedChordsCount : savedRhythmsCount))
             {
-                chordAt = 0;
-                stepAt = 0;
-                rewritePending = true;
+                if (readSaved(chords, static_cast<uint8_t>(index)))
+                {
+                    chordAt = 0;
+                    stepAt = 0;
+                    rewritePending = true;
+                }
+                else
+                {
+                    dropSaved(chords, static_cast<uint8_t>(index));
+                }
             }
             redrawPending = true;
         }

@@ -22,6 +22,9 @@ marks what the mod adds. The font is close to the unit's, not the same.
 3. Press **More** until the third page of buttons shows. The dots under More show the page.
 4. Press **Arp Fill**.
 
+It doesn't open while the title says **Pattern PERF**. That shows after you leave Performance mode with
+the pattern playing, until the pattern ends.
+
 ![The Pattern screen with page 3 of the bottom bar: Pattern Name, Track Name, Humanize, Copy to New, Trk Len, Visual and Arp Fill, with Arp Fill marked](img/arpfill-button.svg)
 
 *Page 3 of the bottom bar. Marked: the Arp Fill button. Its place depends on which mods are on: here
@@ -42,6 +45,11 @@ Rhythm, Library and Pattern. **More** goes to the next one. On every page:
   selected; the Library shows the first 20 characters of the others.
 - **Cancel** closes Arp Fill and puts the steps back as they were.
 - **Fill** closes Arp Fill and keeps the arp.
+- **Play** starts and stops the pattern as usual. **Note**, **Instrument**, **FX1**, **FX2** and
+  **Rec** do nothing while Arp Fill is open. **Pattern** does nothing either, unless PNEM QoL's
+  8-track view is on: then it switches that view on and off, as it does in the pattern.
+- The buttons for CE's other screens (**Instrument Parameters**, **Sample Loader**, **Song** and so
+  on) work: they close Arp Fill as Cancel does, then open their screen.
 
 Your settings stay as you left them, and are saved with the project. Progressions and rhythms you
 save in the [Library](#library-save-for-every-project) can be used in every project.
@@ -122,7 +130,9 @@ A progression has 1 to 8 chords. The Chords page sets what each chord is:
 
 - **Chord**: which chord to edit. The selected chord's box is outlined.
 - **Degree**: the scale note the chord is built on, 1 to 7, shown with its name in the scale (**vi**
-  is minor, **VI** major, **iio** diminished).
+  is minor, **VI** major, **iio** diminished). If you change to a scale with fewer notes, a chord on a
+  higher degree keeps it and counts on from the next octave: the 6th of a 5-note scale is its root, an
+  octave up.
 - **Type**: **Triad**, **7th**, **9th**, **6th**, **Sus2**, **Sus4** and **Power** are built from
   the scale. The rest of the list are CE's MIDI Chord shapes, by their FX value (` 47` is a major
   triad): those keep their shape whatever the scale.
@@ -242,8 +252,6 @@ Length, Micro-move and Volume FX, which it removes since they would change its n
 - With several tracks selected, each gets the same arp, on its own instrument.
 - On a MIDI or synth instrument `V` is velocity; on a sample instrument it is volume. On a Slice
   instrument the notes choose slices.
-- Where both FX columns of a step hold other FX, that note has no Gate Length: it holds until the
-  next note.
 
 ## Config settings
 

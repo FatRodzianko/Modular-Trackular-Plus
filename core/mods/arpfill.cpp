@@ -737,11 +737,11 @@ void clamp(Settings& s)
     {
         s.chordCount = 1;
     }
-    uint8_t steps[12];
-    uint8_t notes = scaleSteps(scaleDef[s.scale], steps);
     for (Chord& c : s.chord)
     {
-        if (c.degree < 1 || c.degree > notes)
+        // One past the scale's notes stays: it plays from the next octave (chordTones), and turning Scale
+        // past a short scale and back must not change the progression
+        if (c.degree < 1 || c.degree > 12)
         {
             c.degree = 1;
         }

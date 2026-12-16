@@ -201,8 +201,8 @@ def matches(u: Ui, buf: int, track: int, first: int, length: int, w: dict, instr
             bad.append(f"step {first + i}: m {mm}, want {x.m}")
         fx = [(f0t, f0v), (f1t, f1v)]
         if x and x.num != -1:
-            # a note or an OFF replaces the step whole: the gate in FX 1, FX 2 empty
-            want_fx = [(FX_GATE, x.q) if x.num >= 0 and x.q is not None else (0, 0), (0, 0)]
+            # a note or an OFF replaces the step whole: the gate in FX 1 (CE's fx[1]), FX 2 (fx[0]) empty
+            want_fx = [(0, 0), (FX_GATE, x.q) if x.num >= 0 and x.q is not None else (0, 0)]
             if fx != want_fx:
                 bad.append(f"step {first + i}: FX {fx}, want {want_fx}")
         else:
@@ -778,6 +778,35 @@ def test_buttons(axf: Path) -> None:
     leave()
     check("Waiting.afc" not in on_card(), "(q) and Cancel drops it", str(on_card()))
 
+    # a Save that has to wait for the card writes what was there when it was pressed, not what came after
+    def busy(button: int) -> None:
+        """A button, then the main loop with the card lent (not u.button, whose update() has it free)"""
+        m.call(u.press[button], max_insns=50_000_000)
+        m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)
+
+    save("wait")
+    pressed = bytes(sd.files[f"{folder}/wait.afc"])
+    sd.files[f"{folder}/wait.afc"] = old[:6] + bytes(len(old) - 6)      # so the write below shows
+    u.button(1)
+    typed("wait")
+    u.button(7)                             # it's there: the question
+    busy(7)                                 # Yes, with the card busy
+    held = bytes(sd.files[f"{folder}/wait.afc"])
+    asked = len(popups)
+    busy(1)                                 # Save and Delete are off until it's done
+    busy(4)
+    check(held != pressed and not m.r8(own["dialog"]) and len(popups) == asked and not open_keyboard(),
+          "(q) with a Save waiting, Save and Delete do nothing", f"dialog {m.r8(own['dialog'])}, {popups[asked:]}")
+    were = [m.r8(settings + at) for at in (2, 15)]
+    later = [1, 1 if were[1] != 1 else 2]   # Settings::chords and chordCount, as another project could have them
+    for at, v in zip((2, 15), later):
+        m.write(settings + at, bytes([v]))
+    u.update()
+    check(bytes(sd.files[f"{folder}/wait.afc"]) == pressed, "(q) the waiting Save writes what Save was pressed on")
+    check([m.r8(settings + at) for at in (2, 15)] == later, "(q) and leaves the settings that came after alone")
+    for at, v in zip((2, 15), were):
+        m.write(settings + at, bytes([v]))
+
     for i in range(70):                     # more than the 64 the list takes; the last isn't in it
         sd.files[f"{folder}/n{i:02}.afc"] = old
     sd.files[f"{folder}/zz last.afc"] = old
@@ -786,6 +815,93 @@ def test_buttons(axf: Path) -> None:
     save("zz last")
     check(popups[asked:] == [exists], "(q) a name past the 64 listed asks too", str(popups[asked:]))
     leave()
+
+    # (t) what the audit after diag13 found by reading (2026-12-16)
+    saved_count = next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith(anon + "16savedChordsCountE"))
+
+    def lend() -> None:
+        """USB storage and back: the computer can have changed the files"""
+        m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)
+        u.update()
+        u.update()
+
+    def frame(c: int) -> None:
+        u.button(c if column() != c else (1 if c == 0 else 0))
+        if column() != c:
+            u.button(c)
+
+    def set_to(c: int, text: str) -> bool:
+        frame(c)
+        u.jog(-1000)
+        for _ in range(130):
+            if value(c) == text:
+                return True
+            u.jog(1)
+        return False
+
+    for name in [p for p in list(sd.files) if p.startswith(folder)]:
+        sd.files.pop(name)
+    sd.files[f"{folder}/a1.afc"] = old
+    sd.files[f"{folder}/b2.afc"] = old[:20]             # damaged
+    sd.files[f"{folder}/c3.afc"] = old
+    lend()
+    check(m.r8(saved_count) == 3, "(t) the list is read again after USB storage", str(m.r8(saved_count)))
+    to_page(0)
+    frame(2)
+    u.jog(-1000)
+    seen = []
+    for _ in range(30):
+        u.jog(1)
+        u.update()
+        seen.append(value(2))
+    check(seen[-1] == "c3" and "a1" in seen, "(t) the jog goes past a damaged file, one step at a time", str(seen[-18:]))
+    u.button(2)                                         # at the last one: round to the first
+    check(value(2) == "Custom", "(t) and the button goes round from the last", value(2))
+
+    check(set_to(1, "Major") and set_to(2, "1-5-6-4"), "(t) Major, 1-5-6-4", f"{value(1)}, {value(2)}")
+    chords_were = bytes(m.read(settings + 16, 48))
+    frame(1)
+    for way in (1, -1):
+        for _ in range(40):
+            u.jog(way)
+    set_to(1, "Major")
+    check(bytes(m.read(settings + 16, 48)) == chords_were and value(2) == "1-5-6-4",
+          "(t) Scale through the short scales and back leaves the progression as it was",
+          f"{value(2)}, {bytes(m.read(settings + 16, 48)).hex()}")
+
+    to_page(2)                                          # Chord, Degree, Type, Inversion, Steps
+    frame(2)
+    u.jog(-1000)
+    u.jog(1)                                            # a 7th: four notes
+    frame(3)
+    u.jog(3)
+    seventh = value(3)
+    frame(2)
+    u.jog(-1)
+    check((seventh, value(3)) == ("3rd", "2nd"), "(t) a triad shows the inversion that plays, after a 7th's 3rd",
+          f"{seventh}, {value(3)}")
+    frame(3)
+    u.jog(-1000)
+
+    to_page(0)
+    frame(3)
+    u.jog(1000)                                         # 4 octaves
+    to_page(CHORD_ARP)
+    frame(2)
+    u.jog(1000)                                         # the last of them
+    to_page(1)
+    frame(3)
+    u.jog(-1000)
+    u.jog(1)                                            # the first ready-made rhythm: no rest on step 1
+    to_page(0)
+    frame(3)
+    u.jog(-1000)                                        # 1 octave: the start is past its notes now
+    to_page(CHORD_ARP)
+    plays = max(r.get(buf, 0, 0)[0] for buf in (0, 1))  # the RAM pattern the arp isn't in is empty
+    notes_at = m.addr("_ZL7mtNotes")                    # CE's note names, 5 characters each
+    size = 5
+    check(value(2) == m.cstr(notes_at + size * plays), "(t) Start shows the note that plays first",
+          f"{value(2)}, note {plays}")
     u.button(6)
 
 

@@ -464,6 +464,7 @@ void onWorkspaceLoaded()
 #if MT_HAS_ARPFILL
     // Arp Fill's defaults for a project without its record take the project's key
     arpfill::setProjectKey(mtProject.values.padBoardRootNote, mtProject.values.padBoardScale);
+    arpfill::cardChanged();
 #endif
     registry::workspaceLoaded(projectStore);
 }

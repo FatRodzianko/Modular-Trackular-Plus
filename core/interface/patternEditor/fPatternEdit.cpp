@@ -263,6 +263,12 @@ void cPatternEditor::update()
     // opozniania pokazywania step popupow
     for (uint8_t i = 0; i < 4; i++)
     {
+#if MT_HAS_ARPFILL // MT: a key held since before Arp Fill opened shows no popup over it
+        if (fillState == 2)
+        {
+            break;
+        }
+#endif
         if (mtPopups.getStepPopupState() == stepPopupNone && PTE->stepButtonsState[i] == 1 &&
             (i == 0 ? stepButtonsTimer[i] > kStepNotePopupShowDelay
                     : stepButtonsTimer[i] > kStepPopupShowDelay))
@@ -358,6 +364,9 @@ void cPatternEditor::start(uint32_t options)
 
     undoRedoButtonReleaseBlocker = 1;
 
+#if MT_HAS_ARPFILL // MT: CE restarts the screen after some of its file jobs and on their errors: as Cancel
+    mods::arpfill::close();
+#endif
     if (fillState)
     {
         fillState = 0;
@@ -424,10 +433,7 @@ void cPatternEditor::stop()
     newFileManager.autosaveProjectStruct_ASAP();
 
 #if MT_HAS_ARPFILL // MT: leaving the screen with Arp Fill open is Cancel
-    if (fillState == 2)
-    {
-        mods::arpfill::close();
-    }
+    mods::arpfill::close();
 #endif
     if (fillState)
     {
@@ -1115,6 +1121,12 @@ void cPatternEditor::moveCursorByStep(uint8_t val)
 
 void cPatternEditor::moveCursorByStepParallel()
 {
+#if MT_HAS_ARPFILL // MT: a MIDI note isn't written under Arp Fill (Sequencer::handleNoteOn), so no step on
+    if (fillState == 2)
+    {
+        return;
+    }
+#endif
     if (!isMultiSelectionOnOneLine())
     {
         moveCursorByStep();
@@ -1341,6 +1353,9 @@ void cPatternEditor::changeActualPattern(int16_t value)
 {
     // Uwaga: przy value == 0 nie powinny byc wykonywane zadne zmiany na kontrolkach UI
     // bo ta metoda jest wywolywana rowniez z Song Editora podczas wprowadzania zmian.
+#if MT_HAS_ARPFILL // MT: another pattern comes: Arp Fill closes as Cancel first
+    mods::arpfill::beforePatternLoad();
+#endif
     sequencer.sequencialSwitch_Reset();
     sequencer.setOnGlobalStep(nullCallback);
 
@@ -1371,6 +1386,9 @@ void cPatternEditor::changeActualPattern(int16_t value)
 
 void cPatternEditor::setActualPattern(int16_t value)
 {
+#if MT_HAS_ARPFILL // MT: the same, a MIDI Program Change among others (processPendingMidiProgramChange)
+    mods::arpfill::beforePatternLoad();
+#endif
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
@@ -2807,8 +2825,32 @@ void cPatternEditor::nextStep()
 //-----------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------
+#if MT_HAS_ARPFILL // MT: Note, Instrument, FX1 and FX2 do nothing in Arp Fill: it has no use for a step part,
+// and CE's popup for a held one ends in CE's own Fill (cancelPopups). A release still counts, for a key
+// held since before Arp Fill opened. button is setStepButtonState's, 0-3.
+static bool arpfillTakesStepKey(uint8_t button, uint8_t state)
+{
+    if (PTE->fillState != 2)
+    {
+        return false;
+    }
+    if (state == buttonRelease)
+    {
+        PTE->setStepButtonState(button, 0);
+        PTE->dontShowPopupsUntilButtonRelease = 0;
+    }
+    return true;
+}
+#endif
+
 static void functNote(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT:
+    if (arpfillTakesStepKey(0, state))
+    {
+        return;
+    }
+#endif
     if (state == buttonPress)
     {
         PTE->toggledMicVolOnPress = false;
@@ -2891,6 +2933,12 @@ static void functNote(uint8_t state)
 //-----------------------------------------------------------------------------------
 static void functInstrument(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT:
+    if (arpfillTakesStepKey(1, state))
+    {
+        return;
+    }
+#endif
     if (mtPopups.isNoteKeyboardPopupActive())
     {
         mtPopups.toggleNoteKeyboardPopup();
@@ -2965,6 +3013,12 @@ static void functInstrument(uint8_t state)
 //-----------------------------------------------------------------------------------
 static void functFx1(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT:
+    if (arpfillTakesStepKey(2, state))
+    {
+        return;
+    }
+#endif
     if (state == buttonPress)
     {
         PTE->setStepButtonState(2, 1);
@@ -3021,6 +3075,12 @@ static void functFx1(uint8_t state)
 //-----------------------------------------------------------------------------------
 static void functFx2(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT:
+    if (arpfillTakesStepKey(3, state))
+    {
+        return;
+    }
+#endif
     if (state == buttonPress)
     {
         PTE->setStepButtonState(3, 1);
@@ -3189,6 +3249,12 @@ static void functPlayAction()
 
 static void functRecAction(uint8_t state)
 {
+#if MT_HAS_ARPFILL // MT: no Rec in Arp Fill, as in CE's Fill
+    if (PTE->fillState == 2)
+    {
+        return;
+    }
+#endif
     if (state == buttonPress)
     {
         if (PTE->fillState == 1)
@@ -4608,6 +4674,12 @@ void cPatternEditor::loadPatternsStatus()
 
 void cPatternEditor::lightUpPadBoard()
 {
+#if MT_HAS_ARPFILL // MT: Arp Fill lights the pads itself (its lightPads)
+    if (fillState == 2)
+    {
+        return;
+    }
+#endif
     padsBacklight.clearGlobalPads(1, 1, 0);
 
     //--------------------------------------------
@@ -5424,6 +5496,12 @@ void cPatternEditor::showFx2Popup()
 
 void cPatternEditor::focusOnPattern()
 {
+#if MT_HAS_ARPFILL // MT: Play and Stop call this; the frame and the pads are Arp Fill's while it's open
+    if (fillState == 2)
+    {
+        return;
+    }
+#endif
     PTE->selectedPlace = -1;
     PTE->activateLabelsBorder();
 
