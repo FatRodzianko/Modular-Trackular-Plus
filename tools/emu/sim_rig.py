@@ -20,13 +20,14 @@ import mmap
 import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from boot_rig import STACK_SIZE, BootRig  # noqa: E402
-from machine import SCRATCH, STACK_TOP, STUB_BASE, STUB_RET, after_hooked_store  # noqa: E402
+from machine import SCRATCH, SDRAM, STACK_TOP, STUB_BASE, STUB_RET, after_hooked_store  # noqa: E402
 from sim_kernel import BLOCK, Kernel, Log, Params, PLACEHOLDERS  # noqa: E402
-from unicorn import (UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_INVALID, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB,  # noqa: E402
+from unicorn import (UC_PROT_ALL, UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_INVALID, UC_HOOK_MEM_WRITE, UC_MODE_MCLASS, UC_MODE_THUMB,  # noqa: E402
                      Uc, UcError)
 from unicorn import arm_const as A  # noqa: E402
 from vtables import CLASSES, Model, Unmodelled, resolve, slots  # noqa: E402
@@ -112,7 +113,7 @@ def pure(func):
 class Sim(BootRig):
     """BootRig's machine on the virtual clock. sim.kernel is the clock; sim.run(seconds) runs the firmware."""
 
-    def __init__(self, axf, params: Params | None = None, log: Log | None = None):
+    def __init__(self, axf, params: Params | None = None, log: Log | None = None, junk_seed="default"):
         self.p = params or Params()
         self.kernel = Kernel(self.p, log)
         self.invariants = []           # broken rules: a card or display call in an interrupt
@@ -124,6 +125,7 @@ class Sim(BootRig):
         self.blocks = 0
         self.peak = 0
         self.audio = hashlib.sha256()
+        self.block_sums = []
         self._wrote = self._impure = self._input_in_pass = False
         self._ignore_next = self._skip_requested = False
         self._last = (0, 0, 0)
@@ -132,7 +134,7 @@ class Sim(BootRig):
         self.flushes = 0
         self._stopped = None
         self._irq_started = None
-        super().__init__(axf)
+        super().__init__(axf, junk_seed)
         self._finish()
 
     # -- two instances on one RAM (1.1) -----------------------------------------------------------------
@@ -147,6 +149,9 @@ class Sim(BootRig):
         self.uc2, self._maps, self._local_hook_add = make_twin(uc)
         self.uc2.hook_add(UC_HOOK_MEM_INVALID, m._on_invalid)     # Machine added this one to the main instance
         self.uc_main = uc
+        # SDRAM is locked until main's SEMC_ConfigureSDRAM (machine.py's power-on mode): the twin took the
+        # lock with the map, and opens with the main instance
+        m.on_sdram_open.append(lambda: self.uc2.mem_protect(SDRAM[0], SDRAM[1], UC_PROT_ALL))
 
         # every Python stub says whether it's pure; a call to one that isn't makes the pass work (1.10)
         #
@@ -540,19 +545,20 @@ class Sim(BootRig):
             if name in self.syms:
                 self.watch(self.syms[name].addr, lambda mm, n=label: self._log_fn(n))
         self.watch(m.addr(NOTE_ON), self._note)
-        self.fill_stack()
         uc = self.uc_main
         uc.reg_write(A.UC_ARM_REG_SP, STACK_TOP - 0x100)
         uc.reg_write(A.UC_ARM_REG_PC, self.tramp)
         uc.ctl_flush_tb()
 
         # From here a helper call (free_heap and the like) runs beside the main loop, which may be stopped
-        # deep in a call: below its stack, with its registers kept. It takes no virtual time.
+        # deep in a call, with its registers kept. It takes no virtual time, and runs on a stack of its own
+        # in SCRATCH: below the main loop's, its frames would count in the stack's high-water mark.
         call = m.call
+        aside_top = m.alloc(0x4000, 8) + 0x4000
 
         def aside(func, *args, **kw):
             saved = uc.context_save()
-            kw.setdefault("stack", (uc.reg_read(A.UC_ARM_REG_SP) - 0x200) & ~7)
+            kw.setdefault("stack", aside_top - 0x100)
             try:
                 return call(func, *args, **kw)
             finally:
@@ -721,6 +727,7 @@ class Sim(BootRig):
         if kind == "out":
             data = m.read(self.left, 2 * BLOCK) + m.read(self.right, 2 * BLOCK)
             self.audio.update(data)
+            self.block_sums.append(zlib.crc32(data))     # to find the first block two runs differ in
             self.blocks += 1
             samples = struct.unpack(f"<{2 * BLOCK}h", data)
             self.peak = max(self.peak, max(samples), -min(samples))

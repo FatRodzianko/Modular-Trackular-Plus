@@ -122,8 +122,11 @@ def jobs_for(args, projects):
     e = EMU
     jobs = [
         Job("step0", e / "test_step0.py", mods, inputs=[mods]),
-        # nothing may touch SDRAM before main sets it up: the other rigs map it from the start
+        # no static constructor may touch SDRAM, and no data or bss section may be in it
         Job("static init", e / "test_static_init.py", mods, inputs=[mods]),
+        # the unit's own start up to SDRAM's set-up, with all RAM junk: nothing may touch SDRAM before it
+        # (the boot, play and simulator rigs all start this way too: machine.py's power-on mode)
+        Job("power on", e / "test_power_on.py", mods, inputs=[mods]),
         Job("colorsong", e / "test_colorsong.py", mods, ref, inputs=both),
         Job("humanize", e / "test_humanize.py", mods, inputs=[mods]),
         Job("swing", e / "test_swing.py", mods, ref, inputs=both),
@@ -189,6 +192,7 @@ def jobs_for(args, projects):
     if args.diag:
         jobs.append(Job("lockup recorder", e / "test_lockup_recorder.py", args.diag, inputs=[args.diag]))
         jobs.append(Job("static init diag", e / "test_static_init.py", args.diag, inputs=[args.diag]))
+        jobs.append(Job("power on diag", e / "test_power_on.py", args.diag, inputs=[args.diag]))
         if projects:
             jobs.append(Job("diagnostic build, worst case", boot, args.diag, projects["worst"], "--blocks", worst_loops["worst"],
                             "--preempt", "3000,120000", "--preempt-play", play_gaps,
@@ -263,6 +267,16 @@ def jobs_for(args, projects):
         for mod, axf in (("none", ref), ("colorsong", mods), ("copytonew", mods)):
             jobs.append(Job(f"sim songstop {mod}", e / "sim_songstop.py", axf, held, "--patterns", 48,
                             "--mod", mod, "--expect-play", inputs=[axf, held]))
+        # The same boot, Open and Play with other power-on junk in RAM must play, save and time the same:
+        # a difference means something read memory before writing it (test_junk_diff.py). Deep: two more
+        # seeds, and every read of .noinit memory before anything wrote it, by symbol (shadow_read.py)
+        seeds = "0x4D54,0x5354" if args.tier == "release" else "0x4D54,0x5354,1,2"
+        jobs.append(Job("junk diff held mods", e / "test_junk_diff.py", mods, held, "--seeds", seeds,
+                        inputs=[mods, held]))
+        if args.tier == "deep":
+            for firmware, axf in (("mods", mods), ("reference", ref)):
+                jobs.append(Job(f"shadow held {firmware}", boot, axf, held, "--blocks", 100, "--shadow",
+                                inputs=[axf, held]))
         jobs.append(Job("cost", e / "test_bundle_cost.py", mods, ref, projects["worst"], inputs=[mods, ref, projects["worst"]]))
         short = projects["tracklen"]
         jobs.append(Job("boot tracklen", boot, mods, short, "--blocks", 300, "--expect-tracklen", inputs=[mods, short]))

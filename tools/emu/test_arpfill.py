@@ -33,6 +33,7 @@ from __future__ import annotations
 import struct
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
@@ -40,6 +41,7 @@ from test_legato import MIDI1, NOTE_OFF, PLAIN, Rig  # noqa: E402
 import test_tracklen as tl  # noqa: E402
 import test_step0 as step0  # noqa: E402
 from test_step0 import FakeSd  # noqa: E402
+from sound_rig import SoundRig  # noqa: E402
 import arpfill_model as model  # noqa: E402
 
 SETTINGS_SIZE = 196              # sizeof(arpfill::Settings): its two names are 33 bytes each
@@ -134,12 +136,17 @@ class Ui:
                     "clear" if "clearGlobalPads" in name else None
                 m.stub_function(sy.addr, lambda mm, k=kind: self.lights.append((k, mm.arg(3))) if k else None)
         m.stub_function(m.addr("_ZN14cPatternEditor15lightUpPadBoardEv"), lambda mm: self.lights.append(("ce", 0)))
+        # fonts[], whose character widths cut a value to its column: the unit's display start fills it
+        # (cDisplay::loadFont) before any screen, which this rig skips, and it's junk until then
+        SoundRig._font_metrics(SimpleNamespace(m=m, syms=m.elf.symbols))
         m.call(m.addr("_GLOBAL__sub_I__ZN4mods4initEP10FileSystem"))
         self.sd = FakeSd(m)
         m.call(m.addr("_ZN4mods4initEP10FileSystem"), self.sd.obj)
         m.write(m.addr("_ZN4mods8switchesE") + ARPFILL_ID, b"\x01")
         self.fn = {n: m.addr(f"_ZN4mods7arpfill{n}") for n in
                    ("4openEv", "3jogEs", "6updateEb", "5arrowEaa", "17beforePatternLoadEv")}
+        # as the Pattern screen's start does before Arp Fill can open: it clears its lists, junk until then
+        m.call(m.addr("_ZN4mods7arpfill13createControlEv"))
 
     def _undo(self, m) -> None:
         self.undo += 1

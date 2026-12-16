@@ -190,7 +190,11 @@ class Rig:
         return self.patterns + index * self.pattern_size
 
     def clear(self, length: int = 16) -> None:
+        # A pattern in RAM comes from the card on the unit (readPatternFile reads every byte). CE's
+        # clearPattern leaves each step's FX values, the reserved tempo and the CRC as they were, so on the
+        # rig's power-on junk two firmwares' patterns would differ there. Zeros first stand for a pattern read in
         for index in range(2):
+            self.m.write(self.pattern(index), bytes(self.pattern_size))
             self.m.call(self.m.addr("_ZN9Sequencer12clearPatternEPNS_10strPatternE"),
                         self.seq, self.pattern(index))
             for track in range(TRACKS):

@@ -62,7 +62,6 @@ class Rig(BootRig):
         def on_update(mm):
             updates[0] += 1
         self.watch(self.m.addr("_ZN14cPatternEditor6updateEv"), on_update)
-        self.fill_stack()
         self.boot()
         for _ in range(3000):
             self.loop()
