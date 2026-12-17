@@ -249,7 +249,7 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .name = "Arp Fill",
     .record = arpfill::kRecord,
     .recordVersion = arpfill::kRecordVersion,
-    .init = nullptr,
+    .init = arpfill::init,
     .load = arpfill::load,
     .apply = nullptr,
     .reset = nullptr,

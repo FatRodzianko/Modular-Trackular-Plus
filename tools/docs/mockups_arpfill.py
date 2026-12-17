@@ -14,6 +14,9 @@ settings, so they follow the plan's rules. Arp Fill's own words are labels ("lbl
 """
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 from arpfill_model import (DIVISIONS, INVERSIONS, ORDERS, REST, SCALE_NAMES, TIE, TYPE_NAMES, Chord, Settings, chord_tones,
                            fill, note_name, roman, sequence, time_name)
 from mockups_synths import write
@@ -370,17 +373,41 @@ SAMPLES = [(46, "Vox"), (47, "Pad"), (48, "Riser")]         # the project's, as 
 CUSTOM_INSTR = {4: ("MIDI 2", "M02"), 8: ("MIDI 2", "M02")}
 
 
-def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False) -> Screen:
-    s = popup(title, "Rhythm")
-    cursor = 4
-    # the mod's step row: 16 cells a row, two rows for up to 32 steps
-    cell_w, top, cell_h = 49, LIST_Y, 140
+# CE's Fx list as held on Rhythm (interfaceDefs.h's fxNames and fxShortNames, Break pattern left out)
+def fx_names(table: str) -> list[str]:
+    src = (Path(__file__).resolve().parents[2] / "core/interface/core/interfaceDefs.h").read_text(encoding="utf-8")
+    body = re.search(table + r"\[FX_COUNT\]\[FX_NAME_SIZE \+ 4\] = \{(.*?)\};", src, re.S).group(1)
+    return re.findall(r'"([^"]*)"', re.sub(r"#else.*?#endif", "", body, flags=re.S))[:45]
+
+
+FX_LONG, FX_SHORT = fx_names("fxNames"), fx_names("fxShortNames")
+CHANCE, ROLL, MACRO_A = 4, 3, 8                             # CE's numbers, as the model takes them
+FX_ROW = {CHANCE: "Chance", ROLL: "Roll", MACRO_A: "CC A / MACRO 1"}
+
+
+def fx_text(type_: int, value: int) -> str:
+    """An FX as the pattern shows it, for the few used here (a Roll's value 4 is CE's period 4)"""
+    return f"{FX_LONG[FX_SHORT.index(FX_ROW[type_])][0]}{value:3d}"
+
+
+# The example's step FX, by step: Chance on two notes, a macro on a tie, a Roll
+CUSTOM_FX = {2: (CHANCE, 50), 5: (MACRO_A, 90), 7: (ROLL, 4), 10: (CHANCE, 50)}
+
+
+def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int = 4, fx: str = "") -> Screen:
+    """fx: "view" the step FX view, "list" with CE's Fx list held open over it"""
+    s = popup(title, "Rhythm, step FX" if fx else "Rhythm")
+    # the mod's step row: 16 cells a row, two rows for up to 32 steps, three lines of text under each
+    cell_w, top, cell_h, gap = 49, LIST_Y, 124, 52
     s.cover(1, top, 797, LIST_H, GREY_0A)
     for row in range(2):
-        y = top + 8 + row * (cell_h + 36)
+        y = top + 8 + row * (cell_h + gap)
         for i in range(16):
+            if (held or fx == "list") and i >= 12:          # under the list: not drawn
+                continue
             n = row * 16 + i
             x = 8 + i * cell_w
+            mid = x + (cell_w - 6) / 2
             inside = n < len(CUSTOM_RHYTHM)
             s.rect(x, y, cell_w - 6, cell_h, GREY_08 if inside else BLACK)
             if inside:
@@ -388,34 +415,47 @@ def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False) -> Screen:
                 if v == TIE:
                     s.rect(x + 4, y + cell_h - 14, cell_w - 14, 10, GREY_57)  # a bar at the foot of its box
                 elif v == REST:
-                    s.parts.append(f'<circle cx="{x + (cell_w - 6) / 2:g}" cy="{y + cell_h - 10:g}" r="3" fill="{GREY_57}"/>')
+                    s.parts.append(f'<circle cx="{mid:g}" cy="{y + cell_h - 10:g}" r="3" fill="{GREY_57}"/>')
                 else:
                     hgt = (cell_h - 8) * v // 100
                     s.rect(x + 4, y + cell_h - hgt - 4, cell_w - 14, hgt, WHITE)
-            s.text(x + (cell_w - 6) / 2, y + cell_h + 11, str(n + 1), 5, GREY_57 if inside else GREY_33, "middle",
-                   kind="val")
+            s.text(mid, y + cell_h + 11, str(n + 1), 5, GREY_57 if inside else GREY_33, "middle", kind="val")
             if inside and n in CUSTOM_INSTR:
-                s.text(x + (cell_w - 6) / 2, y + cell_h + 26, CUSTOM_INSTR[n][1], 5, WHITE, "middle", kind="val")
+                s.text(mid, y + cell_h + 26, CUSTOM_INSTR[n][1], 5, WHITE, "middle", kind="val")
+            if inside and n in CUSTOM_FX:
+                s.text(mid, y + cell_h + 41, fx_text(*CUSTOM_FX[n]), 5, WHITE, "middle", kind="val")
             if n == cursor:
                 s.frame(x - 2, y - 2, cell_w - 2, cell_h + 4)
+    if not held and fx != "list":                           # over the list's place
+        s.text(792, 41, "Instrument: Level and Instrument" if fx else "FX1 or FX2: step FX", 1, GREY_77, "end")
     label(s, 0, "Rhythm", "Custom", kind2="lbl")
     label(s, 1, "Length", str(len(CUSTOM_RHYTHM)))
     label(s, 2, "Step", str(cursor + 1))
-    label(s, 3, "Level", "100%")
-    label(s, 4, "Instrument", CUSTOM_INSTR[cursor][0] if cursor in CUSTOM_INSTR else "Default")
+    if fx:
+        kind, value = CUSTOM_FX[cursor]
+        label(s, 3, "FX", FX_ROW[kind], kind2="lbl")
+        label(s, 4, "Value", str(value))
+    else:
+        label(s, 3, "Level", "100%")
+        label(s, 4, "Instrument", CUSTOM_INSTR[cursor][0] if cursor in CUSTOM_INSTR else "Default")
     common_buttons(s, "Rhythm")
-    s.frame(column_x(4), 423, COL - 1, 55)
-    if held:                                    # CE's Instrument popup (InterfacePopups::showInstruments)
-        rows = ["Default"] + [f"Synth {n} (ACD)" for n in (1, 2, 3)] + [f"{n}. {t}" for n, t in SAMPLES] \
-            + [f"{50 + n}. MIDI Channel {n}" for n in range(1, 17)]
+    s.frame(column_x(3 if fx == "list" else 4), 423, COL - 1, 55)
+    if held or fx == "list":                    # CE's Instrument popup (showInstrumentsPopup), or its Fx one
+        if held:
+            rows = ["Default"] + [f"Synth {n} (ACD)" for n in (1, 2, 3)] + [f"{n}. {t}" for n, t in SAMPLES] \
+                + [f"{50 + n}. MIDI Channel {n}" for n in range(1, 17)]
+            name, lines, at, start, high = "Instruments", 14, len(rows) - 15, len(rows) - 15 - 6, 390
+        else:
+            rows = [r[:21] for r in FX_LONG]    # lineTextLenMax
+            at = FX_SHORT.index(FX_ROW[CUSTOM_FX[cursor][0]])
+            name, lines, start, high = "Fx", 15, at - 7, 420
         s.rect(601, 0, 199, 480, GREY_0A)
         s.rect(601, 0, 199, 28, WHITE)
-        s.text(620, 14, "Instruments", 4, BLACK)
-        boxes = s.new_list(601, 30, 198, 390, [""] * len(rows), selected=len(rows) - 15, lines=14,
-                           start=len(rows) - 15 - 6)
+        s.text(620, 14, name, 4, BLACK)
+        boxes = s.new_list(601, 30, 198, high, [""] * len(rows), selected=at, lines=lines, start=start)
         for n, (_, by, _, bh) in enumerate(boxes):
-            s.text(613, by + bh / 2, rows[len(rows) - 15 - 6 + n], 1, WHITE, kind="val")
-        s.mark(604, 3, 192, 420)
+            s.text(613, by + bh / 2, rows[start + n], 1, WHITE, kind="val")
+        s.mark(604, 3, 192, high + 30)
         s.mark(2, 427, 596, 50)
         return s
     mark_page(s)
@@ -431,7 +471,9 @@ def with_arp(p: Pattern, written: dict, track: int, instr: str, fx: bool) -> Pat
         own = instr if w.instrument is None else SYNTHS[w.instrument]
         st = Step(w.note, "--" if w.note == "OFF" else own, m=w.m, v=w.v)
         if fx and w.q is not None:
-            st.fx1 = f"q{w.q:3d}"   # Gate Length in FX 1, FX 2 empty
+            st.fx1 = f"q{w.q:3d}"   # Gate Length in FX 1
+        if fx and w.fx:
+            st.fx2 = fx_text(*w.fx) # the rhythm step's FX in FX 2
         p.tracks[track][step] = st
     return p
 
@@ -479,6 +521,7 @@ EXAMPLE_ARP = Settings(root=45, scale=1, order="Up-Down")
 EXAMPLE_CHORDS = Settings(root=45, scale=1, time="1/8", gate=100,       # 1-6-3-7, E5 added to chord 2's F4 A4 C5
                           chords=[Chord(1), Chord(6, "Custom", own=(0, 4, 7, 11)), Chord(3), Chord(7)])
 EXAMPLE_RHYTHM = Settings(root=45, scale=1, rhythm=[100, 60, 60, 60], instruments=[None, None, 65, None])
+EXAMPLE_FX = Settings(root=45, scale=1, order="Up-Down", rhythm=[100, 60, 60, 60], fx=[None, (CHANCE, 50), None, (ROLL, 4)])
 
 
 def example_screen(title: str, settings: Settings, cursor_step: int, mic_vol: bool = False) -> Screen:
@@ -514,6 +557,10 @@ def main() -> None:
           "Arp Fill's Rhythm page: a 16-step Custom rhythm with hits, rests and ties, step 5 selected")
     write("arpfill-instruments.svg", rhythm_page("Arp Fill: Rhythm, the instrument list", held=True),
           "Arp Fill's Rhythm page with the Instrument button held: the instrument list, on MIDI channel 2")
+    write("arpfill-stepfx.svg", rhythm_page("Arp Fill: Rhythm, step FX", cursor=2, fx="view"),
+          "Arp Fill's Rhythm page in its step FX view: step 3 has Chance 50, and three other steps have an FX")
+    write("arpfill-fxlist.svg", rhythm_page("Arp Fill: Rhythm, the Fx list", cursor=2, fx="list"),
+          "Arp Fill's Rhythm page with FX1 held: CE's Fx list, on Chance")
     write("arpfill-library.svg", library_page(),
           "Arp Fill's Library page: the progressions saved on the card, Verse selected")
     write("arpfill-pattern.svg", pattern_page(),
@@ -526,6 +573,8 @@ def main() -> None:
           "Example 2 after Fill, steps 10 to 24: the first chord's A3 C4 E4, then F4 A4 C5 E5 from step 17")
     write("arpfill-example3.svg", example_screen("Arp Fill: example 3", EXAMPLE_RHYTHM, CURSOR_ROW, mic_vol=True),
           "Example 3 after Fill, in the Volume view, steps 1 to 15: every fourth note, from step 3, plays Synth 2")
+    write("arpfill-example4.svg", example_screen("Arp Fill: example 4", EXAMPLE_FX, CURSOR_ROW),
+          "Example 4 after Fill, steps 1 to 15: Chance 50 in FX 2 on every 2nd note of 4, a Roll on every 4th")
     write("arpfill-bar.svg", config_screen("Arp Fill: Project Settings", 0, "Arp Fill",
                                            ["Bar length", "Rests and ties", "Note placement"],
                                            ["Metronome", "Mute note", "Exact"], 0),

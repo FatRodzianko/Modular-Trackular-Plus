@@ -32,10 +32,14 @@ from test_arpfill_screen import BORDER_BLUE, BORDER_EDGES, BUTTON, DELETE, PATTE
 
 PAGES = screen.TITLES
 # More places than the pages: two questions on Library, Edit Chord with the frame on Notes, where the pads
-# and Delete change the chord, and Rhythm with the instrument list held open
-DIALOGS = ("the name keyboard", "the delete question", "Edit Chord, Notes picked", "Rhythm, the instrument list held")
-DIALOG_PAGE = (screen.LIBRARY, screen.LIBRARY, screen.EDIT, screen.RHYTHM)
-NOTES_PICKED, LIST_HELD = 3, 4
+# and Delete change the chord, Rhythm with the instrument list held open, and Rhythm's step FX view with an
+# FX on its step and with CE's Fx list held open
+DIALOGS = ("the name keyboard", "the delete question", "Edit Chord, Notes picked", "Rhythm, the instrument list held",
+           "Rhythm's step FX", "Rhythm's step FX, the Fx list held")
+DIALOG_PAGE = (screen.LIBRARY, screen.LIBRARY, screen.EDIT, screen.RHYTHM, screen.RHYTHM, screen.RHYTHM)
+NOTES_PICKED, LIST_HELD, STEP_FX, FX_HELD = 3, 4, 5, 6
+HELD_BY = {LIST_HELD: 4, FX_HELD: 20}                      # the button a held list is open on: Button 5, FX1
+FX_KEYS = (20, 21)
 # The keys as printed on the unit. 20 is FX1: it runs functFx1 and opens "Fill Fx 1", whatever CE's
 # interfaceButtonFx1 (21) is called.
 KEYS = {0: "Button 1", 1: "Button 2", 2: "Button 3", 3: "Button 4", 4: "Button 5", 5: "Button 6", 6: "Button 7",
@@ -47,7 +51,7 @@ KEYS = {0: "Button 1", 1: "Button 2", 2: "Button 3", 3: "Button 4", 4: "Button 5
 PADS = 100                                                 # KEYS from here on are pads
 PLAY, CANCEL, FILL = 23, 6, 7
 STOPS = "This action will stop the pattern."               # CE's own question, Arp Fill or not
-DOWN, INSERT = 31, 25
+DOWN, LEFT, INSERT = 31, 30, 25
 TYPES = {0, 25, 26, 27, 30, 31, 32}     # Enter, Insert, Up, Delete, Left, Down, Right: on the name keyboard
 PAD_TYPES = {100: "1", 120: "o", 147: " "}                  # and the pads: mtKeyboardManager's valueMapPads, smallKeyboard
 SELECTS = {0, 1, 2, 3, 4, 5, 6, 7, 19, 26, 30, 31, 32}  # the eight under the screen, Instrument, the arrows
@@ -206,7 +210,8 @@ class Keys:
 
 def ask(k: Keys, dialog: int) -> None:
     """On Library: 1 the name keyboard with a letter typed, 2 the delete question about a saved name.
-    On Edit Chord: 3 the frame on Notes. On Rhythm: 4 the instrument list, its button still down"""
+    On Edit Chord: 3 the frame on Notes. On Rhythm: 4 the instrument list, its button still down, 5 the step FX
+    with Chance on the step and the frame on Value, 6 CE's Fx list, FX1 still down"""
     if dialog == NOTES_PICKED:
         k.tap(BUTTON[4])
         check(k.m.r8(k.column) == 4, "the frame is on Notes")
@@ -214,6 +219,17 @@ def ask(k: Keys, dialog: int) -> None:
     if dialog == LIST_HELD:
         k.u.hold(BUTTON[4])
         check("  Instruments" in k.u.r.shoot().strings(), "the instrument list is open")
+        return
+    if dialog in (STEP_FX, FX_HELD):
+        k.tap(FX_KEYS[0])
+        k.tap(PADS + 10)
+        k.tap(BUTTON[4])
+        k.tap(PADS + 20)
+        check({"Chance", "Value"} <= set(labels(k.u.r.shoot())), "the step FX view is up, Chance on the step",
+              str(labels(k.u.r.shoot())))
+        if dialog == FX_HELD:
+            k.u.hold(FX_KEYS[0])
+            check("  Fx" in k.u.r.shoot().strings(), "CE's Fx list is open")
         return
     k.tap(BUTTON[3])                    # Save
     k.tap(DOWN)                         # from the name to the keys
@@ -256,11 +272,12 @@ def what_page(frame) -> str:
 
 class Case:
     def __init__(self, k: Keys, place: str, original: bytes, playing: bool, page: int, dialog: int, start,
-                 held: bool = False):
+                 held: int | None = None, view: bool = False):
         self.k, self.place, self.original, self.playing = k, place, original, playing
         self.page, self.dialog, self.labels = page, dialog, labels(start)
         self.picture = start                                    # held: with the list's button let go again
-        self.held = held
+        self.held = held                                        # the button its list is held open by
+        self.view = view                                        # on the step FX view
         self.column = k.m.r8(k.column)                          # the one with the red frame
 
     def run(self, snap: Snapshot, key: int, how: str, shots: Path | None) -> str:
@@ -273,8 +290,8 @@ class Case:
         try:
             k.hold(key) if how == "hold" else k.tap(key, how == "shift")
             k.settle()
-            if self.held and BUTTON[4] in k.u.r.held:           # not if the press was the same button's
-                k.u.let_go(BUTTON[4])
+            if self.held is not None and self.held in k.u.r.held:   # not if the press was the same button's
+                k.u.let_go(self.held)
                 k.settle()
             opened, fill, edit, popup, step = k.state()
             frame = k.u.r.shoot()
@@ -290,7 +307,14 @@ class Case:
             if opened:
                 page, dialog = m.r8(k.page), m.r8(k.dialog)
                 shown = what_page(frame)
-                check(dialog != 0 or shown == PAGES[page], f"{name}: the title is the page's", f"{shown}, page {PAGES[page]}")
+                # the step FX view: by an FX key, or there already and not left by a page change or its way out
+                fx_view = shown.endswith(", step FX")
+                check(dialog != 0 or shown.removesuffix(", step FX") == PAGES[page], f"{name}: the title is the page's",
+                      f"{shown}, page {PAGES[page]}")
+                want = page == screen.RHYTHM and (self.view and (key != screen.INSTRUMENT or self.held is not None)
+                                                  or key in FX_KEYS and self.held is None)
+                if not (key == LEFT and how == "hold" and self.view and self.held is None):   # its repeats walk out of it
+                    check(dialog != 0 or fx_view == want, f"{name}: the step FX view is there when it should be", shown)
                 check(dialog != 0 or (blue > 0) == (page == len(PAGES) - 1), f"{name}: the border only on Pattern", str(blue))
                 check(popup & 1 == (page != len(PAGES) - 1) or dialog != 0 or popup == k.popup_mode[page],
                       f"{name}: the tracker's rows are the page's", f"popupMode {popup}")
@@ -633,7 +657,7 @@ def main() -> int:
         for state in args.states.split(","):
             base.restore()
             page = at if at < len(PAGES) else DIALOG_PAGE[at - len(PAGES)]
-            held = at - len(PAGES) + 1 == LIST_HELD
+            held = HELD_BY.get(at - len(PAGES) + 1)
             check(k.to_page(page), f"to {PAGES[page]}")
             if at >= len(PAGES):
                 ask(k, at - len(PAGES) + 1)
@@ -643,10 +667,11 @@ def main() -> int:
             k.popup_mode[page] = k.state()[3]
             place = (PAGES[page] if at < len(PAGES) else DIALOGS[at - len(PAGES)]) + (", playing" if state == "playing" else "")
             snap = Snapshot(k.u)
-            if held:
-                k.u.let_go(BUTTON[4])
+            if held is not None:
+                k.u.let_go(held)
                 k.settle()
-            case = Case(k, place, original, state == "playing", page, k.m.r8(k.dialog), k.u.r.shoot(), held)
+            case = Case(k, place, original, state == "playing", page, k.m.r8(k.dialog), k.u.r.shoot(), held,
+                        at - len(PAGES) + 1 in (STEP_FX, FX_HELD))
             for key in keys:
                 for how in args.how.split(","):
                     if how == "shift" and key == SHIFT:

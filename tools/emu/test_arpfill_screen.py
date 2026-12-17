@@ -35,7 +35,7 @@ LABELS = (0, 420, 800, 480)                      # the bottom row of labels
 DOTS = (500, 455, 600, 471)                      # Arp Fill's page dots, under More (kColumnWidth * 5 ...)
 LISTS = (0, 60, 800, 420)                        # the page between the title and the labels
 CHORD_ROW = (0, 60, 800, 192)                    # the chord boxes above the lists (kListY, kRowH)
-INSTRUMENT = 19                                  # the Instrument key
+INSTRUMENT, FX1, FX2 = 19, 20, 21                # the Instrument, FX1 and FX2 keys
 TITLES = ("Key & Timing", "Chords", "Edit Chord", "Note Order", "Rhythm", "Library", "Pattern")
 KEY, CHORDS, EDIT, ORDER, RHYTHM, LIBRARY, PATTERN_PAGE = range(7)
 FRAME_BYTES = 8172                               # kFrameControlBytes: a control past it isn't drawn
@@ -45,8 +45,8 @@ BORDER_BLUE = 0x2F9BFF                            # the Pattern page's border (k
 BORDER_EDGES = ((0, 29, 800, 32), (0, 477, 800, 480), (0, 32, 3, 477), (797, 32, 800, 477))  # under the title bar
 BORDER_PIXELS = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in BORDER_EDGES)
 TIE_GRAY = 0x575757                               # a tie's bar (kGrey57); rests' dots and numbers too
-TIE_BOX = (57, 66, 100, 206)                      # step 2's box (cellX(1), cellY(1), kCellW - 6, kCellH)
-TIE_GAP = (51, 66, 57, 206)                       # the gap between steps 1 and 2
+TIE_BOX = (57, 66, 100, 190)                      # step 2's box (cellX(1), cellY(1), kCellW - 6, kCellH)
+TIE_GAP = (51, 66, 57, 190)                       # the gap between steps 1 and 2
 TIE_PIXELS = 35 * 10                              # kCellW - 14 by 10
 
 failures = 0
@@ -318,6 +318,7 @@ def run(axf: Path, source: Path, out: Path) -> None:
     check(in_box == TIE_PIXELS and in_gap == 0, "the tie is a bar at the foot of step 2's box, inside it",
           f"{in_box} of {TIE_PIXELS} pixels in the box, {in_gap} in the gap before it")
     held_lists(u, shot)
+    step_fx(u, shot)
 
     u.press(BUTTON[5])
     f = page(LIBRARY, "6_library", (("Show", "Chords"), ("Name",), ("Load",), ("Save",), ("Delete",)))
@@ -390,9 +391,76 @@ def held_lists(u: Ui, shot) -> None:
           f"{right_title(before)}, {right_title(u.r.shoot())}")
 
 
+LEVEL_HINT, FX_HINT = "FX1 or FX2: step FX", "Instrument: Level and Instrument"
+FX_ROWS = 45                                     # None and the 44 FX in CE's list
+CHANCE_ROW = 10
+
+
+def step_lines(frame, row: int = 0) -> dict[int, str]:
+    """The texts on one of the three lines under the first row's step boxes: step -> text"""
+    y = 190 + (11, 26, 41)[row]
+    return {(int(x) - 8) // 49 + 1: t for x, ty, _, t, _ in frame.texts if abs(ty - y) <= 8 and x < 792 and t}
+
+
+def step_fx(u: Ui, shot) -> None:
+    """The Rhythm page's step FX view, from its keys to the steps' third line"""
+    f = u.r.shoot()
+    check(LEVEL_HINT in f.strings() and FX_HINT not in f.strings(), "Rhythm says which keys show the step FX", str(f.strings()[:12]))
+    u.press(BUTTON[1])
+    u.jog(-100)
+    u.jog(7)                                     # 8 steps
+    u.press(BUTTON[2])
+    u.jog(2)                                     # step 3
+    u.press(FX1)
+    f = shot("5e_step_fx_none")
+    check(any(t.strip() == "Arp Fill: Rhythm, step FX" for t in f.strings()) and FX_HINT in f.strings()
+          and {"FX", "None", "Value", "--"} <= set(labels(f)) and not {"Level", "Instrument"} & set(labels(f)),
+          "FX1 shows the step FX: the title, the reminder, FX and Value", f"{f.strings()[:14]}, {labels(f)}")
+    check(not too_wide(u, f), "its labels fit their columns", str(too_wide(u, f)))
+    for key, name in ((FX1, "FX1"), (FX2, "FX2"), (BUTTON[3], "the button under FX")):
+        u.press(BUTTON[2])
+        u.hold(key)
+        f = shot(f"5f_held_fx_{key}")
+        check({"  Fx", "C - Chance"} <= set(f.strings()) and FX_HINT not in f.strings(), f"holding {name} opens CE's Fx list",
+              str(f.strings()[-24:]))
+        u.pad(CHANCE_ROW)
+        u.let_go(key)
+        f = u.r.shoot()
+        check("  Fx" not in f.strings() and "Chance" in labels(f) and "Cancel" in labels(f), f"letting {name} go keeps the pick",
+              str(labels(f)))
+    u.press(BUTTON[4])
+    u.jog(50)
+    f = shot("5g_step_fx_chance")
+    check({"Chance", "50"} <= set(labels(f)) and step_lines(f, 2) == {3: "C 50"}, "Chance 50 on step 3, and C 50 under its box",
+          f"{labels(f)}, {step_lines(f, 2)}")
+    # every FX: its name and its largest value fit their columns, and its text is under the step
+    wide, texts = [], []
+    for row in range(FX_ROWS):
+        u.select(3)
+        u.pad(row)
+        u.select(4)
+        u.jog(1000)
+        f = u.r.shoot()
+        texts.append(step_lines(f, 2).get(3, ""))
+        wide += too_wide(u, f)
+    check(not wide, "every FX's name and value fit their columns", str(wide[:6]))
+    check(texts[0] == "" and all(len(t) == 4 for t in texts[1:]) and len({t[0] for t in texts[1:]}) == FX_ROWS - 1,
+          "each of the 44 is under the step by its own letter, and None by nothing", str(texts))
+    u.select(3)
+    u.pad(CHANCE_ROW)
+    u.press(DELETE)
+    f = u.r.shoot()
+    check("None" in labels(f) and not step_lines(f, 2), "the Delete key takes it out", f"{labels(f)}, {step_lines(f, 2)}")
+    u.press(INSTRUMENT)
+    f = shot("5h_back_to_level")
+    check(LEVEL_HINT in f.strings() and {"Level", "Instrument"} <= set(labels(f)), "the Instrument key goes back", str(labels(f)))
+    u.press(BUTTON[0])
+    u.pad(1)
+
+
 def fullest(u: Ui, shot) -> None:
     """Every page at its fullest: 8 chords of 6 notes with an order and start each, 32 steps with an instrument
-    each. CE leaves out, without a word, a control past the frame's 8,172 bytes."""
+    and an FX each. CE leaves out, without a word, a control past the frame's 8,172 bytes."""
     open_arp(u)
     notes = u.note_pads()
     u.to_page(CHORDS)
@@ -432,10 +500,25 @@ def fullest(u: Ui, shot) -> None:
         u.pad(st)
         u.select(4)
         u.jog(100)                           # the last: MIDI 16, three characters in its box
+    u.press(FX1)
+    for st in range(32):
+        u.select(2)
+        u.pad(st)
+        u.select(3)
+        u.pad(1 + st)                        # every FX has four characters under its box
+    f = u.r.shoot()
+    check(len(step_lines(f, 2)) == 16, "16 steps' FX under the first row", str(step_lines(f, 2)))
+    u.press(INSTRUMENT)
     for number, title in enumerate(TITLES):
         u.to_page(number)
-        for column in ((4, 2, 0) if number == EDIT else (0,)):
-            u.select(column)
+        for column in ((4, 2, 0) if number == EDIT else (FX1, 0) if number == RHYTHM else (0,)):
+            if column == FX1:                # its step FX view first
+                u.press(FX1)
+            elif number == RHYTHM:
+                u.press(INSTRUMENT)
+                u.select(column)
+            else:
+                u.select(column)
             before = u.overflows()
             f = shot(f"20_full_{number}_{column}")
             full = 4 * len(u.r.frames[-1])
@@ -445,7 +528,7 @@ def fullest(u: Ui, shot) -> None:
                   f"{full} bytes of {FRAME_BYTES}, {u.overflows() - before} controls left out")
             print(f"    {title}, column {column}: {full} bytes")
         if number == RHYTHM:
-            for button in (BUTTON[0], INSTRUMENT):
+            for button in (BUTTON[0], INSTRUMENT, FX2):
                 u.hold(button)
                 before = u.overflows()
                 shot(f"20_full_held_{button}")
