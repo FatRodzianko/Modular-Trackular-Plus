@@ -441,7 +441,7 @@ test 12.2 (d) checks it in the rig before anything else is built on it.
 
 | Track / instrument | Notes |
 |---|---|
-| Sample (tracks 1-8, instruments 1-48) | `V` is volume. Gate via `q`/OFF ends the note into the instrument's release. On a Slice instrument the note picks the slice, so an arp walks slices |
+| Sample (tracks 1-8, instruments 1-48) | `V` is volume. Gate via `q`/OFF ends the note into the instrument's release. On a Beat Slice instrument the note picks the slice, so an arp walks slices; on a Slice one it's the pitch of the selected slice |
 | Synth (S1-S3) | `V` is velocity. A part is polyphonic, but a track plays one note at a time, so the arp is one voice a track. Several tracks on one part make a polyphonic arp |
 | MIDI (M01-M16) | `V` is velocity. Note-off as CE sends it. No MIDI Chord FX written (section 15) |
 | Tracks 9-16 | Take only MIDI and synth instruments (CE's rule, kept) |
@@ -661,7 +661,7 @@ with a list held 5,828, the Pattern page 5,708, Key & Timing 4,188, Library 1,97
 | Copy to New | Copies the pattern and `mods.bin` | None; copying during Arp Fill can't happen (popup has the buttons) |
 | Song Loop | Song mode | The pattern-switch guard (8.2) covers a loop moving on |
 | Resample | Sample Recorder screen | None |
-| Slice Loop | Slice instruments | Notes pick slices (6.7) |
+| Slice Loop | Slice and Beat Slice instruments | On Beat Slice, notes pick slices (6.7) |
 | Legato | `G` FX | Kept; Arp Fill writes no `G` |
 | Project Templates | Carries `mods.bin` | None; the library is on the card, not in the project |
 | Visualizer | Page 3 button; pads | Visualizer gives the pads back in edit mode, which Arp Fill needs. Page 3 is full with all five mods on (decision 1) |

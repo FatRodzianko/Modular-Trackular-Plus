@@ -423,9 +423,13 @@ def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False) -> Screen:
 
 
 # ---- the Pattern page, and after Fill --------------------------------------------------------------------
+SYNTHS = {64: "S1", 65: "S2", 66: "S3"}         # the synth instruments, as the pattern shows them
+
+
 def with_arp(p: Pattern, written: dict, track: int, instr: str, fx: bool) -> Pattern:
     for step, w in written.items():
-        st = Step(w.note, "--" if w.note == "OFF" else instr, m=w.m, v=w.v)
+        own = instr if w.instrument is None else SYNTHS[w.instrument]
+        st = Step(w.note, "--" if w.note == "OFF" else own, m=w.m, v=w.v)
         if fx and w.q is not None:
             st.fx1 = f"q{w.q:3d}"   # Gate Length in FX 1, FX 2 empty
         p.tracks[track][step] = st
@@ -469,6 +473,24 @@ def per_bar_after() -> Screen:
     return s
 
 
+# The page's examples: an empty track of a 64-step pattern, with Synth 1 the instrument used last. Their
+# settings are the ones the page's steps set; the rest are a new project's (Gate 50%, Velocity Inst).
+EXAMPLE_ARP = Settings(root=45, scale=1, order="Up-Down")
+EXAMPLE_CHORDS = Settings(root=45, scale=1, time="1/8", gate=100,       # 1-6-3-7, E5 added to chord 2's F4 A4 C5
+                          chords=[Chord(1), Chord(6, "Custom", own=(0, 4, 7, 11)), Chord(3), Chord(7)])
+EXAMPLE_RHYTHM = Settings(root=45, scale=1, rhythm=[100, 60, 60, 60], instruments=[None, None, 65, None])
+
+
+def example_screen(title: str, settings: Settings, cursor_step: int, mic_vol: bool = False) -> Screen:
+    """The pattern after Fill, the cursor on the arp's track: page 3 of the bottom bar stays"""
+    p = with_arp(drums(), fill(settings, 64), 0, "S1", True)
+    s = pattern_screen(title, p, cursor_step=cursor_step, cursor_track=0, column=0, mic_vol=mic_vol,
+                       names_kind="demo")
+    page3_all(s)
+    s.mark(OFFSET + 1, POS_Y + 27, TRACK_W - 2, STEP_H * 15 - 28)
+    return s
+
+
 def main() -> None:
     write("arpfill-button.svg", button_screen(),
           "Page 3 of the Pattern screen's bottom bar with Humanize, Copy to New, Trk Len, Visual and Arp Fill")
@@ -498,6 +520,12 @@ def main() -> None:
           "Arp Fill's Pattern page while the pattern plays: the arp written in track 1, the settings below")
     write("arpfill-after.svg", per_bar_after(),
           "After Fill with Time 5/bar: five notes in 16 steps, placed with Micro-move, ended with OFF")
+    write("arpfill-example1.svg", example_screen("Arp Fill: example 1", EXAMPLE_ARP, CURSOR_ROW),
+          "Example 1 after Fill, steps 1 to 15: A3 C4 E4 C4 again and again, a note on every step")
+    write("arpfill-example2.svg", example_screen("Arp Fill: example 2", EXAMPLE_CHORDS, 16),
+          "Example 2 after Fill, steps 10 to 24: the first chord's A3 C4 E4, then F4 A4 C5 E5 from step 17")
+    write("arpfill-example3.svg", example_screen("Arp Fill: example 3", EXAMPLE_RHYTHM, CURSOR_ROW, mic_vol=True),
+          "Example 3 after Fill, in the Volume view, steps 1 to 15: every fourth note, from step 3, plays Synth 2")
     write("arpfill-bar.svg", config_screen("Arp Fill: Project Settings", 0, "Arp Fill",
                                            ["Bar length", "Rests and ties", "Note placement"],
                                            ["Metronome", "Mute note", "Exact"], 0),

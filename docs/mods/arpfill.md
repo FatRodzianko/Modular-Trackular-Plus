@@ -40,7 +40,7 @@ Order, Rhythm, Library and Pattern. **More** goes to the next one. On every page
   it. Pressing the same button again also goes one step on, and from the last choice back to the
   first, as in Fill. Left and Right move between columns.
 - The **pads** change the selected column too: the first pad is the top of its list, the next pad the
-  row below, and so on. On **Root** a pad is the note it plays. On Gate and Velocity the first pad is
+  row below, and so on. There are 48 pads, so use the jog wheel for the rows past the 48th. On **Root** a pad is the note it plays. On Gate and Velocity the first pad is
   the lowest value and the last pad the highest.
 - **Add Chord**, **Delete Chord**, **Load**, **Save** and **Delete** are buttons: they act when you
   press them, and the red frame stays on the column you were on.
@@ -67,12 +67,14 @@ made up.*
 
 - **Root**: the key's root note and the octave the arp starts in, such as **A3**. With Root selected,
   a pad sets it.
-- **Scale**: the key's scale. It's CE's scale list, the same as Project Settings' Scale.
+- **Scale**: the key's scale. It's CE's scale list, the same as **Notes scale** in Project Settings. On
+  **Chromatic** the chords are built as in Major.
 - **Time**: how often a note plays. The first part of the list is note lengths: **1/16** is every
-  step, **1/8** every 2 steps, **3/16** every 3, **3/8** every 6, and so on up to **1/1**, one note
-  a bar. **1/12**, **1/6** and **1/3** are triplets; **3/32** is a dotted 1/16.
+  step, **1/8** every 2 steps, **3/16** every 3, **3/8** every 6, and so on up to **1/1**, every
+  16. **1/12**, **1/6** and **1/3** are triplets; **3/32** is a dotted 1/16.
   The second part is notes per bar: **5/bar** plays 5 evenly spaced notes in each bar, from
-  **1/bar** to **16/bar**.
+  **1/bar** to **16/bar**. In a bar shorter than 16 steps the list stops at one note a step: 12/bar in
+  a bar of 12.
 - **Gate**: how long each note sounds, as a share of the time to the next note: **5%** to **100%**,
   or **Hold**, which keeps each note until the next one plays, through rests.
 - **Velocity**: the notes' velocity (MIDI and synth instruments) or volume (sample instruments), 1
@@ -113,8 +115,10 @@ Order). Chord 2 is picked, 8 steps long. Marked: the page.*
   Picking one copies it into the project, ready to change. Once you change it, Progression shows
   **Custom**. Picking one doesn't change Scale.
 - **Chord**: which chord **Steps**, **Add Chord** and **Delete Chord** work on. Its box is outlined.
-- **Steps**: how long the chord lasts, 1 to 128 steps. A new chord lasts one bar.
-- **Add Chord**: puts a copy of the picked chord after it, and picks the copy. Up to 8 chords.
+- **Steps**: how long the chord lasts, 1 to 128 steps. A ready-made progression's chords last one bar
+  each, unless [its table](#the-ready-made-progressions-and-rhythms) says otherwise.
+- **Add Chord**: puts a copy of the picked chord after it, as long as that chord, and picks the copy.
+  Up to 8 chords.
 - **Delete Chord**: removes the picked chord. A progression keeps at least 1 chord. The Tracker's
   **Delete** button does the same.
 
@@ -130,15 +134,16 @@ starts again; if they add up to more, it stops where the fill ends. In the pictu
 is selected. Marked: the page.*
 
 - **Chord**: which chord to edit, the same one as on the Chords page.
-- **Degree**: the scale note the chord is built on, 1 to 7, shown with its name in the scale (**vi**
-  is minor, **VI** major, **iio** diminished). If you change to a scale with fewer notes, a chord on a
+- **Degree**: the scale note the chord is built on, shown with its name in the scale (**vi** is minor,
+  **VI** major, **iio** diminished). Most scales have 7, some 5, 6 or 8. If you change to a scale with fewer notes, a chord on a
   higher degree keeps it and counts on from the next octave: the 6th of a 5-note scale is its root, an
   octave up.
 - **Type**: **Triad**, **7th**, **9th**, **6th** and **Power** are built from the scale. The names
   after them are CE's MIDI Chord shapes, which keep their shape whatever the scale (see
   [the list](#the-chord-types)). **Custom** is your own notes.
 - **Inversion**: **Root**, **1st**, **2nd** or **3rd** (a 3rd inversion needs 4 notes). An inversion
-  puts a higher chord note at the bottom, as CE's MIDI Chord FX does: the chord then ends on its root.
+  puts a higher chord note at the bottom, as CE's MIDI Chord FX does: A3 C4 E4 becomes C3 E3 A3 in the
+  1st and E3 A3 C4 in the 2nd.
 - **Notes**: the chord's notes as it plays them, low to high.
 
 ### Choose the chord's notes yourself
@@ -157,9 +162,9 @@ To take out the note the list is on, you can also press the Tracker's **Delete**
 
 - A pad adds exactly the note it plays, so a chord can have notes outside the scale or an octave away.
 - **Degree** and **Root** move a Custom chord's notes up or down together.
-- Choosing **Custom** in the Type list keeps the notes the chord has now, as a starting point. Choosing
-  a name from the list builds the chord again from that name; your own notes are still there if you go
-  back to Custom.
+- Choosing a name in the Type list builds the chord again from that name. Your own notes aren't lost:
+  choose **Custom** to have them back. The first time you choose Custom for a chord, it takes the notes
+  the chord has now, as a starting point.
 - To use your chord in other projects, save its progression in the Library.
 
 ## Note Order: the order the notes play in
@@ -237,7 +242,9 @@ ones also appear at the end of the Progression list (Chords page) and the Rhythm
 - **Show**: **Chords** lists the saved progressions, **Rhythms** the saved rhythms. Load, Save and
   Delete work on the one that's shown.
 - **Name**: the saved ones' names.
-- **Load**: uses the selected one in this project. The steps change at once.
+- **Load**: uses the selected one in this project. The steps change at once. A progression brings its
+  chords with their Steps, types, inversions and notes, and each chord's own Order and Start. A rhythm
+  brings its Length, Levels and instruments. The rest of your settings stay as they are.
 - **Save**: saves the project's progression or rhythm. Type a name with the keyboard, as for a
   pattern name. A name can have up to 32 characters, as a project's can. To replace a saved one,
   select it first and keep its name: Arp Fill asks before it replaces it. Capitals don't make a name
@@ -275,19 +282,82 @@ For each step it fills, Arp Fill writes:
 | Column | What it writes |
 |---|---|
 | Note | the arp's note, or OFF where a note's gate ends on a later step |
-| Instrument | the rhythm step's Instrument if it has one; else the instrument of the first note it replaces on that track; on an empty track, the instrument you used last, as Fill does |
+| Instrument | the rhythm step's Instrument if it has one; else the instrument of the first note it replaces on that track; else that of the track's first note; on an empty track, the instrument you used last, as Fill does |
 | `m` (Micro-move) | the delay of a note or OFF that falls between steps, with Note placement on Exact |
 | `V` (Volume) | Velocity times the rhythm's Level; with Inst, empty at 100% and the Level itself below it |
 | FX | both FX are replaced: a Gate Length FX (`q`) in FX 1 where a note ends before the next step, otherwise nothing; FX 2 is left empty |
 
-Steps it fills but has no note or OFF for are left empty. They keep their other FX, apart from Gate
-Length, Micro-move and Volume FX, which it removes since they would change its notes.
+Steps it fills but has no note or OFF for are left without a note. They keep their other FX, apart from
+Gate Length, Micro-move and Volume FX, which it removes since they would change its notes. Where a synth
+or MIDI note was, the step still shows its instrument, such as `S1`, as after CE's own Delete. It plays
+no note.
 
 - It fills each track only up to that track's own length, with
   [Variable Track Length](tracklength.md) on.
 - With several tracks selected, each gets the same arp, on its own instrument.
-- On a MIDI or synth instrument `V` is velocity; on a sample instrument it is volume. On a Slice
-  instrument the notes choose slices.
+- On a MIDI or synth instrument `V` is velocity; on a sample instrument it is volume. On a Beat
+  Slice instrument the notes choose slices.
+
+## Examples
+
+Each one fills an empty track of a 64-step pattern. A new project's patterns have 32 steps: to change
+that, use **Length** on the first page of buttons. An empty track plays the instrument you used last; in
+the pictures that's Synth 1 (`S1`), with drums on the other tracks.
+
+Arp Fill keeps the settings of the last fill, so each example sets everything it needs. It also opens on
+the page you used last: if that isn't **Key & Timing**, press **More** until the title says so. To try
+another example on the same track, press **Undo** first.
+
+### 1. A simple arp in A minor
+
+1. [Open Arp Fill](#open-arp-fill) on the empty track.
+2. On **Key & Timing**, set **Root** to **A3**, **Scale** to **Minor**, **Time** to **1/16**, **Gate** to
+   **50%** and **Velocity** to **Inst**.
+3. Press **More**. On **Chords**, set **Progression** to **1**.
+4. Press **More** twice. On **Note Order**, set **Chord** to **All**, **Order** to **Up-Down** and
+   **Octaves** to **1**.
+5. Press **More**. On **Rhythm**, set **Rhythm** to **Straight**.
+6. Press **Play** to hear it, then **Fill** to keep it.
+
+![Example 1 after Fill: track 1 has A3, C4, E4, C4 again and again, one note on every step, with q 52 in FX 1](img/arpfill-example1.svg)
+
+*Steps 1 to 15 after Fill. A3 C4 E4 C4 repeats every 4 steps. `q 52` is the 50% Gate. Marked: the arp.*
+
+### 2. Four chords, one with an added note
+
+1. Open Arp Fill on the empty track. On **Key & Timing**, set **Root** to **A3**, **Scale** to
+   **Minor**, **Time** to **1/8**, **Gate** to **100%** and **Velocity** to **Inst**.
+2. Press **More**. On **Chords**, set **Progression** to **1-6-3-7**: Am, F, C and G, 16 steps each.
+3. Press **More**. On **Edit Chord**, set **Chord** to **2/4**: F4 A4 C5.
+4. Press the button under **Notes**. The pads of F4, A4 and C5 light up. Press the pad for **E5**: with
+   CE's default pad layout, it's the 4th pad to the right of the C5 pad. Type now reads **Custom**.
+5. Press **More**. On **Note Order**, set **Chord** to **All**, **Order** to **Up** and **Octaves** to
+   **1**.
+6. Press **More**. On **Rhythm**, set **Rhythm** to **Straight**.
+7. Press **Fill**.
+
+![Example 2 after Fill, steps 10 to 24: the first chord's E4, A3 and C4, then F4, A4, C5 and E5 from step 17, a note on every other step](img/arpfill-example2.svg)
+
+*Steps 10 to 24 after Fill, where the second chord begins: F4 A4 C5 E5 from step 17. Marked: the arp.*
+
+### 3. Two instruments in one arp
+
+1. Open Arp Fill on the empty track. On **Key & Timing**, set **Root** to **A3**, **Scale** to
+   **Minor**, **Time** to **1/16**, **Gate** to **50%** and **Velocity** to **Inst**.
+2. Press **More**. On **Chords**, set **Progression** to **1**.
+3. Press **More** twice. On **Note Order**, set **Chord** to **All**, **Order** to **Up** and **Octaves**
+   to **1**.
+4. Press **More**. On **Rhythm**, set **Rhythm** to **Accent 4**: a loud note, then three at 60%.
+5. Set **Step** to **3**.
+6. Hold the button under **Instrument**, turn the jog wheel to your second instrument (here Synth 2), and
+   let go.
+7. Press **Fill**.
+
+![Example 3 after Fill, in the Volume view: A3, C4 and E4 in turn, steps 3, 7, 11 and 15 on S2, the rest on S1, V 60 on all but steps 1, 5, 9 and 13](img/arpfill-example3.svg)
+
+*Steps 1 to 15 after Fill, with `V` showing (press **Note** on the note column). Steps 3, 7, 11 and 15
+play Synth 2 (`S2`). The chord has 3 notes and the rhythm 4 steps, so Synth 2 gets a different note each
+time: E4, A3, C4. Marked: the arp.*
 
 ## Config settings
 
@@ -295,8 +365,9 @@ Length, Micro-move and Volume FX, which it removes since they would change its n
 
 *Config → Project Settings → Arp Fill. Marked: the group and its settings.*
 
-- **Bar length**: the bar that **N/bar** and a new chord's Steps use. **Metronome** (the default)
-  is the metronome's bar: 16 steps at 4/4, 12 at 3/4. Or set 1 to 64 steps, for this project only.
+- **Bar length**: the bar that **N/bar** and the ready-made progressions' chords use. **Metronome** (the
+  default) is the metronome's bar: 16 steps at 4/4, 12 at 3/4. Or set 1 to 64 steps, for this project
+  only.
 - **Rests and ties**: what a rest or a tie does to the order. **Mute note** (the default): it uses
   up its note, and the order goes on past it. **Move note**: the next note that plays takes it, so
   every note of the order plays. With C E G going up and the rhythm play, rest, play, play: Mute
@@ -323,12 +394,12 @@ progression and rhythm. Time names is the unit's.
 |---|---|---|---|
 | Key & Timing | Root | C0 to G10 | the project's root note, octave 4 |
 | Key & Timing | Scale | CE's scales | the project's scale |
-| Key & Timing | Time | 1/16 to 1/1, 1/bar to 16/bar | 1/16 |
+| Key & Timing | Time | 1/16 to 1/1, 1/bar to 16/bar (as many as the bar has steps) | 1/16 |
 | Key & Timing | Gate | 5% to 100%, Hold | 50% |
 | Key & Timing | Velocity | Inst, 1 to 100 | Inst |
 | Chords | Progression | Custom, 24 ready-made, saved ones | 1 |
 | Chords | 1 to 8 chords, each chord's Steps | 1 to 128 | one chord, one bar |
-| Edit Chord | each chord's Degree, Type, Inversion | 1 to 7; [the types](#the-chord-types); Root to 3rd | 1, Triad, Root |
+| Edit Chord | each chord's Degree, Type, Inversion | the scale's notes, up to 8; [the types](#the-chord-types); Root to 3rd | 1, Triad, Root |
 | Edit Chord | each chord's Notes | 1 to 6 notes | the Type's |
 | Note Order | Order on All | Up, Down, Up-Down, Down-Up, Converge, Diverge, Random | Up |
 | Note Order | Octaves | 1 to 4 | 1 |
