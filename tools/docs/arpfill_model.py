@@ -69,12 +69,11 @@ class XorShift:
 
 
 # ---- chords --------------------------------------------------------------------------------------------
-# Type: scale steps above the degree (stacked in the scale), or a fixed shape (CE's chordDef value 1-29)
-TYPES = {
-    "Triad": (0, 2, 4), "7th": (0, 2, 4, 6), "9th": (0, 2, 4, 6, 8), "6th": (0, 2, 4, 5),
-    "Sus2": (0, 1, 4), "Sus4": (0, 3, 4), "Power": (0, 4),
-}
-# core/source/mtChordDefs.h, values 1-29: chordDef (bit n = n semitones above the root) and chordDefName
+# Type: the user's own notes ("Custom"), scale steps above the degree (stacked in the scale), or a fixed shape
+# (CE's chordDef value 1-29)
+TYPES = {"Triad": (0, 2, 4), "7th": (0, 2, 4, 6), "9th": (0, 2, 4, 6, 8), "6th": (0, 2, 4, 5), "Power": (0, 4)}
+STORED = {"Triad": 0, "7th": 1, "9th": 2, "6th": 3, "Power": 6, "Custom": 36}    # arpfill.h's numbers; a shape: 6 + value
+# core/source/mtChordDefs.h, values 1-29: chordDef (bit n = n semitones above the root)
 CHORD_DEF = [0b0000000010000101, 0b0000000100000101, 0b0000000001001001, 0b0000000010001001,
              0b0000000010010001, 0b0000000100010001, 0b0000000010100001, 0b0000010000100001,
              0b0001000000100001, 0b0000000011000001, 0b0001000010000001, 0b0100000010000001,
@@ -83,10 +82,11 @@ CHORD_DEF = [0b0000000010000101, 0b0000000100000101, 0b0000000001001001, 0b00000
              0b0000100010001001, 0b0000001010010001, 0b0000010010010001, 0b0000100010010001,
              0b0000001100010001, 0b0000010100010001, 0b0000100100010001, 0b0000010010100001,
              0b0000100010100001]
-CHORD_DEF_NAME = [" 27", " 28", " 36", " 37", " 47", " 48", " 57", " 5A", " 5C", " 67", " 7C", " 7E", "279",
-                  "27A", "27B", "369", "36A", "378", "379", "37A", "37B", "479", "47A", "47B", "489", "48A", "48B",
-                  "57A", "57B"]
-TYPE_NAMES = list(TYPES) + CHORD_DEF_NAME
+# The same shapes' names, from CE's help for the MIDI Chord FX (arpfill.cpp's kTypeNames)
+SHAPE_NAMES = ["Sus2", "Sus2#5", "Dim", "Min", "Maj", "Aug", "Sus4", "Stack 4", "Open4", "Sus#4", "Open5", "OpenSus2",
+               "6sus2", "Sus2b7", "Sus2maj7", "Dim7", "m7b5", "m(b6)", "Min6", "Min7", "mMaj7", "Maj6", "Dom7", "Maj7",
+               "Aug add6", "Aug7", "AugMaj7", "7sus4", "Sus4maj7"]
+TYPE_NAMES = ["Custom"] + list(TYPES) + SHAPE_NAMES     # the Type list
 INVERSIONS = ["Root", "1st", "2nd", "3rd"]
 
 
@@ -96,8 +96,13 @@ class Chord:
     type: str = "Triad"
     inversion: int = 0
     steps: int = 16             # how long the chord lasts, 1-128 steps (default: a bar)
-    order: str | None = None    # None = "Same": the Notes page's Order
+    order: str | None = None    # None = "Same": Note Order's All
     start: int = 1              # which note of the order's cycle the chord starts on, 1-based
+    own: tuple[int, ...] = ()   # Custom's notes, in semitones from the degree's note
+
+
+def stored_type(name: str) -> int:
+    return STORED[name] if name in STORED else 7 + SHAPE_NAMES.index(name)
 
 
 def chord_tones(root: int, scale: int, chord: Chord) -> list[int]:
@@ -111,18 +116,23 @@ def chord_tones(root: int, scale: int, chord: Chord) -> list[int]:
     else:
         j = chord.degree - 1
         base = root + steps[j % n] + 12 * (j // n)
-        shape = CHORD_DEF[CHORD_DEF_NAME.index(chord.type)]
-        tones = [base + i for i in range(16) if shape >> i & 1]
+        if chord.type == "Custom":
+            tones = [base + i for i in chord.own]
+        else:
+            shape = CHORD_DEF[SHAPE_NAMES.index(chord.type)]
+            tones = [base + i for i in range(16) if shape >> i & 1]
     inv = min(chord.inversion, len(tones) - 1)
     for _ in range(inv):                    # the lowest note goes up an octave
         tones = tones[1:] + [tones[0] + 12]
     if inv:                                 # as CE's MIDI Chord inversions: it ends on the chord's root
         tones = [t - 12 for t in tones]
-    return tones
+    return sorted(set(tones))
 
 
 def roman(root: int, scale: int, chord: Chord) -> str:
     """I..VII, upper case for a major 3rd, lower for a minor one, o diminished, + augmented"""
+    if chord.type == "Custom":
+        return "Custom"
     numerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
     base = chord_tones(root, scale, Chord(chord.degree, "Triad"))  # the numeral is the scale chord's
     third, fifth = base[1] - base[0], base[2] - base[0]
@@ -131,7 +141,7 @@ def roman(root: int, scale: int, chord: Chord) -> str:
         name = name.lower() + ("o" if fifth == 6 else "")  # CE's fonts are ASCII: no degree sign
     elif fifth == 8:
         name += "+"
-    return name + {"7th": "7", "9th": "9", "6th": "6", "Sus2": "sus2", "Sus4": "sus4", "Power": "5"}.get(chord.type, "")
+    return name + {"7th": "7", "9th": "9", "6th": "6", "Power": "5"}.get(chord.type, "")
 
 
 # ---- the arp's note order --------------------------------------------------------------------------------
@@ -139,7 +149,7 @@ ORDERS = ["Up", "Down", "Up-Down", "Down-Up", "Converge", "Diverge", "Random"]
 
 
 def sequence(tones: list[int], octaves: int, order: str) -> list[int]:
-    notes = sorted(t + 12 * o for o in range(octaves) for t in tones)
+    notes = sorted({t + 12 * o for o in range(octaves) for t in tones})
     if order == "Down":
         return notes[::-1]
     if order == "Up-Down":

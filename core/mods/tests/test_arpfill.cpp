@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 
 #include "arpfill_vectors.inc"
@@ -65,6 +66,10 @@ void testVectors()
             s.chord[c].steps = static_cast<uint8_t>(*p++);
             s.chord[c].order = static_cast<uint8_t>(*p++);
             s.chord[c].start = static_cast<uint8_t>(*p++);
+            for (int8_t& n : s.chord[c].own)
+            {
+                n = static_cast<int8_t>(*p++);
+            }
         }
         s.rhythmLength = static_cast<uint8_t>(*p++);
         for (uint8_t i = 0; i < s.rhythmLength; i++)
@@ -170,8 +175,17 @@ void testTimes()
     check(strcmp(timeName(9, false), "3/8") == 0 && strcmp(timeName(9, true), "1/4D") == 0, "3/8 is 1/4D");
     check(strcmp(timeName(7, true), "5/16") == 0, "5/16 has no note name");
     check(strcmp(timeName(kDivisions + 4, true), "5/bar") == 0, "5/bar either way");
-    check(strcmp(typeName(0), "Triad") == 0 && strcmp(typeName(kScaleTypes + 4), " 47") == 0,
-          "type names: scale types, then CE's chord names by value");
+    check(strcmp(typeName(0), "Triad") == 0 && strcmp(typeName(kScaleTypes + 4), "Maj") == 0 &&
+            strcmp(typeName(kScaleTypes + 23), "Maj7") == 0 && strcmp(typeName(kOwnType), "Custom") == 0,
+          "type names: names, not CE's numbers");
+    bool rows = true, old = false;
+    for (uint8_t r = 0; r < kTypeRows; r++)
+    {
+        rows = rows && typeRow(typeAt(r)) == r && strlen(typeName(typeAt(r))) > 0;
+        old = old || typeAt(r) == 4 || typeAt(r) == 5;
+    }
+    check(rows && !old && typeAt(0) == kOwnType && typeAt(1) == 0 && typeAt(kTypeRows - 1) == kOwnType - 1,
+          "the Type list: Custom, Triad ... Sus4maj7, each once, without the scale's Sus2 and Sus4");
     check(strcmp(orderName(0), "Same") == 0 && strcmp(orderName(1 + orderRandom), "Random") == 0,
           "a chord's order names");
 }
@@ -182,12 +196,46 @@ void testPresets()
     loadProgression(s, 2, 16); // 1-5-6-4
     check(s.chordCount == 4 && s.chord[1].degree == 5 && s.chord[3].steps == 16 && s.chords == 2,
           "1-5-6-4: four chords of a bar");
-    loadProgression(s, 12, 12); // Canon at a 12-step bar
+    loadProgression(s, 10, 12); // Canon at a 12-step bar
     check(s.chordCount == 8 && s.chord[0].steps == 6, "Canon: half a bar each");
-    loadProgression(s, 13, 32); // Blues 12 at a 32-step bar: 4 bars is 128
-    check(s.chordCount == 7 && s.chord[0].steps == 128 && s.chord[0].type == 1, "Blues 12: 4 bars, capped at 128");
-    check(strcmp(progressionName(0), "Custom") == 0 && strcmp(progressionName(13), "Blues 12") == 0,
+    loadProgression(s, 11, 32); // Blues 12 at a 32-step bar: 4 bars is 128
+    check(s.chordCount == 7 && s.chord[0].steps == 128 && strcmp(typeName(s.chord[0].type), "Dom7") == 0,
+          "Blues 12: 4 bars, capped at 128, on dominant 7ths");
+    check(strcmp(progressionName(0), "Custom") == 0 && strcmp(progressionName(11), "Blues 12") == 0,
           "progression names");
+    // a name of degrees is the chords' degrees, no name twice, and every progression but 1 fills a whole number of bars
+    bool named = true, bars = true, single = true;
+    for (uint8_t n = 1; n <= kProgressions; n++)
+    {
+        loadProgression(s, n, 16);
+        const char* name = progressionName(n);
+        uint16_t steps = 0;
+        char degrees[2 * kMaxChords + 1] = {};
+        for (uint8_t i = 0; i < s.chordCount; i++)
+        {
+            steps = static_cast<uint16_t>(steps + s.chord[i].steps);
+            degrees[2 * i] = static_cast<char>('0' + s.chord[i].degree);
+            degrees[2 * i + 1] = i + 1 < s.chordCount ? '-' : 0;
+        }
+        named = named && (name[1] == 'a' || name[1] == 'l' || strcmp(name, degrees) == 0); // Canon, Blues 12
+        bars = bars && (n == 1 || steps == 64 || strcmp(name, "Blues 12") == 0);
+        for (uint8_t other = 1; other < n; other++)
+        {
+            single = single && strcmp(name, progressionName(other)) != 0;
+        }
+    }
+    check(named && single, "each progression's name is its chords' degrees, and no two are the same");
+    check(bars, "each is 4 bars, but 1 and Blues 12");
+    // 1-7-6-5 in A minor: Am G F E, the last one major though the scale's is minor; 1-3-5-4's D is major too
+    s.root = 45;
+    s.scale = 1;
+    int16_t tones[kMaxNotes];
+    loadProgression(s, 14, 16);
+    const bool e = chordTones(s.root, s.scale, s.chord[3], tones) == 3 && tones[0] == 52 && tones[1] == 56 && tones[2] == 59;
+    const bool g = chordTones(s.root, s.scale, s.chord[1], tones) == 3 && tones[0] == 55 && tones[1] == 59 && tones[2] == 62;
+    loadProgression(s, 21, 16);
+    const bool d = chordTones(s.root, s.scale, s.chord[3], tones) == 3 && tones[0] == 50 && tones[1] == 54 && tones[2] == 57;
+    check(e && g && d, "in A minor 1-7-6-5 is Am G F E, and 1-3-5-4 ends on D major");
     loadRhythm(s, 12); // Euclid 7
     const uint8_t euclid7[] = { 100, 0, 0, 100, 0, 100, 0, 100, 0, 0, 100, 0, 100, 0, 100, 0 };
     check(s.rhythmLength == 16 && memcmp(s.level, euclid7, 16) == 0, "Euclid 7");
@@ -223,11 +271,14 @@ void testAddDelete()
 void testRecord()
 {
     Settings s;
-    loadProgression(s, 9, 16);
+    loadProgression(s, 12, 16);
     loadRhythm(s, 7);
     s.instrument[2] = 5;
     s.chord[3].order = 3;
     s.chord[3].start = 2;
+    s.chord[1].type = kOwnType;
+    s.chord[1].own[0] = -12;
+    s.chord[1].own[1] = 0;
     s.barLength = 12;
     s.seed = 0xBEEF;
     s.rests = restsMove;
@@ -242,7 +293,21 @@ void testRecord()
     encode(d, again);
     check(memcmp(buffer, again, kRecordSize) == 0, "the record round trip");
     check(d.rests == restsMove, "Rests and ties round trip");
-    check(kRecordSize == 193 && kRecordSizeV2 == 161 && kRecordSizeV1 == 160, "the three records' sizes");
+    check(kRecordSize == 241 && kRecordSizeV3 == 193 && kRecordSizeV2 == 161 && kRecordSizeV1 == 160,
+          "the four records' sizes");
+    check(d.chord[1].type == kOwnType && d.chord[1].own[0] == -12 && d.chord[1].own[1] == 0 &&
+            d.chord[1].own[2] == kNoOwn,
+          "a chord's own notes round trip");
+    // arpfill-diag13 and 14's record: no own notes. Its Sus2 and Sus4 are now CE's
+    uint8_t v3[kRecordSizeV3];
+    memcpy(v3, buffer, kRecordSizeV3);
+    v3[15 + 6 * 0 + 1] = 4;
+    v3[15 + 6 * 2 + 1] = 5;
+    Settings was;
+    check(decode(v3, kRecordSizeV3, was) && was.rests == restsMove && was.chord[0].type == kScaleTypes &&
+            was.chord[2].type == kScaleTypes + 6 && strcmp(typeName(was.chord[0].type), "Sus2") == 0 &&
+            strcmp(typeName(was.chord[2].type), "Sus4") == 0 && was.chord[1].type == 0,
+          "a record from before own notes: the rest read, the scale's Sus2 and Sus4 as CE's, no empty Custom");
     check(strcmp(d.chordsName, "A verse of thirty-two characters") == 0 && strcmp(d.rhythmName, "Funk 1") == 0,
           "names of up to 32 characters round trip");
     // the records with 16-character names, as arpfill-diag12 and before wrote them
@@ -258,14 +323,32 @@ void testRecord()
             strcmp(d.chordsName, "Sixteen letters.") == 0 && strcmp(d.rhythmName, "Funk 1") == 0,
           "a record from before Rests and ties: the rest read, Mute note");
     check(!decode(old, kRecordSizeV1 - 1, d) && !decode(buffer, kRecordSize - 1, d), "a short record is refused");
-    buffer[kRecordSize - 1] = 7;
+    buffer[kRecordSizeV3 - 1] = 7;
     check(decode(buffer, kRecordSize, d) && d.rests == restsMute, "Rests and ties out of range: Mute note");
-    buffer[kRecordSize - 1] = restsMove;
+    buffer[kRecordSizeV3 - 1] = restsMove;
     buffer[0] = 200;   // root out of range
     buffer[5] = 99;    // time out of range
     decode(buffer, kRecordSize, d);
     check(d.root == 48 && d.time == 0, "values out of range clamp");
 
+    // the progression's number: saved is 255, whatever the list's length, and the first list's are put in their new places
+    check(buffer[2] == 255 && d.chords == kSavedProgression, "a saved progression is 255 in the record");
+    const char* const first[] = { "Custom", "1", "1-5-6-4", "1-6-4-5", "6-4-1-5", "1-4-5-4", "1-4-6-5", "2-5-1", "1-6-2-5",
+                                  "1-6-3-7", "1-4-5-1", "1-7-6-7", "Canon", "Blues 12" };
+    bool same = true;
+    uint8_t had[kRecordSize];
+    memcpy(had, buffer, sizeof(had));
+    for (uint8_t n = 0; n < 14; n++)
+    {
+        had[2] = n;
+        same = same && decode(had, kRecordSizeV3, d) && strcmp(progressionName(d.chords), first[n]) == 0;
+    }
+    had[2] = 14;
+    check(same && decode(had, kRecordSizeV3, d) && d.chords == kSavedProgression,
+          "a record from before keeps its progression's name");
+    had[2] = kSavedProgression;
+    check(decode(had, kRecordSize, d) && d.chords == kCustom, "a ready-made number that isn't in the list reads as Custom");
+    check(decode(buffer, kRecordSize, d), "and the record reads again");
     // through mods.bin
     static uint8_t image[4096];
     Store store(image, sizeof(image), "MTM1");
@@ -322,6 +405,19 @@ void testFiles()
     check(decodeChords(file, kChordsFileSize, d) && d.chordCount == 4 && d.chord[2].start == 1 &&
             d.chord[1].degree == 6,
           "a progression file round trip");
+    toggleNote(s, 0, 70);
+    encodeChords(s, file);
+    check(decodeChords(file, kChordsFileSize, d) && d.chord[0].type == kOwnType &&
+            memcmp(d.chord[0].own, s.chord[0].own, kMaxNotes) == 0,
+          "a progression file keeps a chord's own notes");
+    uint8_t v1[kChordsFileSizeV1];
+    memcpy(v1, file, sizeof(v1));
+    v1[4] = 1;
+    v1[7 + 1] = 5; // chord 1's type: the scale's Sus4
+    check(decodeChords(v1, sizeof(v1), d) && d.chordCount == 4 && d.chord[0].type == kScaleTypes + 6 &&
+            d.chord[0].own[0] == kNoOwn,
+          "a file from before own notes reads, without another chord's notes");
+    check(!decodeChords(file, kChordsFileSizeV1, d), "a new file cut to the old size is refused");
     file[0] = 'X';
     check(!decodeChords(file, kChordsFileSize, d), "a wrong magic is refused");
     check(!decodeChords(file, kChordsFileSize - 1, d), "a short file is refused");
@@ -394,6 +490,66 @@ void testCases()
           "rests and ties use up their note: the 4th slot plays the 4th note of the cycle");
 }
 
+// Edit Chord's Notes: the user's example, C E G without the E, and the rest of the rules
+void testOwnNotes()
+{
+    Settings s;
+    s.scale = 2; // Major on C4
+    loadProgression(s, 2, 16);
+    auto is = [&](std::initializer_list<int> want) {
+        int16_t t[kMaxNotes];
+        const uint8_t n = chordTones(s.root, s.scale, s.chord[0], t);
+        bool same = n == want.size();
+        uint8_t i = 0;
+        for (int w : want)
+        {
+            same = same && i < n && t[i++] == w;
+        }
+        return same;
+    };
+    check(is({ 48, 52, 55 }) && toggleNote(s, 0, 52) && is({ 48, 55 }) && s.chord[0].type == kOwnType &&
+            s.chords == kCustom,
+          "the E taken out of C E G leaves C G, and Type and Chords read Custom");
+    s.gate = kHold;
+    Written w[kMaxSteps];
+    fill(s, 4, 16, w);
+    check(w[0].note == 48 && w[1].note == 55 && w[2].note == 48 && w[3].note == 55, "and the arp plays C G C G");
+    check(toggleNote(s, 0, 52) && is({ 48, 52, 55 }), "pressed again, the E is back");
+    check(toggleNote(s, 0, 36) && toggleNote(s, 0, 70) && toggleNote(s, 0, 83) && is({ 36, 48, 52, 55, 70, 83 }) &&
+            !toggleNote(s, 0, 60) && is({ 36, 48, 52, 55, 70, 83 }),
+          "notes below and above the chord, up to 6; a 7th is refused");
+    int8_t c[kMaxCycle];
+    int16_t t[kMaxNotes];
+    const uint8_t n = chordTones(s.root, s.scale, s.chord[0], t);
+    check(cycle(t, n, 4, orderUpDown, c) <= kMaxCycle, "6 notes in 4 octaves fit the longest order");
+    s.chord[0].degree = 2;
+    check(is({ 38, 50, 54, 57, 72, 85 }), "another Degree moves them all");
+    s.chord[0].degree = 1;
+    setType(s, 0, 0);
+    check(is({ 48, 52, 55 }), "Triad is the triad again");
+    setType(s, 0, kOwnType);
+    check(is({ 36, 48, 52, 55, 70, 83 }), "back to Custom: the notes it had");
+    for (int note : { 36, 52, 55, 70, 83 })
+    {
+        toggleNote(s, 0, static_cast<int16_t>(note));
+    }
+    check(is({ 48 }) && !toggleNote(s, 0, 48) && is({ 48 }), "the last note stays");
+
+    s.chord[0] = Chord{};
+    s.chord[0].inversion = 1; // E3 G3 C4
+    check(is({ 40, 43, 48 }) && toggleNote(s, 0, 43) && is({ 40, 48 }) && s.chord[0].inversion == 0,
+          "an inverted chord is edited as it shows, and stands in Root inversion after");
+    s.chord[0].inversion = 1;
+    check(is({ 36, 40 }), "and can be inverted: the E, then the C an octave up and both down one");
+    s.chord[0] = Chord{};
+    s.chord[0].type = 2; // 9th
+    setType(s, 0, kOwnType);
+    check(is({ 48, 52, 55, 59, 62 }), "Custom picked in the list starts from the chord's notes");
+    s.chord[0].own[0] = s.chord[0].own[1] = 4;
+    clamp(s);
+    check(is({ 52, 55, 59, 62 }), "a damaged record's notes: sorted, none twice");
+}
+
 void testNames()
 {
     char name[12];
@@ -408,7 +564,13 @@ void testNames()
           "numerals: Major's I, ii and viio");
     check(numeral(2, 5, 1) == "V7" && numeral(1, 3, 0) == "III" && numeral(1, 2, 0) == "iio",
           "numerals: V7 in Major, III and iio in Minor");
-    check(numeral(2, 1, kScaleTypes) == "I", "numerals: CE's shapes add nothing");
+    check(numeral(2, 1, kScaleTypes) == "I" && numeral(2, 2, kOwnType) == "Custom",
+          "numerals: CE's shapes add nothing, the user's own notes read Custom");
+    // CE's Dim, Min, Maj, Aug, Sus4, Dom7: the chord's own third, not the scale's
+    check(numeral(1, 5, 0) == "v" && numeral(1, 5, 11) == "V" && numeral(1, 5, 29) == "V" && numeral(2, 1, 10) == "i" &&
+            numeral(2, 1, 9) == "io" && numeral(1, 1, 12) == "I+",
+          "numerals: a fixed shape is major or minor by its own third");
+    check(numeral(1, 5, 13) == "v" && numeral(2, 5, 13) == "V", "numerals: Sus4 has no third, so it keeps the scale's");
 
     uint8_t buffer[64];
     Store cfg(buffer, sizeof(buffer), "MTC1");
@@ -433,6 +595,7 @@ int main()
     testRests();
     testFiles();
     testCases();
+    testOwnNotes();
     testNames();
     printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;

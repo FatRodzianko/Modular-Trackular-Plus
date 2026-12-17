@@ -2825,14 +2825,18 @@ void cPatternEditor::nextStep()
 //-----------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------
 //-----------------------------------------------------------------------------------
-#if MT_HAS_ARPFILL // MT: Note, Instrument, FX1 and FX2 do nothing in Arp Fill: it has no use for a step part,
-// and CE's popup for a held one ends in CE's own Fill (cancelPopups). A release still counts, for a key
-// held since before Arp Fill opened. button is setStepButtonState's, 0-3.
+#if MT_HAS_ARPFILL // MT: Note, FX1 and FX2 do nothing in Arp Fill: it has no use for a step part, and CE's
+// popup for a held one ends in CE's own Fill (cancelPopups). Instrument is Arp Fill's own, for its Rhythm
+// page. A release still counts, for a key held since before Arp Fill opened. button is setStepButtonState's, 0-3.
 static bool arpfillTakesStepKey(uint8_t button, uint8_t state)
 {
     if (PTE->fillState != 2)
     {
         return false;
+    }
+    if (button == 1)
+    {
+        mods::arpfill::instrumentKey(state);
     }
     if (state == buttonRelease)
     {

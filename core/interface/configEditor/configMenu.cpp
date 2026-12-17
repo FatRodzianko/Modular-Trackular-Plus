@@ -234,6 +234,11 @@ const char arpfillRestsDesc[] = { "Mute note: a rest or tie uses up its note, an
 const strItemTypeListTextWithAction arpfillRestsSetup{ &mods::arpfill::settings.rests, 2, mods::arpfill::kRestsTexts,
                                                        mods::projectSettingEdited };
 cMenuItem melArpfillRests(menuProjectArpfill, "Rests and ties", arpfillRestsDesc, menuTypeItemListTextWithAction, &arpfillRestsSetup);
+const char arpfillPlaceDesc[] = { "Exact: a note between two steps is moved there with Micro-move. Snap: it goes on "
+                                  "the nearest step. Used for the next fill. " };
+const strItemTypeListTextWithAction arpfillPlaceSetup{ &mods::arpfill::settings.place, 2, mods::arpfill::kPlaceTexts,
+                                                       mods::projectSettingEdited };
+cMenuItem melArpfillPlace(menuProjectArpfill, "Note placement", arpfillPlaceDesc, menuTypeItemListTextWithAction, &arpfillPlaceSetup);
 #endif
 
 #if MT_HAS_HUMANIZE // MT: Project Settings -> Humanize

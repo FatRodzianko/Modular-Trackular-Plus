@@ -113,9 +113,10 @@ def test_menu(m: Machine) -> None:
     if arpfill:
         check(group_names(m, project)[13:14] == ["Arp Fill"], "Arp Fill's group is named Arp Fill")
         arp_group = m.addr("menuProjectArpfill")
-        check(group_names(m, arp_group) == ["Bar length", "Rests and ties"]
-              and group_children(m, arp_group) == [m.addr("melArpfillBar"), m.addr("melArpfillRests")],
-              "Arp Fill's group: Bar length, then Rests and ties", str(group_names(m, arp_group)))
+        check(group_names(m, arp_group) == ["Bar length", "Rests and ties", "Note placement"]
+              and group_children(m, arp_group) == [m.addr("melArpfillBar"), m.addr("melArpfillRests"),
+                                                    m.addr("melArpfillPlace")],
+              "Arp Fill's group: Bar length, Rests and ties, then Note placement", str(group_names(m, arp_group)))
     check(m.r32(project_mods) == MENU_TYPE_GROUP and m.r32(project_mods + 4) == project,
           "a group inside Project Settings")
     pm_children = group_children(m, project_mods)

@@ -10,13 +10,18 @@
 (m) The Library on the fake card: Save through CE's name keyboard, saving over a name after the
     confirm, a power cut's leftovers put right (a .bak with no file is the old file; a .tmp goes),
     Delete after the confirm, Save greyed while the card is lent as USB storage.
-(n) Arp Fill's own control (page dots, chord row, step row) at its largest: 8 chords with an order and
-    start each, 32 rhythm steps with an instrument each. An upper bound per call, as
-    test_masterfx_rig.py counts it (text 24 B + 12 B a character, other commands 4 B).
+(n) Arp Fill's own control (page dots, chord row, step row) at its largest: 8 chords of 6 notes with an
+    order and start each, 32 rhythm steps with an instrument each. An upper bound per call, as
+    test_masterfx_rig.py counts it (text 24 B + 12 B a character, other commands 4 B). Whether whole
+    pages fit a frame is test_arpfill_screen.py's: it has the bytes CE's display code really makes.
 (p) The buttons: pressing the button of the column with the red frame goes one value on and from the
-    last to the first, as CE's Fill, for every setting on every page; the frame never goes on Save,
-    Add or Delete; the Library's Delete acts on the list with the frame; the Delete key presses the
-    page's Delete, is backspace on the name keyboard and does nothing on the other pages.
+    last to the first, as CE's Fill, for every setting on every page; the frame never goes on a button or
+    an empty column; the Library's buttons act on the list that's shown; the Delete key presses the
+    page's Delete, takes out Edit Chord's note, is backspace on the name keyboard and does nothing on
+    the other pages.
+(r) The pads, on every setting: the row or value in the pad's place, and nothing past the end. Edit
+    Chord's Notes: what the pads and Delete leave is what the model plays.
+(s) The Rhythm page's held lists: a tap, a hold, what's picked in them, and every way they can end.
 (a, b, c, e, o) Arp Fill on CE's own Pattern screen code (mods build only): the page 3 button's
     open on the cursor's track and on a selection, the preview written from the copy (notes, m, V,
     q, the fill's instrument, the FX kept and removed), a jog's rewrite, Cancel putting the pattern
@@ -44,12 +49,16 @@ from test_step0 import FakeSd  # noqa: E402
 from sound_rig import SoundRig  # noqa: E402
 import arpfill_model as model  # noqa: E402
 
-SETTINGS_SIZE = 196              # sizeof(arpfill::Settings): its two names are 33 bytes each
+SETTINGS_SIZE = 244              # sizeof(arpfill::Settings): 8 chords of 12 bytes, two names of 33
 
 ARPFILL_ID = 18                 # Mod::arpfill
 FX_CHANCE, FX_VOLUME, FX_GATE = 4, 18, 20
 SHIFT = 29                      # interfaceButtonShift
 MIDI_INSTR = 48                 # MIDI 1 (kSampleInstrumentsCount)
+SYNTHS = 3                      # kSynthInstrumentsCount: first in the instrument list, then the samples and MIDI
+PRESS, RELEASE = 1, 0           # enumButtonStates
+# The pages (arpfillCe.cpp's kItems)
+KEY, CHORDS, EDIT, ORDER, RHYTHM, LIBRARY, PATTERN = range(7)
 
 failures = 0
 
@@ -115,8 +124,34 @@ class Ui:
         self.s = tl.Screen(r)
         m = self.m = r.m
         self.press: dict[int, int] = {}
-        m.stub_function(m.addr("_ZN14InputProcessor12setButtonObjEhhPFvvE"),
-                        lambda mm: self.press.__setitem__(mm.arg(1), mm.arg(3)))
+        m.stub_function(m.addr("_ZN14InputProcessor12setButtonObjEhhPFvvE"),       # the dialogs': on a press
+                        lambda mm: self.press.__setitem__(mm.arg(1), (mm.arg(3), False)))
+        m.stub_function(m.addr("_ZN14InputProcessor12setButtonObjEhPFvhhE"),       # the pages': (button, state)
+                        lambda mm: self.press.__setitem__(mm.arg(1), (mm.arg(2), True)))
+        # CE's song timer, right label and popups on the screen, and the clock a held button is timed by
+        self.now = 1000
+        self.held_list: list[tuple] = []
+        self.messages: list[str] = []
+        for name, f in (("_ZN10cSongTimer4showEv", lambda mm: 0), ("_ZN10cSongTimer4hideEv", lambda mm: 0),
+                        ("_ZN14cPatternEditor20hideActualParamOnBarEv", lambda mm: 0),
+                        ("_ZN15InterfacePopups12showHeldListEPKcP7strList",
+                         lambda mm: self.held_list.append(("show", mm.cstr(mm.arg(1)).strip()))),
+                        ("_ZN15InterfacePopups16setHeldListValueEs",
+                         lambda mm: self.held_list.append(("value", mm.arg(1) & 0xFFFF))),
+                        ("_ZN15InterfacePopups12hideHeldListEv", lambda mm: self.held_list.append(("hide",))),
+                        ("_ZN15InterfacePopups15listInstrumentsE14enumStepPopups", lambda mm: 0),
+                        ("_ZN15InterfacePopups4showEhPKch", lambda mm: self.messages.append(mm.cstr(mm.arg(2))))):
+            m.stub_function(m.addr(name), f)
+        # nowMs(): Tracker::getInstance()->getPlatform()->getTimer()->millis(), inlined, so the objects are the
+        # rig's: every virtual returns the object, and the clock's value in a field would be too clever by half
+        self.clock = m.alloc(16, 4)
+        clock_vt = m.alloc(4 * 64, 4)
+        itself = m.add_stub(lambda mm: self.clock)
+        for i in range(64):
+            m.w32(clock_vt + 4 * i, itself)
+        m.w32(self.clock, clock_vt)
+        m.stub_function(m.addr("_ZN7Tracker11getInstanceEv"), lambda mm: self.clock)
+        self.held_since = next(sy.addr for n, sy in m.elf.symbols.items() if n.endswith("arpfill12_GLOBAL__N_19heldSinceE"))
         self.undo = 0
         self.changed = 0
         m.stub_function(m.addr("_ZN12cFileManager24storePatternUndoRevisionEv"), self._undo)
@@ -144,7 +179,8 @@ class Ui:
         m.call(m.addr("_ZN4mods4initEP10FileSystem"), self.sd.obj)
         m.write(m.addr("_ZN4mods8switchesE") + ARPFILL_ID, b"\x01")
         self.fn = {n: m.addr(f"_ZN4mods7arpfill{n}") for n in
-                   ("4openEv", "3jogEs", "6updateEb", "5arrowEaa", "17beforePatternLoadEv")}
+                   ("4openEv", "3jogEs", "6updateEb", "5arrowEaa", "17beforePatternLoadEv", "3padEh",
+                    "13instrumentKeyEh", "9deleteKeyEv")}
         # as the Pattern screen's start does before Arp Fill can open: it clears its lists, junk until then
         m.call(m.addr("_ZN4mods7arpfill13createControlEv"))
 
@@ -169,11 +205,37 @@ class Ui:
         self.m.call(self.fn["3jogEs"], v & 0xFFFFFFFF)
         self.update()
 
+    def down(self, b: int, state: int = PRESS) -> None:
+        handler, both = self.press[b]
+        if both:
+            self.m.call(handler, b, state, max_insns=50_000_000)
+        elif state == PRESS:
+            self.m.call(handler, max_insns=50_000_000)
+
+    def up(self, b: int) -> None:
+        if b in self.press:
+            self.down(b, RELEASE)
+
     def button(self, b: int, shift: bool = False) -> None:
         if shift:
             self.s.held.add(SHIFT)
-        self.m.call(self.press[b], max_insns=50_000_000)
+        self.down(b)
         self.s.held.discard(SHIFT)
+        self.up(b)
+        self.update()
+
+    def wait(self, ms: int) -> None:
+        """The clock stands still in this rig, so a held button's press moves back instead"""
+        self.m.w32(self.held_since, (self.m.r32(self.held_since) - ms) & 0xFFFFFFFF)
+        self.update()
+
+    def pad(self, p: int) -> None:
+        self.m.call(self.fn["3padEh"], p, max_insns=50_000_000)
+        self.update()
+
+    def key(self, state: int) -> None:
+        """The Instrument key"""
+        self.m.call(self.fn["13instrumentKeyEh"], state, max_insns=50_000_000)
         self.update()
 
     def right(self, n: int = 1) -> None:
@@ -254,7 +316,7 @@ def test_ui(axf: Path) -> None:
     check(not bad, "(b) the region holds the model's arp: notes, m, V, the fill's instrument (the first "
           "note's), each note's step replaced whole (q in FX 1, Chance and Volume gone)", "; ".join(bad[:4]))
 
-    u.jog(2)            # Notes page, Root: C4 -> D4
+    u.jog(2)            # Key & Timing, Root: C4 -> D4
     w2 = expect(model.Settings(root=50), 16)
     bad = matches(u, buf, 0, 0, 16, w2, 3, before)
     check(not bad, "(c) a jog on Root rewrites the region from the copy", "; ".join(bad[:4]))
@@ -262,7 +324,7 @@ def test_ui(axf: Path) -> None:
     # Project Settings' Rests and ties (Settings::rests, its last byte: arpfill.h) with a rhythm of
     # play, rest, play, play: Move note gives every note of the order, as the model does
     st = m.elf.symbols.get("_ZN4mods7arpfill8settingsE")
-    RESTS, RHYTHM_LENGTH, LEVEL = SETTINGS_SIZE - 1, 64, 65      # offsetof(Settings, ...) in arpfill.h's order
+    RESTS, RHYTHM_LENGTH, LEVEL = SETTINGS_SIZE - 1, 112, 113      # offsetof(Settings, ...) in arpfill.h's order
     check(st is not None and st.size == SETTINGS_SIZE, f"(c) Settings is {SETTINGS_SIZE} bytes, Rests and ties last",
           str(st.size if st else None))
     if st is not None and st.size == SETTINGS_SIZE:
@@ -284,7 +346,7 @@ def test_ui(axf: Path) -> None:
         bad = matches(u, buf, 0, 0, 16, w2, 3, before)
         check(not bad, "(c) back to Mute note and Straight: the arp as before", "; ".join(bad[:4]))
 
-    u.button(5)         # Timing: the frame stays on the first column, Time
+    u.right(2)          # Time
     u.jog(6)            # Time 1/4: notes on steps 0, 4, 8, 12, OFFs on 2, 6, ...; 1, 3, 5 ... empty
     w8 = expect(model.Settings(root=50, time="1/4"), 16)
     bad = matches(u, buf, 0, 0, 16, w8, 3, before)
@@ -292,7 +354,6 @@ def test_ui(axf: Path) -> None:
           "(b) a step left empty between notes keeps its own FX (Chance) but loses q, m and V",
           "; ".join(bad[:4]) + f" step 3 {r.get(buf, 0, 3)}")
     u.jog(-6)           # back to 1/16
-    u.button(5, shift=True)  # and back to the Notes page, where the checks below start
 
     u.changed = 0
     u.lights.clear()
@@ -317,21 +378,21 @@ def test_ui(axf: Path) -> None:
     check(not u.is_open() and r.image(0) == original, "(e) a pattern load closes Arp Fill as Cancel, before "
           "the pattern is saved")
 
-    # Rhythm page: More four times; Instr (column 4) to MIDI 2 on step 1
+    # Rhythm page: More four times; Instrument (column 4) to MIDI 2 on step 1
     r.clear(16)
     u.s.set_track(0)
     u.open()
     for _ in range(4):
         u.button(5)
     u.right(4)
-    u.jog(MIDI_INSTR + 2)   # 0 Default, then CE's instrument + 1: MIDI 2 is 50
+    u.jog(SYNTHS + MIDI_INSTR + 2)  # Default, the synths, the samples, then MIDI 1 and 2
     ins = r.get(buf, 0, 0)[1]
-    check(ins == MIDI_INSTR + 1, "(b) a rhythm step's Instr gives its note that instrument", str(ins))
-    u.button(5, shift=True)     # back to Chord Arp
+    check(ins == MIDI_INSTR + 1, "(b) a rhythm step's Instrument gives its note that instrument", str(ins))
+    u.button(5, shift=True)     # back to Note Order
     u.button(5)                 # and on to Rhythm again
-    u.jog(-(MIDI_INSTR + 2) + 6)  # instrument 6 (a sample instrument, index 5)
+    u.jog(-(MIDI_INSTR + 2) + 6)  # 6 samples in: instrument 6 (a sample instrument, index 5)
     ins = r.get(buf, 0, 0)[1]
-    check(ins == 5, "(o) Shift + More goes back a page and More forward: Instr is still the column jogged",
+    check(ins == 5, "(o) Shift + More goes back a page and More forward: Instrument is still the column jogged",
           str(ins))
     u.button(6)
 
@@ -453,19 +514,19 @@ def test_library(axf: Path) -> None:
           str(sorted(sd.files)))
     for _ in range(5):
         u.button(5)                                  # More to the Library page
-    u.button(1)                                      # Save, next to Chords
+    u.button(3)                                      # Save: the Library opens on the chords
     check(keyboard(), "(m) Save opens CE's name keyboard")
     typed("Verse 1")
     u.button(7)                                      # the keyboard's Save
     u.update()
     check(not keyboard(), "(m) the keyboard's Save closes it")
     f = sd.files.get(f"{chords}/Verse 1.afc")
-    check(f is not None and bytes(f)[:4] == b"AFC1" and len(f) == 55,
-          "(m) the progression is written as Verse 1.afc, 55 bytes, AFC1",
+    check(f is not None and bytes(f)[:5] == b"AFC1\x02" and len(f) == 103,
+          "(m) the progression is written as Verse 1.afc, 103 bytes, AFC1 version 2",
           str(None if f is None else (bytes(f)[:4], len(f))))
     check(not [p for p in sd.files if p.endswith((".tmp", ".bak"))], "(m) nothing is left behind")
 
-    u.button(1)
+    u.button(3)
     typed("Verse 1")
     u.button(7)
     u.update()
@@ -478,7 +539,7 @@ def test_library(axf: Path) -> None:
     u.update()
     check(bytes(sd.files[f"{chords}/Verse 1.afc"]) == before, "(m) No and Cancel write nothing")
 
-    u.button(1)
+    u.button(3)
     typed("Verse 1")
     u.button(7)
     u.update()
@@ -487,7 +548,7 @@ def test_library(axf: Path) -> None:
     check(f"{chords}/Verse 1.afc" in sd.files and not [p for p in sd.files if p.endswith((".tmp", ".bak"))],
           "(m) Yes replaces it, with nothing left behind")
 
-    u.button(4)                                      # Delete: the Chords list has the frame
+    u.button(4)                                      # Delete: the chords are shown
     check(popups and popups[-1][0] == "Do you want to delete file:", "(m) Delete asks first",
           str(popups[-1:]))
     deleted = popups[-1][1]
@@ -497,18 +558,20 @@ def test_library(axf: Path) -> None:
           str(sorted(sd.files)))
 
     m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)   # the card lent as USB storage
-    u.button(1)
+    u.button(3)
     check(not keyboard(), "(m) Save does nothing while the card is lent")
     u.update()
     u.button(6)
 
 
 # ---- (p) a column's button again, the frame and the Delete key ------------------------------------
-# The pages (arpfillCe.cpp's kItems): each page's columns that are settings, not buttons
-SETTINGS = [[0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2, 3, 4], [0, 1, 2], [0, 1, 2, 3, 4], [0, 2],
-            [0, 1, 2, 3, 4]]
-CHORD_ARP, RHYTHM, LIBRARY = 3, 4, 5
-INSTRUMENT = 97                 # offsetof(Settings, instrument): after rhythmLength (64) and 32 levels
+# Each page's columns that are settings, not buttons: (what Note Order's Chord is on, the columns)
+SETTINGS = [(KEY, None, [0, 1, 2, 3, 4]), (CHORDS, None, [0, 1, 2]), (EDIT, None, [0, 1, 2, 3, 4]),
+            (ORDER, "All", [1, 3]), (ORDER, "1/2", [1, 2]), (ORDER, None, [0]), (RHYTHM, None, [0, 1, 2, 3, 4]),
+            (PATTERN, None, [0, 1, 2, 3, 4])]
+CHORD_COUNT, CHORD_AT, CHORD_SIZE = 15, 16, 12   # offsets in Settings, and sizeof(Chord)
+INSTRUMENT = 145                # offsetof(Settings, instrument): after rhythmLength (112) and 32 levels
+INSTRUMENTS = 1 + 67            # Default, 3 synths, 48 samples, 16 MIDI channels
 
 
 class AnyCase(step0.CardFiles):
@@ -577,7 +640,7 @@ def test_buttons(axf: Path) -> None:
         return m.r8(own["column"])
 
     def value(c: int) -> str:
-        if m.r8(own["page"]) == RHYTHM and c == 4:      # Instr: this rig has no instrument names
+        if m.r8(own["page"]) == RHYTHM and c == 4:      # Instrument: this rig has no instrument names
             return str(m.r8(settings + INSTRUMENT))     # step 1's: Step is back on 1 by then
         return m.cstr(own["valueTexts"] + 24 * c)
 
@@ -595,22 +658,39 @@ def test_buttons(axf: Path) -> None:
     u.s.set_track(0)
     u.open()
     # two chords, so Chord has somewhere to go
-    to_page(CHORD_ARP)
-    u.button(3)                             # Add
-    check(column() == 0 and value(0) == "2/2", "(p) Add adds a chord and the frame stays on Chord",
-          f"column {column()}, {value(0)}")
+    to_page(CHORDS)
+    u.right()
+    u.button(3)                             # Add Chord
+    check(column() == 1 and value(1) == "2/2", "(p) Add Chord adds one and the frame stays on Chord",
+          f"column {column()}, {value(1)}")
     u.right(4)
-    check(column() == 2, "(p) Right stops at Start, the last setting before Add and Delete", str(column()))
+    check(column() == 2, "(p) Right stops at Steps, the last setting before Add and Delete Chord", str(column()))
+
+    def order_chord(text: str) -> None:
+        """Note Order's Chord, from any column, back to the column"""
+        if value(0) != text:
+            at = column()
+            while column() != 0:
+                m.call(u.fn["5arrowEaa"], 0xFFFFFFFF, 0)
+            u.jog(-1000)
+            for _ in range(9):
+                if value(0) == text:
+                    break
+                u.jog(1)
+            if at:
+                u.button(at)
 
     # every setting: its button pressed again and again gives what the jog gives, then the first again
     bad = []
-    for p, columns in enumerate(SETTINGS):
-        if p == LIBRARY:
-            continue                        # its lists are empty here; below
+    for p, chord, columns in SETTINGS:
         to_page(p)
+        other = 1 if p in (ORDER, KEY, CHORDS, EDIT, RHYTHM, PATTERN) else 0
         for c in columns:
+            if chord:
+                order_chord(chord)
+            away = other if c == 0 else 0
             if column() == c:               # put the frame elsewhere, so the press below only selects
-                u.button(columns[0] if c != columns[0] else columns[1])
+                u.button(away)
             if (p, c) == (RHYTHM, 2):       # Length is back on 1: 3 steps, so Step has somewhere to go
                 u.button(1)
                 u.jog(2)
@@ -626,7 +706,7 @@ def test_buttons(axf: Path) -> None:
                 if value(c) == (by_jog[-1] if by_jog else first_text):
                     break
                 by_jog.append(value(c))
-            u.button(columns[0] if c != columns[0] else columns[1])   # away and back: a first press
+            u.button(away)                  # away and back: a first press
             held = by_jog[-1] if by_jog else first_text
             u.button(c)
             if value(c) != held:
@@ -640,56 +720,83 @@ def test_buttons(axf: Path) -> None:
             if not by_jog or by_button != by_jog or value(c) != first_text:
                 bad.append(f"page {p} column {c}: jog {first_text} {by_jog[:4]}..{by_jog[-1:]}, "
                            f"button {by_button[:4]}..{by_button[-1:]}, then {value(c)}")
+            if p == CHORDS and c == 0:      # it ends on Custom with the last progression's chords: 2 again
+                while m.r8(settings + CHORD_COUNT) > 2:
+                    delete_key()
     check(not bad, "(p) a framed column's button goes one value on, as the jog, and from the last to the first, "
           "on every setting; the first press only selects", "; ".join(bad[:4]))
 
-    # the picked column is kept past a page where it's a button
-    to_page(2)
-    u.button(4)                             # Steps
+    # the picked column is kept past a page where it's a button or empty
+    to_page(EDIT)
+    u.button(4)                             # Notes
     u.button(5)
-    on_arp = column()
+    order_chord("All")
+    on_order = column()
     u.button(5)
-    check((on_arp, column()) == (2, 4), "(p) picked Steps, the frame is on Start on Chord Arp and on Instr after it",
-          f"{on_arp}, {column()}")
-
-    # the Delete key on Chord Arp: as its Delete; on the other pages, nothing
-    to_page(CHORD_ARP)
-    u.button(1)
-    before = value(0)
+    on_rhythm = column()
+    u.button(5, shift=True)
+    u.button(5, shift=True)
+    u.button(5, shift=True)
+    check((on_order, on_rhythm, column()) == (3, 4, 2),
+          "(p) picked Notes, the frame is on Octaves on Note Order, Instrument on Rhythm and Steps on Chords",
+          f"{on_order}, {on_rhythm}, {column()}")
+    to_page(ORDER)
+    order_chord("1/2")
     u.button(3)
-    added = value(0)
+    u.button(4)
+    check(column() not in (3, 4), "(p) an empty column's button does nothing", str(column()))
+
+    # the Delete key on Chords: as Delete Chord; on the other pages, nothing
+    to_page(CHORDS)
+    u.button(2)
+    before = value(1)
+    u.button(3)
+    added = value(1)
     delete_key()
-    check(added.endswith(f"/{int(before.split('/')[1]) + 1}") and value(0).endswith("/" + before.split("/")[1])
-          and column() == 1, "(p) the Delete key removes the chord on Chord Arp, as Delete, and the frame stays",
-          f"{before}, Add {added}, the key {value(0)}, column {column()}")
+    check(added.endswith(f"/{int(before.split('/')[1]) + 1}") and value(1).endswith("/" + before.split("/")[1])
+          and column() == 2, "(p) the Delete key removes the chord on Chords, as Delete Chord, and the frame stays",
+          f"{before}, Add {added}, the key {value(1)}, column {column()}")
     for _ in range(9):
         delete_key()
-    check(value(0) == "1/1", "(p) and stops at one chord", value(0))
+    check(value(1) == "1/1", "(p) and stops at one chord", value(1))
     bad = []
-    for p in (0, 1, 2, 4, 6):
+    for p in (KEY, EDIT, ORDER, RHYTHM, PATTERN):
         to_page(p)
+        if p == EDIT:
+            u.button(2)                     # Type: not on the notes
         image, kept = r.image(0), bytes(m.read(settings, SETTINGS_SIZE))
         delete_key()
         if r.image(0) != image or bytes(m.read(settings, SETTINGS_SIZE)) != kept or m.r8(own["dialog"]) or not u.is_open():
             bad.append(f"page {p}")
     check(not bad, "(p) on the other pages the Delete key does nothing", str(bad))
 
-    # the Library: a progression and a rhythm saved, the frame, and Delete on the framed list
+    test_pads(u, own, to_page, value, column, delete_key)
+    test_held(u, own, to_page, value, column, delete_key)
+
+    # the Library: a progression and a rhythm saved, the frame, and the buttons on the list that's shown
     to_page(LIBRARY)
-    u.button(0)
-    at = column()
     u.button(1)
+    at = column()
+    u.button(3)
     typed("Some chords")
     u.button(7)
     u.update()
-    u.button(1)                             # the keyboard again, with the saved name in it, all selected
+    u.button(3)                             # the keyboard again, with the saved name in it, all selected
     name = m.cstr(m.call(get_name, kb))
     delete_key()
     cleared = m.cstr(m.call(get_name, kb))
     check(name == "Some chords" and cleared == "" and not popups,
           "(p) the Delete key is backspace on the name keyboard", f"{name!r}, then {cleared!r}")
     u.button(6)                             # its Cancel
-    check(at == 0 and column() == 0, "(p) Save leaves the frame on the Chords list", f"column {at}, {column()}")
+    check(at == 1 and column() == 1, "(p) Save leaves the frame on the names", f"column {at}, {column()}")
+    u.right()
+    check(column() == 1, "(p) Right doesn't go on to Load, Save or Delete", str(column()))
+    u.button(0)
+    u.button(0)                             # Show: Rhythms
+    check(value(0) == "Rhythms", "(p) Show's button again: Rhythms", value(0))
+    u.button(2)
+    u.button(4)
+    check(not popups and not u.messages, "(p) with no rhythm saved, Load and Delete do nothing", f"{popups} {u.messages}")
     u.button(3)
     typed("A rhythm")
     u.button(7)
@@ -697,30 +804,58 @@ def test_buttons(axf: Path) -> None:
     files = sorted(p for p in sd.files if p.startswith(LIB))
     check(files == [f"{LIB}/Chords/Some chords.afc", f"{LIB}/Rhythms/A rhythm.afr"], "(p) both are on the card",
           str(files))
-    u.right()
-    check(column() == 2, "(p) Right goes from Chords to Rhythms, past Save", str(column()))
-    u.right()
-    check(column() == 2, "(p) and not on to Save or Delete", str(column()))
-    u.button(4)                             # Delete, with no jog on the list since
+    u.button(4)
     asked = popups[-1:]
     u.button(6)                             # No
     delete_key()
     check(asked == [("Do you want to delete file:", "A rhythm")] and popups[-1:] == asked and len(popups) == 2,
-          "(p) Delete and the Delete key ask about the list with the frame, the rhythms", str(popups))
+          "(p) Delete and the Delete key ask about the list that's shown, the rhythms", str(popups))
     delete_key()
     check(len(popups) == 2, "(p) the Delete key does nothing while the question is on screen", str(popups))
     u.button(7)                             # Yes
     u.update()
     files = sorted(p for p in sd.files if p.startswith(LIB))
-    check(files == [f"{LIB}/Chords/Some chords.afc"] and column() == 2,
+    check(files == [f"{LIB}/Chords/Some chords.afc"] and column() == 0,
           "(p) Yes deletes the rhythm, the progression stays, and so does the frame", f"{files}, column {column()}")
     delete_key()
-    check(len(popups) == 2, "(p) with the framed list empty, the Delete key does nothing", str(popups))
-    u.button(0)
+    check(len(popups) == 2, "(p) with the list empty, the Delete key does nothing", str(popups))
+    u.jog(-1)                               # Show: Chords
     delete_key()
     check(popups[-1] == ("Do you want to delete file:", "Some chords"), "(p) back on Chords, it asks about them",
           str(popups[-1:]))
     u.button(6)
+
+    # Load: a saved progression with a chord of the user's own notes comes back whole, under its name
+    to_page(EDIT)
+    u.button(4)
+    u.pad(u.pads.index(55))                 # G4 out of C4 E4 G4
+    mine = bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE))
+    to_page(LIBRARY)
+    u.button(3)
+    typed("My own")
+    u.button(7)
+    u.update()
+    check(bytes(sd.files[f"{LIB}/Chords/My own.afc"])[4] == 2, "(p) a progression with own notes is saved")
+    to_page(CHORDS)
+    u.button(0)
+    u.pad(2)
+    changed = bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE))
+    to_page(LIBRARY)
+    u.button(1)
+    u.jog(-100)
+    u.messages.clear()
+    u.button(2)
+    u.update()
+    to_page(CHORDS)
+    check(changed != mine and bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE)) == mine and value(0) == "My own"
+          and u.messages == ["Loaded"], "(p) Load brings it back, own notes and all, and says Loaded",
+          f"{value(0)}, {u.messages}")
+    sd.files.pop(f"{LIB}/Chords/My own.afc")
+    to_page(LIBRARY)
+    u.button(2)                             # gone from the card since it was listed
+    u.update()
+    check(u.messages[-1:] == ["Couldn't load"] and bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE)) == mine,
+          "(p) a file that's gone says Couldn't load, and the chords stay", str(u.messages))
 
     # (q) names: every character CE's keyboard types, and a name the card already has
     sd.files = AnyCase(sd.files)
@@ -734,8 +869,8 @@ def test_buttons(axf: Path) -> None:
         return m.call(get_state, kb) & 0xFF != 0
 
     def save(name: str) -> None:
-        """Save next to Chords, the name, the keyboard's Save; the main loop runs on"""
-        u.button(1)
+        """Save, the name, the keyboard's Save; the main loop runs on"""
+        u.button(3)
         typed(name)
         u.button(7)
         u.update()
@@ -776,9 +911,9 @@ def test_buttons(axf: Path) -> None:
     check(on_card() == sorted(["some CHORDS.afc"] + [f for f in files if f != "Some chords.afc"]),
           "(q) Yes replaces it, under the new capitals, with nothing left behind", str(on_card()))
 
-    u.button(1)                             # Save while the card is lent: it waits, and Cancel drops it
+    u.button(3)                             # Save while the card is lent: it waits, and Cancel drops it
     typed("Waiting")
-    m.call(u.press[7], max_insns=50_000_000)    # not u.button, which runs update() with the card free
+    u.down(7)                               # not u.button, which runs update() with the card free
     m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)
     check(open_keyboard() and "Waiting.afc" not in on_card(), "(q) with the card lent, Save waits on the keyboard",
           str(on_card()))
@@ -788,22 +923,22 @@ def test_buttons(axf: Path) -> None:
     # a Save that has to wait for the card writes what was there when it was pressed, not what came after
     def busy(button: int) -> None:
         """A button, then the main loop with the card lent (not u.button, whose update() has it free)"""
-        m.call(u.press[button], max_insns=50_000_000)
+        u.down(button)
         m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)
 
     save("wait")
     pressed = bytes(sd.files[f"{folder}/wait.afc"])
     sd.files[f"{folder}/wait.afc"] = old[:6] + bytes(len(old) - 6)      # so the write below shows
-    u.button(1)
+    u.button(3)
     typed("wait")
     u.button(7)                             # it's there: the question
     busy(7)                                 # Yes, with the card busy
     held = bytes(sd.files[f"{folder}/wait.afc"])
     asked = len(popups)
-    busy(1)                                 # Save and Delete are off until it's done
-    busy(4)
+    for b in (2, 3, 4):                     # Load, Save and Delete are off until it's done
+        busy(b)
     check(held != pressed and not m.r8(own["dialog"]) and len(popups) == asked and not open_keyboard(),
-          "(q) with a Save waiting, Save and Delete do nothing", f"dialog {m.r8(own['dialog'])}, {popups[asked:]}")
+          "(q) with a Save waiting, Load, Save and Delete do nothing", f"dialog {m.r8(own['dialog'])}, {popups[asked:]}")
     were = [m.r8(settings + at) for at in (2, 15)]
     later = [1, 1 if were[1] != 1 else 2]   # Settings::chords and chordCount, as another project could have them
     for at, v in zip((2, 15), later):
@@ -853,57 +988,66 @@ def test_buttons(axf: Path) -> None:
     sd.files[f"{folder}/c3.afc"] = old
     lend()
     check(m.r8(saved_count) == 3, "(t) the list is read again after USB storage", str(m.r8(saved_count)))
-    to_page(0)
-    frame(2)
+    to_page(CHORDS)
+    frame(0)
     u.jog(-1000)
     seen = []
     for _ in range(30):
         u.jog(1)
         u.update()
-        seen.append(value(2))
+        seen.append(value(0))
     check(seen[-1] == "c3" and "a1" in seen, "(t) the jog goes past a damaged file, one step at a time", str(seen[-18:]))
-    u.button(2)                                         # at the last one: round to the first
-    check(value(2) == "Custom", "(t) and the button goes round from the last", value(2))
+    u.button(0)                                         # at the last one: round to the first
+    check(value(0) == "Custom", "(t) and the button goes round from the last", value(0))
 
-    check(set_to(1, "Major") and set_to(2, "1-5-6-4"), "(t) Major, 1-5-6-4", f"{value(1)}, {value(2)}")
-    chords_were = bytes(m.read(settings + 16, 48))
-    frame(1)
+    check(set_to(0, "1-5-6-4"), "(t) 1-5-6-4", value(0))
+    to_page(KEY)
+    check(set_to(1, "Major"), "(t) Major", value(1))
+    chords_were = bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE))
     for way in (1, -1):
         for _ in range(40):
             u.jog(way)
     set_to(1, "Major")
-    check(bytes(m.read(settings + 16, 48)) == chords_were and value(2) == "1-5-6-4",
+    to_page(CHORDS)
+    check(bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE)) == chords_were and value(0) == "1-5-6-4",
           "(t) Scale through the short scales and back leaves the progression as it was",
-          f"{value(2)}, {bytes(m.read(settings + 16, 48)).hex()}")
-
-    to_page(2)                                          # Chord, Degree, Type, Inversion, Steps
-    frame(2)
+          f"{value(0)}, {bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE)).hex()}")
+    frame(1)
     u.jog(-1000)
-    u.jog(1)                                            # a 7th: four notes
+    u.jog(-5)
+    frame(2)
+    u.jog(0)
+    check(value(0) == "1-5-6-4", "(t) a turn that changes nothing leaves the progression's name", value(0))
+
+    to_page(EDIT)                                       # Chord, Degree, Type, Inversion, Notes
+    set_to(2, "7th")                                    # four notes
     frame(3)
     u.jog(3)
     seventh = value(3)
     frame(2)
-    u.jog(-1)
+    u.jog(-1)                                           # Triad, next to it: not by way of Custom, which
+    check(value(2) == "Triad", "(t) Triad", value(2))   # takes the notes as they are, in Root inversion
     check((seventh, value(3)) == ("3rd", "2nd"), "(t) a triad shows the inversion that plays, after a 7th's 3rd",
           f"{seventh}, {value(3)}")
     frame(3)
     u.jog(-1000)
 
-    to_page(0)
+    to_page(ORDER)
+    set_to(0, "All")
     frame(3)
     u.jog(1000)                                         # 4 octaves
-    to_page(CHORD_ARP)
+    set_to(0, f"1/{m.r8(settings + CHORD_COUNT)}")
     frame(2)
     u.jog(1000)                                         # the last of them
-    to_page(1)
-    frame(3)
+    to_page(RHYTHM)
+    frame(0)
     u.jog(-1000)
     u.jog(1)                                            # the first ready-made rhythm: no rest on step 1
-    to_page(0)
+    to_page(ORDER)
+    set_to(0, "All")
     frame(3)
     u.jog(-1000)                                        # 1 octave: the start is past its notes now
-    to_page(CHORD_ARP)
+    set_to(0, f"1/{m.r8(settings + CHORD_COUNT)}")
     plays = max(r.get(buf, 0, 0)[0] for buf in (0, 1))  # the RAM pattern the arp isn't in is empty
     notes_at = m.addr("_ZL7mtNotes")                    # CE's note names, 5 characters each
     size = 5
@@ -912,8 +1056,247 @@ def test_buttons(axf: Path) -> None:
     u.button(6)
 
 
+# ---- (r) the pads ---------------------------------------------------------------------------------
+def test_pads(u: Ui, own, to_page, value, column, delete_key) -> None:
+    r, m = u.r, u.m
+    settings = m.addr("_ZN4mods7arpfill8settingsE")
+    f = next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard14getNoteFromPad"))
+    board = m.addr("mtPadBoard")
+    m.call(next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard11setPadNotes")), board, 0, 11, 24)
+    u.pads = [m.call(f, board, p, 0) & 0xFF for p in range(48)]
+    plays = lambda: next(buf for buf in (0, 1) if any(r.get(buf, 0, st)[0] >= 0 for st in range(16)))  # noqa: E731
+
+    def select(c: int) -> None:
+        if column() != c:
+            u.button(c)
+
+    # every list, bar and number: what the jog reaches on the pad's row, and nothing past the end
+    def by_jog() -> list[str]:
+        u.jog(-1000)
+        out = [value(column())]
+        while True:
+            u.jog(1)
+            if value(column()) == out[-1]:
+                return out
+            out.append(value(column()))
+
+    bad = []
+    for p, c, rows in ((KEY, 1, None), (KEY, 2, None), (CHORDS, 0, None), (EDIT, 1, None), (EDIT, 2, None),
+                       (EDIT, 3, None), (ORDER, 1, None), (ORDER, 3, None), (RHYTHM, 1, None), (RHYTHM, 2, None),
+                       (RHYTHM, 3, None), (RHYTHM, 0, None), (RHYTHM, 4, INSTRUMENTS), (CHORDS, 2, 128)):
+        to_page(p)
+        if (p, c) == (RHYTHM, 2):
+            select(1)
+            u.pad(9)                            # Length 10
+        select(c)
+        want = by_jog()
+        if rows and len(want) != rows:
+            bad.append(f"page {p} column {c}: {len(want)} rows")
+        u.jog(-1000)
+        for pad in range(47, -1, -1):
+            was = value(c)
+            u.pad(pad)
+            if value(c) != (want[pad] if pad < len(want) else was):
+                bad.append(f"page {p} column {c} pad {pad}: {value(c)}, want {want[pad] if pad < len(want) else was}")
+    check(not bad, "(r) a pad picks the row in its place, and nothing past a list's end", "; ".join(bad[:5]))
+
+    to_page(KEY)
+    select(0)
+    u.pad(u.pads.index(50))
+    d4 = m.r8(settings)
+    u.pad(u.pads.index(48))
+    check((d4, m.r8(settings)) == (50, 48), "(r) on Root a pad is the root", f"{d4}, {m.r8(settings)}")
+    ends = []
+    for c in (3, 4):
+        select(c)
+        seen = []
+        for pad in range(48):
+            u.pad(pad)
+            seen.append(value(c))
+        ends.append((seen[0], seen[23], seen[-1], sorted(seen, key=seen.index) == seen))
+    check(ends == [("5%", "55%", "Hold", True), ("Inst", "49", "100", True)],
+          "(r) Gate and Velocity go from their least on the first pad to their most on the last", str(ends))
+    select(3)
+    u.jog(-1000)
+    u.jog(9)                                    # 50%
+    select(4)
+    u.jog(-1000)
+
+    # Edit Chord's notes, against the model
+    to_page(CHORDS)
+    select(0)
+    u.pad(1)                                    # "1": one chord
+    select(2)
+    u.pad(15)                                   # its Steps back to 16: the check above left 1
+    to_page(KEY)
+    select(1)
+    u.pad(2)                                    # Major
+    to_page(EDIT)
+    select(4)
+    rhythm = model.Settings(root=48, scale=2)
+
+    def arp(own_notes) -> list[str]:
+        rhythm.chords = [model.Chord(1, "Custom", own=tuple(own_notes))]
+        w = expect(rhythm, 16)
+        buf = plays()
+        return [f"{st}: {r.get(buf, 0, st)[0]} want {w[st].num if st in w else -1}" for st in range(16)
+                if r.get(buf, 0, st)[0] != (w[st].num if st in w else -1)]
+    kind = lambda: m.r8(settings + CHORD_AT + 1)  # noqa: E731
+    u.lights.clear()
+    u.pad(u.pads.index(52))
+    lit = sorted({u.pads[p & 0xFF] for k, p in u.lights[max(i for i, x in enumerate(u.lights) if x[0] == "clear"):] if k == "back"})
+    check(kind() == 36 and not arp([0, 7]) and lit == [48, 55] and m.r8(settings + 2) == 0,
+          "(r) the E4 pad takes E4 out of C4 E4 G4: the arp is C4 G4, those pads are lit, and the progression is Custom",
+          f"type {kind()}, {arp([0, 7])[:4]}, lit {lit}")
+    u.pad(u.pads.index(52))
+    check(not arp([0, 4, 7]) and value(4) == "E4", "(r) again: it's back, and the list is on it", value(4))
+    delete_key()
+    check(not arp([0, 7]), "(r) the Delete key takes out the note the list is on", str(arp([0, 7])[:4]))
+    for n in (45, 47, 59, 62):
+        u.pad(u.pads.index(n))
+    six = [-3, -1, 0, 7, 11, 14]
+    check(not arp(six), "(r) notes below and above, up to 6", str(arp(six)[:4]))
+    u.pad(u.pads.index(64))
+    check(not arp(six), "(r) a 7th isn't added", str(arp(six)[:4]))
+    select(1)
+    u.pad(1)
+    check(not [x for x in [0] if r.get(plays(), 0, 0)[0] != 45 + 2], "(r) Degree 2 moves them all",
+          str(r.get(plays(), 0, 0)[0]))
+    u.pad(0)
+    select(4)
+    for n in (45, 47, 55, 59, 62):
+        u.pad(u.pads.index(n))
+    u.pad(u.pads.index(48))
+    delete_key()
+    check(not arp([0]) and value(4) == "C4", "(r) the last note stays, whether by its pad or the Delete key", value(4))
+    select(2)
+    u.pad(1)                                    # Triad
+    check(kind() == 0 and value(4) == "C4", "(r) Triad in the Type list is a triad again", str(kind()))
+    u.pad(0)
+    check(kind() == 36 and not arp([0]), "(r) and Custom the user's own notes again", str(arp([0])[:4]))
+    u.pad(1)
+
+
+# ---- (s) the Rhythm page's held lists --------------------------------------------------------------
+def test_held(u: Ui, own, to_page, value, column, delete_key) -> None:
+    r, m = u.r, u.m
+    settings = m.addr("_ZN4mods7arpfill8settingsE")
+    anon = "_ZN4mods7arpfill12_GLOBAL__N_1"
+    flag = {n: next(sy.addr for s, sy in m.elf.symbols.items() if s.startswith(anon + f"{len(n)}{n}E"))
+            for n in ("heldOpen", "heldBy")}
+    is_open = lambda: m.r8(flag["heldOpen"]) != 0  # noqa: E731
+    instrument = lambda: m.r8(settings + INSTRUMENT)  # noqa: E731
+    INSTRUMENT_KEY = 8
+
+    def press(b: int) -> None:
+        u.key(PRESS) if b == INSTRUMENT_KEY else u.down(b)
+
+    def let_go(b: int) -> None:
+        u.key(RELEASE) if b == INSTRUMENT_KEY else u.up(b)
+        u.update()
+
+    to_page(RHYTHM)
+    u.button(1)
+    for b, c, title in ((0, 0, "Rhythm"), (4, 4, "Instruments"), (INSTRUMENT_KEY, 4, "Instruments")):
+        who = "the Instrument key" if b == INSTRUMENT_KEY else f"button {b + 1}"
+        u.button(1)
+        u.held_list.clear()
+        was = value(c)
+        press(b)
+        u.wait(100)
+        short = is_open()
+        u.wait(100)
+        check(not short and is_open() and column() == c and u.held_list[0] == ("show", title),
+              f"(s) holding {who} 180 ms opens the {title} list", f"{u.held_list}, column {column()}")
+        u.jog(-1000)
+        u.jog(3)
+        third = value(c)
+        u.pad(1)
+        first = value(c)
+        m.call(u.fn["5arrowEaa"], 0, 0xFFFFFFFF)        # Down: the next row
+        u.update()
+        down = value(c)
+        m.call(u.fn["5arrowEaa"], 1, 0)                 # Right: nothing, the list has one column
+        u.update()
+        check(len({third, first, down}) == 3 and column() == c and is_open()
+              and [x for x in u.held_list if x[0] == "value"][-1] == ("value", 2),
+              "(s) the jog, a pad and Down pick in it", f"{third}, {first}, {down}, {u.held_list[-3:]}")
+        page = m.r8(own["page"])
+        for other in (1, 5, 6, 7):
+            u.button(other)
+        delete_key()
+        check(u.is_open() and is_open() and m.r8(own["page"]) == page and value(c) == down,
+              "(s) the other buttons and Delete do nothing under it")
+        let_go(b)
+        check(not is_open() and u.held_list[-1] == ("hide",) and value(c) == down,
+              f"(s) letting {who} go closes it and keeps the pick", f"{value(c)}, {u.held_list[-2:]}")
+        # taps
+        u.button(1)
+        press(b)
+        let_go(b)
+        once = value(c)
+        press(b)
+        let_go(b)
+        twice = value(c)
+        check(once == down and (twice == down) == (b == INSTRUMENT_KEY) and column() == c,
+              f"(s) a tap on {who} selects it" + ("" if b == INSTRUMENT_KEY else ", and the next goes one value on"),
+              f"{down}, {once}, {twice}")
+        press(b)
+        u.jog(1)
+        turned = value(c)
+        let_go(b)
+        check(value(c) == turned, "(s) a turn while it's held, before the list is up: letting go adds nothing",
+              f"{turned}, {value(c)}")
+        u.jog(-1000)
+        del was
+
+    # a pad in the instrument list is the list's row, whatever the number of the instrument
+    for pad, want in ((0, 0), (1, 1 + 64), (3, 1 + 66), (4, 1), (9, 6)):
+        press(INSTRUMENT_KEY)
+        u.wait(200)
+        u.pad(pad)
+        let_go(INSTRUMENT_KEY)
+        check(instrument() == want, f"(s) the instrument list's row {pad} is Settings' {want}", str(instrument()))
+    u.pad(0)
+
+    # every way it can end with the button still down: nothing of it stays, and the late release does nothing
+    def after(name: str, buttons_back: bool = True) -> None:
+        closed = not is_open() and m.r8(flag["heldBy"]) == 255 and u.held_list[-1] == ("hide",)
+        image = r.image(0)
+        let_go(4)
+        check(closed and r.image(0) == image, f"(s) {name} with the list up: it's gone, and the release does nothing",
+              f"{u.held_list[-2:]}")
+
+    press(4)
+    u.wait(200)
+    m.call(u.fn["17beforePatternLoadEv"], max_insns=50_000_000)
+    after("a pattern load")
+    check(not u.is_open(), "(s) and Arp Fill closed")
+    u.open()
+    to_page(RHYTHM)
+    press(4)
+    u.wait(200)
+    m.call(u.fn["6updateEb"], 1, max_insns=50_000_000)  # lent as USB storage and back: the names are read again
+    u.update()
+    after("the Library read again")
+    press(4)
+    u.button(5)                                         # More while it's held, before the list is up
+    u.wait(1000)
+    check(not is_open() and m.r8(own["page"]) == LIBRARY, "(s) More while a button is held: the next page, no list",
+          str(m.r8(own["page"])))
+    let_go(4)
+    for p in (KEY, CHORDS, EDIT, ORDER, LIBRARY, PATTERN):
+        to_page(p)
+        before = column(), bytes(m.read(settings, SETTINGS_SIZE))
+        u.key(PRESS)
+        u.wait(1000)
+        u.key(RELEASE)
+        if (column(), bytes(m.read(settings, SETTINGS_SIZE))) != before or is_open():
+            check(False, f"(s) the Instrument key does nothing on page {p}", str(column()))
+    to_page(KEY)
+
+
 # ---- (n) the control's display list -------------------------------------------------------------
-FRAME_LIMIT = 8172                  # kFrameControlBytes
 CONTROL_LIMIT = 8192                # kFragmentWords * 4
 
 
@@ -949,134 +1332,52 @@ def test_display(axf: Path) -> None:
     r.clear(16)
     u.s.set_track(0)
     u.open()
-    for _ in range(3):
-        u.button(5)                             # Chord Arp
-    for _ in range(7):
-        u.button(3)                             # Add: 8 chords
-    for i in range(8):
-        u.button(0)
-        u.jog(-8)
-        u.jog(i)                                # chord i
-        u.button(1)
-        u.jog(3)                                # an Order of its own
-        u.button(2)
-        u.jog(2)                                # and a Start
-    chords = drawn()
-    # the five lists' storage: listsBytes since the boot fix (raw bytes, see arpfillCe.cpp), lists before
-    lists_sym = next(sy for n, sy in m.elf.symbols.items()
-                     if n.endswith("arpfill12_GLOBAL__N_110listsBytesE") or n.endswith("arpfill12_GLOBAL__N_15listsE"))
-    list_size = lists_sym.size // 5
+    names = {n: next(sy.addr for s, sy in m.elf.symbols.items()
+                     if s.startswith(f"_ZN4mods7arpfill12_GLOBAL__N_1{len(n)}{n}E")) for n in ("page", "column")}
 
-    def shown_lists() -> list[int]:
-        """the lists showPage filled for this page: their strList, with rows"""
-        return [lists_sym.addr + i * list_size for i in range(5)
-                if struct.unpack("<H", m.read(lists_sym.addr + i * list_size + 2, 2))[0] > 0]
-    arp_lists = shown_lists()
-    u.button(5, shift=True)                     # Chords
-    chords_page = drawn()
-    chords_lists = shown_lists()
-    u.button(5)                                 # Chord Arp
-    u.button(5)                                 # Rhythm
-    u.button(1)
-    u.jog(31)                                   # Length 32
+    def to_page(p: int) -> None:
+        while m.r8(names["page"]) != p:
+            u.button(5)
+
+    def select(c: int) -> None:
+        if m.r8(names["column"]) != c:
+            u.button(c)
+    f = next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard14getNoteFromPad"))
+    board = m.addr("mtPadBoard")
+    m.call(next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard11setPadNotes")), board, 0, 11, 24)
+    pads = [m.call(f, board, p, 0) & 0xFF for p in range(48)]
+    to_page(CHORDS)
+    for _ in range(7):
+        u.button(3)                             # Add Chord: 8 chords
+    to_page(EDIT)
+    for i in range(8):
+        select(0)
+        u.pad(i)                                # chord i
+        select(4)
+        for n in (49, 51, 54):                  # C4 E4 G4 and three sharps: 6 notes
+            u.pad(pads.index(n))
+    to_page(ORDER)
+    for i in range(8):
+        select(0)
+        u.pad(1 + i)
+        select(1)
+        u.pad(3)                                # an Order of its own
+        select(2)
+        u.pad(2)                                # and a Start
+    chords = drawn()
+    to_page(RHYTHM)
+    select(1)
+    u.pad(31)                                   # Length 32
     for i in range(32):
-        u.button(2)
-        u.jog(-40)
-        u.jog(i)
-        u.button(4)
-        u.jog(MIDI_INSTR + 16)                  # M16: three characters
+        select(2)
+        u.pad(i)
+        select(4)
+        u.jog(1000)                             # M16: three characters
     steps = drawn()
     worst = max(chords, steps)
-    print(f"  Arp Fill's control: Chords/Chord Arp {chords} B, Rhythm {steps} B (upper bounds)")
+    print(f"  Arp Fill's control: the chord pages {chords} B, Rhythm {steps} B (upper bounds)")
     check(worst < CONTROL_LIMIT, f"(n) the control's list is under one control's limit: {worst} of {CONTROL_LIMIT} B")
 
-    # CE's controls on the same screen, drawn by their own code: the 8 labels, the page title, the
-    # popup's background, the bottom background, the frame, and the title bar's title as a label.
-    fonts = m.sym("fonts")
-    size = fonts.size // tl.FONT_COUNT
-    for i in range(tl.FONT_COUNT):
-        a = fonts.addr + i * size
-        m.write(a, bytes([0]) + bytes([10] * 127))
-        m.write(a + size - 24 + 4, struct.pack("<h", i + 1))
-        m.write(a + size - 24 + 16, struct.pack("<HH", 10, 20))
-    colors = m.alloc(4 * 32, 4)
-    for i in range(32):
-        m.w32(colors + 4 * i, 0x100000 + i)
-    strings = m.alloc(1024, 4)
-    at = [strings]
-
-    def cstr(t: str) -> int:
-        a = at[0]
-        m.write(a, t.encode() + b"\0")
-        at[0] += len(t) + 1
-        return a
-
-    def control(cls: str, text: str, style: int, x: int, y: int, w: int, h: int, value: int = 0, data: int = 0,
-                text2: str | None = None) -> int:
-        props = m.alloc(28, 4)
-        m.write(props, struct.pack("<IiIIIHHHH", cstr(text), value, data, style, colors, x, y, w, h))
-        obj = m.alloc(512, 8)
-        m.call(m.addr(f"_ZN{len(cls)}{cls}C1EP20strControlProperties"), obj, props)
-        if text2 is not None:
-            m.call(m.addr("_ZN6cLabel8setText2EPKc"), obj, cstr(text2))
-            m.call(m.addr("_ZN6cLabel9setStyle2Em"), obj, 4 | 8 | 512)
-        count[0] = 0
-        vt = m.r32(obj)
-        for stage in range(5):
-            m.call(m.r32(vt + 4 * stage), obj, max_insns=5_000_000)
-        return count[0]
-
-    def ce_bytes(labels) -> int:
-        at[0] = strings
-        total = 0
-        for i, (t1, t2) in enumerate(labels):
-            total += control("cLabel", t1, 1 | 4 | 8 | 768, 100 * i + 50, 424, 94, 55, text2=t2)
-        total += control("cLabel", " Arp Fill: Chord Arp", 1 | 8 | 1024 | (1 << 13), 0, 28, 799, 27)
-        total += control("cLabel", "", 1 | 4 | (1 << 13) | (1 << 15), 400, 32, 800, 389)
-        total += control("cBgLabel", "", 1 | (1 << 15), 0, 425, 800, 54, value=255)
-        total += control("cLabel", "Pattern 01", 1 | 8 | 1024 | (1 << 13), 0, 0, 799, 27)
-        frame = m.alloc(256, 4)
-        places = m.alloc(8 * 5, 4)
-        for c in range(5):
-            m.write(places + 8 * c, struct.pack("<HHHH", 100 * c, 424, 99, 55))
-        m.write(frame, struct.pack("<BxH", 0, 5) + b"".join(struct.pack("<I", places + 8 * c) for c in range(5)))
-        total += control("cFrame", "", 1, 0, 0, 0, 0, value=0, data=frame)
-        return total
-
-    rhythm_labels = [("Rhythm", "Straight"), ("Length", "32"), ("Step", "32"), ("Level", "100%"),
-                     ("Instr", "MIDI 16"), ("More", ""), ("Cancel", ""), ("Fill", "")]
-    arp_labels = [("Chord", "8/8"), ("Order", "Converge"), ("Start", "C#4"), ("Add", ""), ("Delete", ""),
-                  ("More", ""), ("Cancel", ""), ("Fill", "")]
-    ce_rhythm, ce_arp = ce_bytes(rhythm_labels), ce_bytes(arp_labels)
-
-    # cList::update asks Tracker::getInstance()->getPlatform()->getTimer()->millis(): an object whose
-    # every virtual returns itself stands in for all three
-    anything = m.alloc(16, 4)
-    vt = m.alloc(4 * 64, 4)
-    back = m.add_stub(lambda mm: anything)
-    for i in range(64):
-        m.w32(vt + 4 * i, back)
-    m.w32(anything, vt)
-    m.stub_function(m.addr("_ZN7Tracker11getInstanceEv"), lambda mm: anything)
-
-    def lists_bytes(addrs: list[int]) -> int:
-        """Fill's lists as showPage sets them, drawn by CE's cList (7 rows under the chord row)"""
-        total = 0
-        for i, a in enumerate(addrs):
-            for stage_total in [control("cList", "", 1, 100 * (i + 1) + 1, 198, 97, 224, data=a)]:
-                total += stage_total
-        return total
-    arp_l, chords_l = lists_bytes(arp_lists), lists_bytes(chords_lists)
-    # every list showPage has filled so far is counted, shown or not: an upper bound
-    print(f"  Fill's lists on the chord pages: Chord Arp {len(arp_lists)} lists {arp_l} B, "
-          f"Chords {len(chords_lists)} lists {chords_l} B")
-    print(f"  CE's controls beside it: Rhythm page {ce_rhythm} B, Chord Arp page {ce_arp} B (upper bounds)")
-    check(steps + ce_rhythm < FRAME_LIMIT, f"(n) the Rhythm page fits one frame: {steps} + {ce_rhythm} = "
-          f"{steps + ce_rhythm} of {FRAME_LIMIT} B")
-    for name, row, lst in (("Chord Arp", chords, arp_l), ("Chords", chords_page, chords_l)):
-        total = row + ce_arp + lst
-        check(total < FRAME_LIMIT, f"(n) the {name} page fits one frame: chord row {row} + CE's controls "
-              f"{ce_arp} + lists {lst} = {total} of {FRAME_LIMIT} B")
     u.button(6)
 
 

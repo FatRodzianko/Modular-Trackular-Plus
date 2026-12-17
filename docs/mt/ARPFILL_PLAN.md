@@ -100,8 +100,8 @@ Section 11 goes through every mod.
 ### 2.6 How other mods add screens
 
 No mod creates display controls: Synth FX, Master FX, Song Loop and the rest reuse the controls of
-the CE screen they change. Arp Fill does the same for its Notes and Timing pages (Fill's popup
-controls). The Chords, Chord Arp and Rhythm pages need one control of its own (section 9.2). A mod's Pattern
+the CE screen they change. Arp Fill does the same for its Key & Timing page (Fill's popup
+controls). The chord pages and Rhythm need one control of its own (section 9.2). A mod's Pattern
 button is a `mods::PatternButton` entry, placed at run time (`modsPatternButtons.h`).
 
 ## 3. User flow
@@ -109,9 +109,9 @@ button is a `mods::PatternButton` entry, placed at run time (`modsPatternButtons
 1. **Open.** Rec (edit mode), cursor on the track or a selection, More to page 3, **Arp Fill**. Arp
    Fill keeps a copy of the pattern (section 8.1), works out the region of each track (section 6.1),
    writes the arp into it with the current settings, and opens on the page used last.
-2. **Set.** Seven pages, More for the next: Notes, Timing, Chords, Chord Arp, Rhythm, Library,
-   Pattern. **Shift + More** goes back a page. A button selects a column, the jog changes it,
-   Left/Right move along. With Root selected, a pad sets it.
+2. **Set.** Seven pages, More for the next: Key & Timing, Chords, Edit Chord, Note Order, Rhythm,
+   Library, Pattern. **Shift + More** goes back a page. A button selects a column, the jog or a pad
+   changes it, Left/Right move along.
 3. **Preview.** Every change rewrites the region at once, from the copy, so the pattern always holds
    the arp for the current settings (decision 2). Press Play to hear it; the Pattern page shows it.
 4. **Fill.** The pattern goes back to the copy, Arp Fill stores one Undo revision
@@ -136,26 +136,42 @@ New, Trk Len and Visual on, it's button 6 and page 3 is full: a sixth mod button
 
 Every page is Fill's popup with the title " Arp Fill: <page>", columns 0-4 for settings, **More** on
 button 5 (seven dots, one a page), **Cancel** on 6 and **Fill** on 7. The red frame marks the selected
-column. More goes to the next page and wraps from Pattern to Notes; Shift + More goes to the previous
+column. More goes to the next page and wraps from Pattern to Key & Timing; Shift + More goes to the previous
 one and wraps the other way. CE's own More (the Pattern screen's pages) has no way back; this one is
 Arp Fill's handler, so CE's is unchanged, and no mod uses Shift + More.
 
 Pressing the button of the column that has the frame goes one value on, and from the last to the
-first, as CE's Fill (`changeFillDataByActionButton`). Add, Save and Delete act on the press and never
-take the frame: on a page where the picked column is a button, the frame is on the setting to its left
-(and back on the picked column on the next page), and Left and Right pass them. The Delete
-key presses the page's Delete (Chord Arp, Library) and does nothing on the other pages. All three were
-the user's, after the diag11 run on the unit (2026-12-15).
+first, as CE's Fill (`changeFillDataByActionButton`). Add, Delete, Load and Save act on the press and never
+take the frame, and an empty column's button does nothing: on a page where the picked column is one of
+these, the frame is on the setting to its left (and back on the picked column on the next page), and
+Left and Right pass them. The Delete key presses the page's Delete (Chords, Library), takes out the note
+the list is on with Edit Chord's Notes picked, and does nothing on the other pages.
+
+The pages were laid out again on 2026-12-16, after the user's unit run of diag14 ("streamline the UI and
+pages"): each page does one thing, Chords' Add and Delete are beside the chord they act on, and a saved
+name has one place to be loaded, saved and deleted. The page count stays seven.
 
 | Page | Mockup | Columns 0-4 | Controls |
 |---|---|---|---|
-| Notes | `arpfill-notes.svg` | Root, Scale, Chords, Octaves, Order | Fill's bar for Root (note text, as Fill's Note), its lists for the rest |
-| Timing | `arpfill-timing.svg`, `arpfill-perbar.svg`, `arpfill-tnames.svg` | Time, Gate, Velocity, Rhythm, Place | Fill's lists and bars |
-| Chords | `arpfill-chords.svg` | Chord, Degree, Type, Inversion, Steps | The mod's chord row (up to 8 boxes) at y 58-194; Fill's lists, shortened, under it |
-| Chord Arp | `arpfill-chordarp.svg` | Chord, Order, Start, Add, Delete | The same chord row; three shortened lists; Add and Delete are buttons |
-| Rhythm | `arpfill-rhythm.svg` | Rhythm, Length, Step, Level, Instr | The mod's step row: 16 cells a row, 2 rows for 32; a step with its own instrument shows its number under the cell |
-| Library | `arpfill-library.svg` | Chords, Save, Rhythms, Save, Delete | Two of Fill's lists, two columns wide (section 8.4) |
-| Pattern | `arpfill-pattern.svg` | Root, Chords, Time, Gate, Order | CE's pattern view with the region; values on the labels' second line |
+| Key & Timing | `arpfill-key.svg`, `arpfill-perbar.svg`, `arpfill-tnames.svg` | Root, Scale, Time, Gate, Velocity | Fill's bars and lists |
+| Chords | `arpfill-chords.svg` | Progression, Chord, Steps, Add Chord, Delete Chord | The mod's chord row (up to 8 boxes) at y 58-194; Fill's lists, shortened, under it; two buttons |
+| Edit Chord | `arpfill-editchord.svg`, `arpfill-editnotes.svg` | Chord, Degree, Type, Inversion, Notes | The same; with Notes picked, two lines of hint text at the right |
+| Note Order | `arpfill-order.svg`, `arpfill-orderchord.svg` | Chord (All, 1-8), Order, Start (one chord), Octaves (All), none | The same; no box outlined on All |
+| Rhythm | `arpfill-rhythm.svg`, `arpfill-instruments.svg` | Rhythm, Length, Step, Level, Instrument | The mod's step row: 16 cells a row, 2 rows for 32; a step with its own instrument shows its number under the cell. Rhythm and Instrument have a list while held |
+| Library | `arpfill-library.svg` | Show (Chords, Rhythms), Name, Load, Save, Delete | Two of Fill's lists, the names four columns wide (section 8.4); three buttons |
+| Pattern | `arpfill-pattern.svg` | Root, Progression, Time, Gate, Order | CE's pattern view with the region; values on the labels' second line |
+
+**Pads** (`changeByPad`). A pad picks the row in its place in the list, 0-47. Root takes the pad's note
+(`mtPadBoard.getNoteFromPad`). Gate and Velocity spread their range over the 48 pads. On Edit Chord's
+Notes a pad adds its note or takes it out (`toggleNote`), and the back light shows the chord's notes.
+
+**Held lists** (Rhythm page only). Its two long lists have no room beside the steps. Holding the column's
+button for `cPatternEditor::kStepPopupShowDelay` (180 ms), or the Instrument key for Instrument, opens
+CE's step popup (`InterfacePopups::showHeldList`) with the list; the jog, Up, Down and the pads pick;
+letting go closes it. A press shorter than that is a tap, and goes one value on if the column had the
+frame. While it's open it covers Cancel and Fill, so no button does anything. CE does the same when
+Note, Instrument or an FX key is held in the pattern. Everything that closes or redraws Arp Fill drops it
+(`dropHeld`), and the late release then does nothing.
 
 `arpfill-after.svg` shows the result after Fill, in CE's Micro-move/Volume view. Two Config pages:
 `arpfill-bar.svg` (Project Settings → Arp Fill → Bar length) and `arpfill-names.svg` (Config → Mods →
@@ -164,7 +180,7 @@ Arp Fill → Time names).
 A chord box shows the chord's number, its Steps, its Roman numeral and notes, and, when its Order or
 Start differs from the default, the order and the note it starts on ("Down G4").
 
-Save on the Library page opens CE's name keyboard (as Pattern Name does), starting with the selected
+`arpfill-bar.svg` has Project Settings' three lines. Save on the Library page opens CE's name keyboard (as Pattern Name does), starting with the selected
 name; Delete asks in CE's confirm popup. Neither is drawn: both are CE's screens with Arp Fill's title.
 
 New strings (labels, list rows) are listed in section 13; until they exist in the source,
@@ -174,89 +190,130 @@ New strings (labels, list rows) are listed in section 13; until they exist in th
 
 Saved per project (section 8). "Inst" etc. are the screen's words.
 
-### 5.1 Notes page
+### 5.1 Key & Timing page
 
 | Setting | Range | Default | Notes |
 |---|---|---|---|
-| Root | note 0-127 (C0-G10) | the project's root note in octave 4 | Key = Root mod 12; the arp starts at Root's octave. A pad sets it (`mtPadBoard.getNoteFromPad`) |
+| Root | note 0-127 (C0-G10) | the project's root note in octave 4 | Key = Root mod 12; the arp starts at Root's octave |
 | Scale | CE's 39 scales | the project's scale | Chromatic builds scale chords as Major does |
-| Chords | Custom, 13 ready-made, then the saved ones on the card | 1 | Sections 5.5, 8.4. Picking one copies it into the project's progression; the label shows its name until it's edited, then Custom |
-| Octaves | 1-4 | 1 | How many octaves the chord's notes repeat in, upwards |
-| Order | Up, Down, Up-Down, Down-Up, Converge, Diverge, Random | Up | Section 6.3. Added (section 15) |
-
-### 5.2 Timing page
-
-| Setting | Range | Default | Notes |
-|---|---|---|---|
 | Time | 1/16, 1/12, 3/32, 1/8, 1/6, 3/16, 1/4, 5/16, 1/3, 3/8, 1/2, 3/4, 1/1, then 1/bar ... 16/bar | 1/16 | Section 6.2. A whole note is 16 steps. With Time names set to Triplet, dotted (5.7) the same list reads 1/16, 1/8T, 1/16D, 1/8, 1/4T, 1/8D, 1/4, 5/16, 1/2T, 1/4D, 1/2, 1/2D, 1/1 |
 | Gate | 5%-100% in 5s, Hold | 50% | Of the time to the next note |
 | Velocity | Inst, 1-100 | Inst | Written in `V` |
-| Rhythm | Custom, 12 ready-made, then the saved ones on the card | Straight | Sections 5.6, 8.4 |
-| Place | Exact, Snap | Exact | Added (section 15) |
 
-### 5.3 Chords and Chord Arp pages (edit the project's progression)
+### 5.2 Chords page
 
-A progression has 1 to 8 chords. Both pages pick the chord with the Chord column; the chord row
-outlines it.
-
-| Page | Setting | Range | Default |
+| Setting | Range | Default | Notes |
 |---|---|---|---|
-| both | Chord | 1 to the number of chords | 1 |
-| Chords | Degree | 1-7 (1-n for a scale of n notes, up to 12) | 1 |
-| Chords | Type | Triad, 7th, 9th, 6th, Sus2, Sus4, Power, then CE's 29 root-position MIDI Chord shapes (values 1-29, shown as `chordDefName`) | Triad |
-| Chords | Inversion | Root, 1st, 2nd, 3rd (up to the chord's notes - 1) | Root |
-| Chords | Steps | 1-128 | one bar (section 5.7) |
-| Chord Arp | Order | Same, then the Notes page's seven orders | Same: the Notes page's Order |
-| Chord Arp | Start | 1 to the length of the chord's cycle, shown as the note (1 B4, 2 G4, 3 D4) | 1 |
-| Chord Arp | Add | button: a copy of the selected chord goes in after it and is selected | greyed at 8 chords |
-| Chord Arp | Delete | button: the selected chord goes; the one after it is selected | greyed at 1 chord |
+| Progression | Custom, 24 ready-made, then the saved ones on the card | 1 | Sections 5.5, 8.4. Picking one copies it into the project's progression; the label shows its name until it's edited, then Custom |
+| Chord | 1 to the number of chords | 1 | The same chord as on the next two pages; its box is outlined |
+| Steps | 1-128 | one bar (5.7) | |
+| Add Chord | button | | A copy of the picked chord goes in after it and is picked. Greyed at 8 chords |
+| Delete Chord | button | | The picked chord goes; the one after it is picked. Greyed at 1 chord |
 
 The progression's length is the sum of its chords' Steps. A region longer than that repeats the
 progression; a shorter one stops where the region ends. So chords of 16, 8, 8 and 32 steps fill 64
 steps exactly (`arpfill-chords.svg`).
 
+### 5.3 Edit Chord and Note Order pages
+
+| Page | Setting | Range | Default |
+|---|---|---|---|
+| Edit Chord | Degree | 1-7 (1-n for a scale of n notes, up to 12) | 1 |
+| Edit Chord | Type | Custom, Triad, 7th, 9th, 6th, Power, then CE's 29 root-position MIDI Chord shapes by chord name | Triad |
+| Edit Chord | Inversion | Root, 1st, 2nd, 3rd (up to the chord's notes - 1) | Root |
+| Edit Chord | Notes | the chord's notes as it plays them, 1 to 6 | the Type's |
+| Note Order, All | Order | Up, Down, Up-Down, Down-Up, Converge, Diverge, Random | Up |
+| Note Order, All | Octaves | 1-4 | 1 |
+| Note Order, one chord | Order | Same, then the seven | Same: the order on All |
+| Note Order, one chord | Start | 1 to the length of the chord's cycle, shown as the note (1 B4, 2 G4, 3 D4) | 1 |
+
+**The Type names** are the user's request (2026-12-16): they were CE's FX values (` 47`). The scale's
+own Sus2 and Sus4 are gone, since CE's shapes of the same names play the same in most scales and the
+list had each twice. A project or file that has them reads as CE's Sus2 and Sus4.
+
+**Custom chords** (`Chord::own`, the user's request, 2026-12-16). 1 to 6 notes, kept as semitones from
+the degree's note, low to high, none twice, so Degree and Root move them. Toggling a note on any Type
+first takes the notes as the chord plays them now, in Root inversion. Picking Custom in the Type list
+does the same unless the chord already has notes of its own, which then come back. So the Type list
+turned past Triad onto Custom puts Inversion back on Root.
+
 Start picks where in the chord's cycle the arp begins: with Order Down on G B D the cycle is D G B
-from the top down (B4 G4 D4), and Start 2 plays G4 D4 B4 G4 ... (`arpfill-chordarp.svg`). Changing
+from the top down (B4 G4 D4), and Start 2 plays G4 D4 B4 G4 ... (`arpfill-orderchord.svg`). Changing
 Order puts Start back to 1. With Random the first note of the chord is the Start note and the rest
 are random.
 
-### 5.4 Rhythm page (edits Custom)
+### 5.4 Rhythm page
 
 | Setting | Range | Default |
 |---|---|---|
-| Rhythm | the Timing page's list | Straight |
+| Rhythm | Custom, 12 ready-made, then the saved ones on the card (5.6, 8.4) | Straight |
 | Length | 1-32 | 1 (Custom starts as Straight) |
 | Step | 1-Length | 1 |
 | Level | Rest, 10%-100% in 10s, Tie | 100% |
-| Instr | Default, then CE's instrument list (`ptrIntrumentsNames`) | Default |
+| Instrument | Default, then CE's Instrument popup's list in its order: synths, samples, MIDI (`listInstruments`) | Default |
 
-Instr is the step's instrument (the user's request, 2026-12-10). Default is the fill's instrument
+Instrument is the step's instrument (the user's request, 2026-12-10). Default is the fill's instrument
 (6.6). It belongs to the rhythm step, so it repeats with the rhythm, and it is saved with a rhythm in
-the library. Rests and ties have no note, so their Instr does nothing.
+the library. Rests and ties have no note, so their Instrument does nothing. What's saved is CE's
+instrument number + 1, not the list's row.
+
+A change that can't go further (a list at its end) leaves the progression's or rhythm's name; it used to
+turn into Custom.
 
 ### 5.5 The ready-made progressions
 
 Scale degrees; Triad and one bar (5.7) each unless shown; picked, each chord's Steps is its bars ×
 the bar, Order Same, Start 1. Names are flash literals.
 
-| Name | Chords |
-|---|---|
-| 1 | 1 |
-| 1-5-6-4 | 1 5 6 4 |
-| 1-6-4-5 | 1 6 4 5 |
-| 6-4-1-5 | 6 4 1 5 |
-| 1-4-5-4 | 1 4 5 4 |
-| 1-4-6-5 | 1 4 6 5 |
-| 2-5-1 | 2 (7th), 5 (7th), 1 (7th, 2 bars) |
-| 1-6-2-5 | 1 6 2 5 |
-| 1-6-3-7 | 1 6 3 7 |
-| 1-4-5-1 | 1 4 5 1 |
-| 1-7-6-7 | 1 7 6 7 |
-| Canon | 1 5 6 3 4 1 4 5, half a bar each |
-| Blues 12 | 1 (7th, 4 bars), 4 (7th, 2), 1 (7th, 2), 5 (7th, 1), 4 (7th, 1), 1 (7th, 1), 5 (7th, 1) |
+13 to 2026-12-16, written from general knowledge, without a source. The user asked where they came from, and
+for common minor ones and ones from electronic music, under 30 in all. Now 24, checked against the pages below
+on 2026-12-16. Where a page gives no length, the last chord is held to make 4 bars (our choice). A progression that is only another one
+started elsewhere in its loop was left out, as was any that no page gives for a genre: no page read had one
+for jungle, drum and bass or UK garage.
+
+| Name | Chords | From |
+|---|---|---|
+| 1 | 1 | one chord: LANDR and eMastered both give it first for house and techno |
+| 1-5-6-4 | 1 5 6 4 | Hooktheory's most used, LANDR, eMastered, Unison, Native Instruments |
+| 1-6-4-5 | 1 6 4 5 | Unison (trance); in minor, Hooktheory |
+| 6-4-1-5 | 6 4 1 5 | Unison (trance) |
+| 1-4-5-4 | 1 4 5 4 | no page read; kept from the first list |
+| 1-4-6-5 | 1 4 6 5 | Unison (trance) |
+| 1-4-5-1 | 1 4 5 1 | Unison (trance) |
+| 1-6-2-5 | 1 6 2 5 | Unison's vi-ii-V-I, started on 1 |
+| 2-5-1 | 2 (7th), 5 (7th), 1 (7th, 2 bars) | eMastered (house), Unison (trance) |
+| Canon | 1 5 6 3 4 1 4 5, half a bar each | Pachelbel's Canon; no page read |
+| Blues 12 | 1 (4 bars), 4 (2), 1 (2), 5, 4, 1, 5, all CE's Dom7 | the 12-bar blues; no page read. To 2026-12-16 it used the scale's 7ths, so in Major its 1 and 4 were major 7ths, which a blues doesn't have |
+| 1-6-3-7 | 1 6 3 7 | LANDR (minor) |
+| 1-7-6-7 | 1 7 6 7 | Puget Sound's music theory text |
+| 1-7-6-5 | 1 7 6 5 (Maj) | the Andalusian cadence: LANDR (minor), Puget Sound |
+| 1-5-6-7 | 1 5 6 7 | the user's |
+| 1-5-4-7 | 1 5 4 7 | Hooktheory (No Doubt, "Don't Speak") |
+| 1-3-7-6 | 1 3 7 6 | Native Instruments (Avicii, "Levels") |
+| 6-7-1 | 6 7 1 (2 bars) | Puget Sound ("All I Do Is Win"); Hooktheory |
+| 1-6-4 | 1 6 4 (2 bars) | Native Instruments (Calvin Harris, "How Deep Is Your Love") |
+| 6-1-7-5 | 6 1 (7th) 7 5 | LANDR (Porter Robinson, "Language") |
+| 1-3-5-4 | 1 (7th) 3 5 (7th) 4 (Maj) | LANDR (Daft Punk, "Get Lucky") |
+| 1-5-4 | 1 5 4 (2 bars), all 7th | Attack (deep house) |
+| 4-6-1 | 4 6 1 (2 bars), all 7th | Attack (Masters At Work, "To Be In Love"); the key is our reading |
+| 6-5 | 6 5, 2 bars each, all 7th | Attack (deep house); the key is our reading |
+
+Maj is CE's shape, so the 5 of 1-7-6-5 and the 4 of 1-3-5-4 are major in the Minor scale too, as on those pages.
+CE's Harm Min scale wouldn't do for 1-7-6-5: its 7th degree's chord is diminished.
+
+Pages: [LANDR, EDM](https://blog.landr.com/edm-chord-progression/),
+[LANDR, minor](https://blog.landr.com/great-minor-chord-progressions/),
+[Hooktheory, minor](https://www.hooktheory.com/blog/minor-chord-progressions/),
+[Hooktheory, 1,300 songs](https://www.hooktheory.com/blog/i-analyzed-the-chords-of-1300-popular-songs-for-patterns-this-is-what-i-found/)
+(its search summary only),
+[Native Instruments, EDM](https://www.native-instruments.com/blogs/blog/edm-chord-progressions),
+[eMastered, house](https://emastered.com/blog/house-chord-progressions),
+[Unison, trance](https://unison.audio/trance-chord-progressions/),
+[Attack, deep house](https://www.attackmagazine.com/technique/passing-notes/passing-notes-deep-house-chords/),
+[Puget Sound](https://musictheory.pugetsound.edu/mt21c/i-VII-VI-VII.html).
 
 Names are degree numbers, not Roman numerals: a column fits about 9 characters, and the chord's
-quality depends on the scale, so the Chords page shows the Roman numeral with its case computed
+quality depends on the scale, or on CE's shape if it has a third, so the Chords page shows the Roman numeral with its case computed
 (decision 11).
 
 ### 5.6 The ready-made rhythms
@@ -270,6 +327,8 @@ Euclid 7 (7 in 16). The user page lists each in full. x = 100%, - = Rest, _ = Ti
 | Where | Setting | Range | Default | Saved |
 |---|---|---|---|---|
 | Project Settings → Arp Fill | Bar length | Metronome, 1-64 steps | Metronome | per project, in Arp Fill's record (8.3) |
+| Project Settings → Arp Fill | Rests and ties | Mute note, Move note | Mute note | the same |
+| Project Settings → Arp Fill | Note placement | Exact, Snap | Exact | the same. Was Place on the Timing page to 2026-12-16 |
 | Config → Mods → Arp Fill | Arp Fill | Off, On | Off | for new projects, as every mod's switch |
 | Config → Mods → Arp Fill | Time names | Fractions, Triplet, dotted | Fractions | for the unit, in `Mods/mods.cfg` as PNEM QoL's items are |
 
@@ -315,13 +374,14 @@ vectors it generates (section 12.1).
    slot takes the chord playing at t_k.
 2. The chord's notes:
    - Scale types stack scale degrees on the chord's degree d (1-based), as offsets in the scale:
-     Triad 0 2 4, 7th 0 2 4 6, 9th 0 2 4 6 8, 6th 0 2 4 5, Sus2 0 1 4, Sus4 0 3 4, Power 0 4.
+     Triad 0 2 4, 7th 0 2 4 6, 9th 0 2 4 6 8, 6th 0 2 4 5, Power 0 4.
      Degree j's note is Root + scale[j mod n] + 12·(j div n).
    - A fixed shape: the chord root Root + scale[d-1], plus `chordDef[v]`'s semitones.
+   - Custom: the same chord root, plus each of the chord's own notes' semitones (which can be below 0).
    - Inversion i (capped at notes - 1): the lowest note goes up an octave, i times; then, if i > 0, the
      whole chord goes down an octave, so it ends on the chord's root as CE's inversions do.
 3. Octaves O: the chord's notes, plus each + 12, ... + 12·(O-1), sorted.
-4. Order (the chord's own, or with Same the Notes page's) makes the cycle the slots step through:
+4. Order (the chord's own, or with Same the one on All) makes the cycle the slots step through:
    - Up: low to high. Down: high to low.
    - Up-Down: up, then down without repeating the top or bottom (C E G E). Down-Up the reverse.
    - Converge: lowest, highest, 2nd lowest, 2nd highest... Diverge: Converge reversed.
@@ -410,7 +470,7 @@ test 12.2 (d) checks it in the rig before anything else is built on it.
 | What | Where | Size |
 |---|---|---|
 | The pattern copy taken at open (`strPattern`) | SDRAM, `__NOINIT(EXTERNAL_RAM)`, written whole at open | `k16TracksPatternSize` (about 16.4 KB) |
-| Settings, the project's progression and rhythm | SDRAM, zeroed/defaulted by `load()` | about 200 B |
+| Settings, the project's progression and rhythm | SDRAM, zeroed/defaulted by `load()` | 244 B |
 | The library's names (up to 64 progressions, 64 rhythms, 32 characters each) | SDRAM, filled when Arp Fill opens | about 4.6 KB |
 | Open state (page, column, region per track, pattern number) | DTCM | about 48 B |
 | Ready-made tables, strings | flash | about 2 KB |
@@ -464,14 +524,15 @@ checked against this list. `test_arpfill_keys.py` presses every button on every 
 ### 8.3 `mods.bin`
 
 `Mod::arpfill = 18` (the next free id), record id 19, version 1, per project like every mod's
-settings. Layout, little-endian, 193 bytes (`kRecordSize`). The two older sizes are still read, told apart by their length: 161
+settings. Layout, little-endian, 241 bytes (`kRecordSize`). The older sizes are still read, told apart by their length: 193
+(`kRecordSizeV3`, chords of 6 bytes without notes of their own, to arpfill-diag14), 161
 (`kRecordSizeV2`, names of 16 characters, to arpfill-diag12) and 160 (`kRecordSizeV1`, also without Rests and ties):
 
 | Bytes | What |
 |---|---|
 | 1 | Root (0-127) |
 | 1 | Scale (0-38) |
-| 1 | Chords (0 Custom, 1-13 ready-made, 14 saved) |
+| 1 | Progression (0 Custom, 1-24 ready-made, 255 saved, so the list can grow at its end; in the older sizes 1-13 and 14, the first list's order, put in their new places by `oldProgression`) |
 | 1 | Octaves - 1 |
 | 1 | Order |
 | 1 | Time (list index) |
@@ -483,13 +544,14 @@ settings. Layout, little-endian, 193 bytes (`kRecordSize`). The two older sizes 
 | 2 | Random seed |
 | 1 | Bar length (0 Metronome, 1-64 steps) |
 | 1 | Number of chords (1-8) |
-| 8 × 6 | Chords: degree, type, inversion, steps (1-128), order (0 Same, 1-7), start - 1 |
+| 8 × 6 | Chords: degree, type, inversion, steps (1-128), order (0 Same, 1-7), start - 1. Type: 0 Triad, 1 7th, 2 9th, 3 6th, 6 Power, 7-35 CE's shapes 1-29, 36 Custom; 4 and 5, the old Sus2 and Sus4, read as 7 and 13 |
 | 1 | Custom rhythm length |
 | 32 | Custom rhythm levels (0 Rest, 1-10 = 10%-100%, 11 Tie) |
 | 32 | Custom rhythm instruments (0 Default, else CE's instrument + 1) |
-| 32 | The saved progression's name, when Chords is 14 (shown until it's edited) |
+| 32 | The saved progression's name, when Progression is 255 (shown until it's edited) |
 | 32 | The saved rhythm's name, when Rhythm is 13 |
 | 1 | Rests and ties (0 Mute note, 1 Move note), from 2026-12-12; a 160-byte record reads as Mute note |
+| 8 × 6 | Each chord's own notes, semitones from the degree's note, signed, -128 for none; from 2026-12-16 |
 
 A missing or damaged record gives the defaults (section 5), with Root and Scale from the project.
 Unknown values clamp. The project keeps its own copy of the progression and rhythm, so a project
@@ -498,6 +560,10 @@ whole `mods.bin`; no 1.2.0 side file to import (1.2.0 had no Arp Fill). The proj
 bytes; Track Length can use 4,335 of it, so there is room, to be checked against the largest record
 set at build.
 
+Every mod's largest record at once fits the project buffer (worked out from the sources, 2026-12-16):
+Color Song 5,124, Track Length 4,335, Arp Fill 241, Master FX 208, the switches 19, Slice Loop 16,
+Humanize 5, imports 4, Global Swing, Resample and PNEM QoL 1 each, with 4 bytes a record and the file's 12: 10,011 of 10,496.
+
 ### 8.4 The library on the card
 
 Saved progressions and rhythms are shared by every project on the card:
@@ -505,11 +571,12 @@ Saved progressions and rhythms are shared by every project on the card:
 - `Mods/Arp Fill/Chords/<name>.afc` and `Mods/Arp Fill/Rhythms/<name>.afr`, one file each. A file is a
   small binary record: magic `AFC1`/`AFR1`, version, a spare byte, then the progression (count, 8 × 6
   bytes) or the rhythm (length, 32 levels, 32 instruments), the same layout as in `mods.bin` (8.3).
-  55 and 71 bytes.
+  A progression file is version 2, with the chords' own notes (8 × 6 bytes) after them, 103 bytes;
+  version 1, 55 bytes, still reads. A rhythm file is 71 bytes.
 - Names: what CE's name keyboard types (letters, digits, space, `- + @ .`), and `_`, up to 32
   characters, as CE's project names (16 to arpfill-diag12; the user asked for longer ones, cut where
-  they're shown). The Notes and Timing lists show what fits a column (about 9 characters), the Library
-  page's two-column lists 20, and CE's list scrolls the selected one; the Delete question shows all of it. A column's value under
+  they're shown). The Chords and Rhythm pages' lists show what fits a column (about 9 characters), and
+  CE's list scrolls the selected one; the Library's list, four columns wide, shows every name whole; the Delete question shows all of it. A column's value under
   its title is cut to the column (`fitValue`): CE's label limits its first line only, and a long name
   ran over the columns beside it on the unit (diag11).
 - Up to 64 of each are listed, sorted by name. More files are ignored (the user page says so).
@@ -521,8 +588,10 @@ Saved progressions and rhythms are shared by every project on the card:
   overwrite it?", No and Yes); No goes back to the name. The keyboard's Save only sets a flag; `update()`
   looks for the name on the card once the card is free (`checkName`), and Cancel before that drops it. The
   card is asked, not the list: FatFs ignores capitals, so "verse" is "Verse", and the list stops at 64.
+- **Load** reads the selected file in the main loop, as picking it in the Progression or Rhythm list does,
+  and says "Loaded" or "Couldn't load".
 - **Delete** asks first, with CE's "Do you want to delete file:" and the name, then removes the file.
-  It deletes from the list with the red frame (Chords or Rhythms).
+  Load, Save and Delete act on the list Show is on.
 - Insert and Delete work on the keyboard as on CE's (Insert enters the key, Delete is backspace).
 - Reads and writes go through `mods::FileIo` in the main loop, and start only when the card guard
   (`modsCardGuard.h`, `loadRequestNear`) says no pattern load is near. Otherwise they wait for the
@@ -536,15 +605,15 @@ Saved progressions and rhythms are shared by every project on the card:
 
 ## 9. Display and memory budget
 
-### 9.1 Notes, Timing, Library and Pattern pages
+### 9.1 Key & Timing, Library and Pattern pages
 
 They reuse Fill's popup controls (5 lists, 5 bars, 8 labels, the title and background) and the
-pattern control, so they add nothing to the 56 KB arena. The Library page widens two lists with
-`display.setControlSize` and puts them back when it closes. A page shows at most the same controls as
+pattern control, so they add nothing to the 56 KB arena. The Library page widens a list with
+`display.setControlSize` and puts it back when it closes. A page shows at most the same controls as
 CE's Fill popup, so its frame stays within what Fill already draws. The Pattern page is the Pattern
 screen with its own labels' texts.
 
-### 9.2 The mod's control: Chords, Chord Arp and Rhythm pages
+### 9.2 The mod's control: the chord pages and Rhythm
 
 One control class of the mod's (`cArpFillRow`, a `cDisplayControl`), created once with the Pattern
 screen's controls, drawing either the chord row or the step row. Upper bounds, to be counted by the
@@ -553,7 +622,7 @@ rig's per-call counts at build:
 | Page | What it draws | Bound |
 |---|---|---|
 | Rhythm | 32 cells: background, bar or dot or tie bar, number | about 3 KB |
-| Chords, Chord Arp | 8 boxes: background, number, steps, numeral, the notes as one text, the order line | about 2.8 KB |
+| Chords, Edit Chord, Note Order | 8 boxes: background, number, steps, numeral, the notes as one text, the order line | about 2.8 KB |
 
 With the labels (about 1.2 KB) and, on the Chords page, three shortened lists, a frame must stay
 under `kFrameControlBytes` (8,172 B). The Chords page is the tight one; if it doesn't fit, the notes
@@ -562,20 +631,17 @@ other coprocessor commands. No `controlStyle` bits needed.
 
 ### 9.3 Totals
 
-Planned: flash 16-20 KB, SDRAM 18.8 KB, DTCM 110 B. Built, measured 2026-12-10 with `tools/mem_budget.py` against the same tree built with `MT_HAS_ARPFILL=0`
-(modular 22bfa43): flash +25,860 B, SDRAM +23,648 B of the mods' 1 MiB (the pattern copy, the
-steps worked out, the library's names and the lists' rows, the UI's state), DTCM gap -232 B (5,656 B
-left above the 4,096 B floor; the settings, 164 B, and the Config menu items), ITCM 0, OCRAM 0,
-heap 0. Card: 55 or 71 bytes a saved item.
+Planned: flash 16-20 KB, SDRAM 18.8 KB, DTCM 110 B. Built, measured 2026-12-16 with `tools/mem_budget.py`
+against the same tree built with `MT_HAS_ARPFILL=0`: flash +34,844 B, SDRAM +26,272 B of the mods' 1 MiB (the
+pattern copy, the steps worked out, the library's names and the lists' rows, the UI's state), DTCM gap -304 B
+(5,584 B left, above the 4,096 B floor; the settings, 244 B, and the Config menu items), ITCM 0, OCRAM 0,
+heap 0. Card: 103 bytes a saved progression, 71 a rhythm.
 
-Display, measured by rig (n), upper bounds (text 24 B + 12 B a character, other commands 4 B): the
-mod's control at its largest is 4,020 B (Rhythm page: 32 steps, each with an instrument) and 3,280 B
-(Chords and Chord Arp: 8 chords, each with an order and start). CE's labels, title, backgrounds,
-frame and title bar beside it: 1,448 B. The Rhythm page is 5,468 of the frame's 8,172 B. On the
-Chords and Chord Arp pages, Fill's lists (drawn by CE's cList, every one showPage has filled counted)
-add 2,272 B: 6,976 of 8,172 B. The rectangles go in one RECTS block, with a colour word only where it
-changes. Arp Fill's control is created first, so `composeFrame` adds it last; these margins are what
-keep it from being skipped.
+Display, measured by `test_arpfill_screen.py` on the display lists CE's code really makes (2026-12-16),
+each page at its fullest (8 chords of 6 notes, each with an order and start; 32 steps, each with an
+instrument): Edit Chord 7,580 bytes of the frame's 8,172, Chords 6,440, Note Order 6,388, Rhythm
+with a list held 5,828, the Pattern page 5,708, Key & Timing 4,188, Library 1,972. Nothing is left out of any frame
+(`displayList::overflows` doesn't move).
 
 ## 10. Off = CE
 
@@ -621,7 +687,8 @@ The rules in `core/mods/arpfill.h` are plain numbers (no CE types), as `tracklen
 - `m` and `q` inverses: every target microstep maps to a value within 1 microstep of it, through
   CE's own integer formulas;
 - every Order on 1-15 notes; Random's no-repeat; a fixed seed's sequence;
-- rhythm: rests, ties, a leading tie, levels, Velocity Inst, each step's Instr;
+- rhythm: rests, ties, a leading tie, levels, Velocity Inst, each step's Instrument;
+- custom chords: adding, taking out, the last note, a 7th note, a note below the degree, Degree and Root;
 - gate: the three cases, both FX columns full, a gate past the region, OFF on the next note's step;
 - progression timing: Steps per chord, 1 to 8 chords, repeat, a region shorter than the progression,
   chord restart; per-chord Order and Start, Same, Random's first note; Add and Delete at the ends;
@@ -650,8 +717,8 @@ Through the real Pattern screen code (button and jog events as the page rigs sen
   file holds the original, Arp Fill closed.
 - (i) `mods.bin`: settings and Custom survive Save, re-open, Save As, Templates' Save as Template and
   Copy to New. Mod Off: no button, page 3 as before.
-- (j) Display: each page's display-list bytes from the rig's per-call counts: under 8,172 a frame and
-  8 KB a control; the arena total with the new control.
+- (j) Display: `test_arpfill_screen.py` draws every page with CE's display code and counts the frame's
+  bytes at its fullest, under 8,172 with nothing left out.
 - (k) `MT_NO_MODS` image identical to modular's; the mods-on image with Arp Fill Off plays a project
   identically to modular's build (the release tier's checks).
 - (l) USB storage mode with Arp Fill open: no card access by Arp Fill; the Library buttons greyed.
@@ -670,8 +737,8 @@ Through the real Pattern screen code (button and jog events as the page rigs sen
   tells capitals apart (`test_step0.card_path`), so this section puts one that doesn't in its place.
   A Save that waits for the card writes what was there when Save was pressed, even if another project's
   settings have come in since, and Save and Delete are off until it's done.
-- (r) `tools/emu/test_arpfill_keys.py`: all 33 buttons on each page, on the Library's name keyboard and
-  on its Delete question; tapped, held past CE's popup times with key repeats, and with Shift; with the
+- (r) `tools/emu/test_arpfill_keys.py`: all 33 buttons and three pads on each page, on the Library's name
+  keyboard and its Delete question, on Edit Chord with Notes picked and under a held list; tapped, held past CE's popup times with key repeats, and with Shift; with the
   pattern stopped and playing. After each: `opened` and `fillState` agree, the page is whole or Arp Fill
   is gone from the screen, the preview is there or the pattern is as it was, and Arp Fill opens again.
 - (s) The same script's events: a Program Change, a queued pattern with its load before and after Arp
@@ -682,6 +749,9 @@ Through the real Pattern screen code (button and jog events as the page rigs sen
   progression as it was (a degree past the scale's notes plays from the next octave and is kept);
   Inversion and Start show what plays after another Type or Octaves; a saved file that can't be read
   doesn't hold the jog; the lists are read again after USB storage or another card.
+- (u) `test_arpfill.py` (r): the pads on every setting, and Edit Chord's notes against the model.
+- (v) `test_arpfill.py` (s): the held lists: tap, hold, the jog, Up, Down and pads in them, and each way they
+  can end (release, a pattern load, the card, More).
 
 Then `tools/run_tests.py --tier release`, and `check_mockups.py` with the firmware's strings (the
 mockups regenerated from them).
@@ -692,31 +762,17 @@ Sound and timing by ear (whether 5/bar sounds even), the real screen (drawing, t
 the unit), the jog's feel, button and pad hardware, SD timing on a pattern switch and on a library
 save on a real card, interrupt races in real time.
 
-### 12.4 Hardware checklist (draft; about 8 minutes)
+### 12.4 Hardware checklist
 
-On the recorder build (`MT_LOCKUP_RECORDER`), with test projects generated for the card (the user
-doesn't build projects). Patterns and rows in hex.
+The unit runs so far: diag11 to diag14 (Arp Fill 1.0's pages as they were to 2026-12-16), all steps passed
+on diag14. The new pages: diag15 with the project "AF3 Chords" (`make_arpfill_test_projects.py`), one chord
+progression, the pads, both held instrument lists, a library save and load while playing, Fill, Undo and Redo,
+the Project Settings and a project save. The user reported these passed on 2026-12-16. After a
+power-off the reopened project had its settings, and the Library its saved progression (the user's report; not in the log).
 
-1. Open project **AF1 Arp**. Pattern 0x01, track 1 is synth part 1 with an Init patch, empty.
-2. Press **Rec**, then **More** twice, then **Arp Fill**. Pass: the Notes page shows Root C4, Scale
-   from the project, Chords 1.
-3. Press **Play**. Pass: an arp plays on track 1.
-4. On the Timing page, turn Time to **5/bar**. Pass: 5 evenly spaced notes a bar, by ear.
-5. Hold **Shift** and press **More**. Pass: the Notes page shows (one page back). Shift + More
-   again: the Pattern page (it wraps round). Press **More**: the Notes page.
-6. On the Notes page pick Chords **1-6-3-7**. On the Chord Arp page, Chord 4, press **Delete**. Pass:
-   three chord boxes; the arp changes chord every bar, three chords then round again.
-7. On the Chords page, Chord 1, set Steps to **8**. Pass: chord 1 lasts half a bar; Notes shows Chords
-   Custom.
-8. On the Chord Arp page, Chord 2, set Order **Down**, Start **2**. Pass: the box shows "Down" and a
-   note, and the second chord plays downwards from that note.
-9. On the Library page press **Save** (under Chords), type **AF Test**, confirm. Pass: AF Test is in
-   the list; the song keeps playing without a stop.
-10. Press **Cancel**. Pass: track 1 is empty again.
-11. Arp Fill again, **Fill**, then **Undo**. Pass: empty; **Redo**: the arp back.
-12. Save the project, turn the unit off and on, open **AF2 Lengths** (track 1 has Trk Len 0x06 in a
-    0x10-step pattern). Arp Fill: on the Notes page pick Chords **AF Test**, then **Fill**. Pass: rows
-    0x00-0x05 of track 1 are filled with the AF Test chords, rows 0x06-0x0F empty.
+Its log: 16 plays, 225 s the longest, ACD on one voice. Average 12 to 13 %, slowest block 34 %, no block over
+time, the synth never over its limit, pool peak 16 of 80, free heap 72,764 B, max stack 8,017 B. The longest
+main-loop gap was 41 ms.
 
 The recorder's log gives each Play's CPU figures; no step needs the user to read numbers. Left out,
 as always: Break FX, performance mode, Export, per-mod Saving.
@@ -728,24 +784,13 @@ as always: Break FX, performance mode, Export, per-mod Saving.
    anything else.
 2. Registry: `Mod::arpfill = 18`, `MT_HAS_ARPFILL` in `modsBuild.h`, `modsRegistry.cpp` "Arp Fill",
    Project Settings → Mods and Config → Mods lines, the record (8.3).
-3. The button and the Notes and Timing pages on Fill's controls; open, Fill, Cancel, the copy, Undo.
+3. The button and the pages on Fill's controls; open, Fill, Cancel, the copy, Undo.
 4. Live preview and the Pattern page; the pattern-switch guard (8.2).
-5. The mod's control; Chords, Chord Arp and Rhythm pages; display counts.
+5. The mod's control; the chord pages and Rhythm; display counts.
 6. The library (8.4) and the Library page; the Config settings (5.7).
 7. Rigs 12.2, release tier, `mem_budget.py`, user page and mockups from the firmware's strings,
    README row, `CE_PORT_PLAN.md` entry, `CE_FIRMWARE_MAP.md` figures.
 8. Device image after the user's OK (memory: settle open changes first; bring in `origin/modular`).
-
-New strings: " Arp Fill: Notes/Timing/Chords/Chord Arp/Rhythm/Library/Pattern", "Arp Fill", "Root", "Chords",
-"Octaves", "Order", the Order and Place values, "Time", the 13 divisions and "%d/bar", "Gate", "Hold",
-"Velocity", "Inst", "Rhythm", the rhythm and progression names, "Custom", "Place", "Chord", "Degree",
-"Type", the type names, "Inversion", "Root"/"1st"/"2nd"/"3rd", "Steps", "Same", "Start", "Add",
-"Delete", "Length", "Step", "Level", "Rest", "Tie", "Instr", "Default", "More", "Rhythms", "Save", "Bar length",
-"Metronome", "Time names", "Fractions", "Triplet, dotted", the note-name divisions (1/8T ...), the
-keyboard's titles "Arp Fill: Save Chords" and "Arp Fill: Save Rhythm", and the descriptions of the
-Config lines. CE's own: "This name already exists.", "Do you want to overwrite it?", "Do you want to
-delete file:", "No", "Yes", "Enter". ("Scale", "Cancel", "Fill",
-"More", "Length" and "Step" may already exist in CE.)
 
 ## 14. Decisions
 
@@ -766,7 +811,7 @@ Added by the user on 2026-12-12:
    without it reads as Mute note. The order still restarts at each chord (decision 6): the user
    chose not to make that a setting.
 6. **Arp start:** the order restarts at each chord, counted from the first filled step. Each chord can
-   also have its own Order and Start note; by default every chord uses the Notes page's Order from
+   also have its own Order and Start note; by default every chord uses the Order on All from
    its first note (5.3).
 7. **Root and Scale:** Arp Fill's own, starting from the project's.
 8. **FX on filled steps:** a step Arp Fill writes a note or an OFF on is replaced whole, both FX
@@ -775,7 +820,7 @@ Added by the user on 2026-12-12:
 9. **Gate Length column:** FX 1, and FX 2 is left empty (changed 2026-12-10, was FX 2 or FX 1 when
    FX 2 was taken), so a later per-step FX can take FX 2.
 10. **Time names:** fractions, with a setting for note names (5.7).
-11. **Progression names:** degree numbers in the list, Roman numerals on the Chords page.
+11. **Progression names:** degree numbers in the list, Roman numerals in the chord boxes.
 12. **Nothing faster than 1/16.**
 13. **Name and id:** "Arp Fill", mod id 18.
 14. **Steps per chord:** each chord has its own length in steps (5.3).
@@ -783,49 +828,57 @@ Added by the user on 2026-12-12:
 
 Choices made for these answers, which the user can change:
 
-- Order, Start, Add and Delete get their own page (Chord Arp): the Chords page has no free column.
-- The library gets its own page (Library) for Save and Delete; picking a saved item is in the same
-  lists as the ready-made ones (Notes, Timing).
+- The library gets its own page (Library) for Load, Save and Delete; a saved item is also in the same
+  lists as the ready-made ones (Progression, Rhythm).
 - Bar length is per project (Project Settings); Time names is for the unit (Config → Mods), since it
   only changes how the list reads.
 - Saving over a name and Delete both ask first.
 
 Asked for later (2026-12-10):
 
-- **Instr** per rhythm step, in place of Rotate (my addition, taken out): the Rhythm page's fifth
+- **Instrument** per rhythm step, in place of Rotate (my addition, taken out): the Rhythm page's fifth
   column (5.4, 6.4, 6.6).
 - **Per-step FX** (each rhythm step setting FX 1 and FX 2): left for a later version, by the user's
   choice. It needs its own page (Step FX: Step, FX 1, Value, FX 2, Value) and about 128 more bytes
   of record. With the gate in FX 1 and FX 2 empty on every written step (decision 9), a step's own
   FX would take FX 2, or FX 1 where the note has no `q`.
 
+Asked for on 2026-12-16, after the diag14 run:
+
+- **Chord names** in the Type list, and **the user's own notes** in a chord, picked with the pads (5.3).
+- **The instrument as a list**, as CE shows it when the Instrument button is held (4.2).
+- **Pads** for picking in any list (4.2).
+- **The pages laid out again** (4.2). The user approved mockups of every page before the build. Turned down on
+  the way: an extra page for a chord's notes, lists always on the Rhythm page, and CE's held Note screen.
+- **Minor and electronic-music progressions** in the ready-made list (5.5).
+- **Note placement** in Project Settings, the user's name for what was Place on the Timing page (5.7).
+- Local branch `arpfill-before-ui-review` is the code before this.
+
+**Tracker Mini, for later.** The Mini has no pads, so it would need another way to pick a chord's notes. CE has
+one: on the Mini, Shift + Note puts an 8-note keyboard on the eight screen buttons
+(`toggleNoteKeyboardPopup`, `functNoteActionButton`), and it sends real pad presses (`processPadsInput`).
+Arp Fill takes pads through the same handler, so a Mini version has to let that key combination through
+instead of taking Note away, and the two sets of eight buttons have to take turns. Read in the code; not built
+or run, and the Mini's manual (1.0.0 rev. 4) doesn't describe the keyboard. Needed only if Arp Fill is offered to CE.
+
 ## 15. Added beyond the request (all optional)
 
 - **Order** (Up, Down, Up-Down, Down-Up, Converge, Diverge, Random). The request said "if you add
   it". CE's Arp FX has Up, Down and Random.
-- **Place** (Exact / Snap).
+- **Note placement** (Exact / Snap).
+- **Short messages** on the Library: "Loaded", "Couldn't load", "Couldn't save" (2026-12-16).
 - **The Pattern page** (preview with five settings).
 - **The Library page** (asked for: the library; added: a page of its own, Delete from the unit).
 - **Ready-made rhythms** (12) and the rhythm Levels as accents.
-- **Chord types** beyond triads: 7th, 9th, 6th, Sus2, Sus4, Power, and CE's MIDI Chord shapes.
+- **Chord types** beyond triads: 7th, 9th, 6th, Power, and CE's MIDI Chord shapes.
 
 Considered and left out: swing (Global Swing and CE's Swing FX already apply), writing whole chords
 with the MIDI Chord FX on MIDI/synth tracks, ratchets/rolls, octave direction (down), random
 modulation of settings, MIDI input to set the chord.
 
-## 16. Not checked by this plan
+## 16. Not checked
 
-Analysis only; nothing ran except the Python model and the mockup checker.
-
-- That an OFF step is delayed by its `m` (read from the code; rig test 12.2 d first).
-- The Chords and Chord Arp pages' frame bytes (estimated, not counted).
-- CE's name keyboard's length limit and whether it can be opened from inside Fill's popup (Pattern
-  Name opens it from page 3 of the same screen).
 - Save speed on a slow card against the card guard's 200 ms margin (8.4).
-- Whether `startRequestedPatternLoad` is the only main-loop entry that saves the workspace pattern on
-  a switch (8.2), and the order of `mods::update` against `cFileManager::update`.
-- The metronome's default time signature on a fresh unit (assumed 4/4).
-- The project buffer's free bytes with every mod's largest record.
-- How the jog's acceleration feels on long lists (Time has 29 rows, Type 36).
-- `check_mockups.py`: Arp Fill's new strings are reported as not in the source until the build;
-  everything else in the mockups passes (CE's labels, scale names, chord shape names).
+- How the pads and the held lists feel on the unit, and how the jog's acceleration feels on long lists
+  (Time has 29 rows, Type 35, Instrument 68).
+- Two buttons pressed together, other than Shift with another and a held list with another.

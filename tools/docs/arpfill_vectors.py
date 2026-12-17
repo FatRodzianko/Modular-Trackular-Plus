@@ -3,8 +3,8 @@
 (arpfill_model.py) writes for each, for the firmware's host test (test_arpfill.cpp) to match.
 
 Each vector is a run of int16 values: root, scale, octaves, order, time, gate, velocity, place, seed,
-rests (0 Mute note, 1 Move note), bar, length, chord count, then each chord's degree, type, inversion, steps, order (0 Same, else 1 +
-order) and start (0-based), the rhythm's length, its levels, its instruments (0 the fill's, else
+rests (0 Mute note, 1 Move note), bar, length, chord count, then each chord's degree, type (as stored), inversion, steps, order (0 Same, else
+1 + order), start (0-based) and six own notes (-128 for none), the rhythm's length, its levels, its instruments (0 the fill's, else
 instrument + 1), then the steps written: count, and each step's index, note, m, V, q and instrument
 (-1 for none). The list ends with -32768.
 
@@ -16,7 +16,7 @@ import random
 from pathlib import Path
 
 from arpfill_model import (DIVISIONS, ORDERS, REST, SCALE_DEF, TIE, TYPE_NAMES, Chord, Settings, fill,
-                           scale_steps)
+                           scale_steps, stored_type)
 
 OUT = Path(__file__).resolve().parents[2] / "core" / "mods" / "tests" / "arpfill_vectors.inc"
 COUNT = 300
@@ -35,8 +35,10 @@ def random_settings(rng: random.Random) -> tuple[Settings, int, int]:
     times = DIVISIONS + [f"{n}/bar" for n in range(1, min(16, bar) + 1)]
     chords = []
     for _ in range(rng.randrange(1, 9)):
-        t = rng.choice(TYPE_NAMES[:7] * 3 + TYPE_NAMES[7:])
+        t = rng.choice(TYPE_NAMES[:6] * 3 + TYPE_NAMES[6:])
         c = Chord(rng.randrange(1, notes + 1), t, rng.randrange(4), rng.choice([16, 8, 4, 32, rng.randrange(1, 129)]))
+        if t == "Custom":
+            c.own = tuple(sorted(rng.sample(range(-24, 37), rng.randrange(1, 7))))
         if rng.random() < 0.3:
             c.order = rng.choice(ORDERS)
         if rng.random() < 0.3:
@@ -60,8 +62,9 @@ def encode(s: Settings, length: int, bar: int) -> list[int]:
          0 if s.velocity is None else s.velocity, 0 if s.place == "Exact" else 1, s.seed, 0 if s.rests == "Mute note" else 1, bar, length,
          len(s.chords)]
     for c in s.chords:
-        v += [c.degree, TYPE_NAMES.index(c.type), c.inversion, c.steps,
+        v += [c.degree, stored_type(c.type), c.inversion, c.steps,
               0 if c.order is None else 1 + ORDERS.index(c.order), c.start - 1]
+        v += (list(c.own) + [-128] * 6)[:6]
     v += [len(s.rhythm)] + list(s.rhythm) + [0 if i is None else i + 1 for i in s.instruments]
     out = fill(s, length, bar)
     v.append(len(out))

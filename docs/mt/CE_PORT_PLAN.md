@@ -1973,17 +1973,15 @@ memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the us
   pages. The pattern holds the arp while it's open (rewritten from a copy on every change); Fill
   keeps it with one Undo revision, Cancel, leaving the screen or a pattern load puts the copy back.
   A Library of progressions and rhythms on the card (`/Mods/Arp Fill`), shared by every project.
-- **Switch:** `mods::Mod::arpfill`, id 18, per project; its settings in `mods.bin` (160 bytes);
-  Bar length in Project Settings -> Arp Fill, Time names for the unit in Config -> Mods -> Arp Fill
+- **Switch:** `mods::Mod::arpfill`, id 18, per project; its settings in `mods.bin` (241 bytes);
+  Bar length, Rests and ties and Note placement in Project Settings -> Arp Fill, Time names for the unit in Config -> Mods -> Arp Fill
   (`mods.cfg`).
 - **Interrupt:** none. Every write is in the main loop (CE's button, jog and pad callbacks,
   `mods::update`, `cFileManager::startRequestedPatternLoad`); the sequencer reads the steps it
   writes, field by field, the note last.
-- **Memory:** measured 2026-12-10 with `tools/mem_budget.py` against the same tree built with `MT_HAS_ARPFILL=0`
-(modular 22bfa43): flash +25,860 B, SDRAM +23,648 B of the mods' 1 MiB (the pattern copy, the
-steps worked out, the library's names and the lists' rows, the UI's state), DTCM gap -232 B (5,656 B
-left above the 4,096 B floor; the settings, 164 B, and the Config menu items), ITCM 0, OCRAM 0,
-heap 0. Card: 55 or 71 bytes a saved item.
+- **Memory:** measured 2026-12-16 with `tools/mem_budget.py` against the same tree built with
+  `MT_HAS_ARPFILL=0`: flash +34,844 B, SDRAM +26,272 B of the mods' 1 MiB, DTCM gap -304 B (5,584 B left,
+  above the 4,096 B floor), ITCM 0, OCRAM 0, heap 0. Card: 103 or 71 bytes a saved item.
 
 ## 4. Order and why
 

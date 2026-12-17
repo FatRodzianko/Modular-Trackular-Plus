@@ -57,10 +57,16 @@ enum Order : uint8_t
     kOrders
 };
 
-// Chord types: 7 stacked in the scale, then CE's MIDI Chord shapes 1-29 (chordDef, by value)
+// Chord types, as stored: 7 stacked in the scale, CE's MIDI Chord shapes 1-29 (chordDef, by value), then the
+// user's own notes. The scale's Sus2 and Sus4 (4 and 5) are gone: an old record's become CE's shapes of those
+// names (clamp). The Type list has its own order: typeAt().
 constexpr uint8_t kScaleTypes = 7;
 constexpr uint8_t kShapeTypes = 29;
-constexpr uint8_t kTypes = kScaleTypes + kShapeTypes;
+constexpr uint8_t kOwnType = kScaleTypes + kShapeTypes;
+constexpr uint8_t kTypes = kOwnType + 1;
+constexpr uint8_t kTypeRows = kTypes - 2; // the Type list: Custom, the 5 scale types, CE's 29 shapes
+constexpr uint8_t kMaxNotes = 6;          // a chord's
+constexpr int8_t kNoOwn = -128;           // no note in Chord::own
 
 // Time: 13 note lengths, then 1/bar .. 16/bar
 constexpr uint8_t kDivisions = 13;
@@ -83,7 +89,7 @@ enum Rests : uint8_t
 
 // Where Chords and Rhythm came from: the project's own, a ready-made one, or the library's
 constexpr uint8_t kCustom = 0;
-constexpr uint8_t kProgressions = 13;   // ready-made, 1-13
+constexpr uint8_t kProgressions = 24;   // ready-made, 1-24
 constexpr uint8_t kSavedProgression = kProgressions + 1;
 constexpr uint8_t kRhythms = 12;        // ready-made, 1-12
 constexpr uint8_t kSavedRhythm = kRhythms + 1;
@@ -94,8 +100,11 @@ struct Chord
     uint8_t type = 0;      // 0 .. kTypes - 1
     uint8_t inversion = 0; // 0 .. notes - 1
     uint8_t steps = 16;    // 1 .. kMaxSteps
-    uint8_t order = 0;     // 0 Same (the Notes page's), else 1 + Order
+    uint8_t order = 0;     // 0 Same (Note Order's All), else 1 + Order
     uint8_t start = 0;     // the note of the order's cycle it starts on, 0-based
+    // The user's own notes, in semitones from the degree's note, low to high, then kNoOwn. They play with type
+    // kOwnType, and are kept under another type until the chord's notes are edited again.
+    int8_t own[kMaxNotes] = { kNoOwn, kNoOwn, kNoOwn, kNoOwn, kNoOwn, kNoOwn };
 };
 
 struct Settings
@@ -129,12 +138,12 @@ struct Settings
 // stacks chords as Major. Returns how many (up to 12).
 uint8_t scaleSteps(uint16_t mask, uint8_t* out);
 
-// A chord's notes, low to high before the inversion. Returns how many (up to 6).
+// A chord's notes, low to high, none twice. Returns how many (1 to kMaxNotes).
 uint8_t chordTones(uint8_t root, uint8_t scale, const Chord& chord, int16_t* out);
 
 // The order's cycle over the chord's notes in `octaves` octaves (in 0-127). Returns its length
-// (up to 40).
-constexpr uint8_t kMaxCycle = 40;
+// (6 notes in 4 octaves, Up-Down: 46).
+constexpr uint8_t kMaxCycle = 46;
 uint8_t cycle(const int16_t* tones, uint8_t count, uint8_t octaves, uint8_t order, int8_t* out);
 
 // The interval between notes, in steps, as num / den.
@@ -197,7 +206,18 @@ const char* timeName(uint8_t time, bool noteNames);
 const char* orderName(uint8_t order); // a chord's order: 0 Same, else 1 + Order
 const char* typeName(uint8_t type);
 
-// ---- edits on the Chords and Chord Arp pages ---------------------------------------------------
+// The Type list: the type on a row (0 .. kTypeRows - 1), and the row of a type.
+uint8_t typeAt(uint8_t row);
+uint8_t typeRow(uint8_t type);
+
+// ---- edits on the Chords and Edit Chord pages --------------------------------------------------
+
+// A type for chord i. Custom takes the notes it had as Custom before or, the first time, the notes it has.
+void setType(Settings& s, uint8_t i, uint8_t type);
+
+// A note into chord i's notes or, if it's there, out of them: the chord is then Custom, in Root inversion, on
+// exactly the notes it shows. False if it would be left with none, or with more than kMaxNotes.
+bool toggleNote(Settings& s, uint8_t i, int16_t note);
 
 // Add: a copy of chord i goes in after it. Delete: chord i goes. False when full or down to one.
 bool addChord(Settings& s, uint8_t i);
@@ -208,19 +228,22 @@ void clamp(Settings& s);
 
 // ---- the record and the library files ----------------------------------------------------------
 
-// The two names are followed by Rests and ties, the last byte. The size tells the older records apart:
-// kRecordSizeV2 has names of 16 characters, kRecordSizeV1 those and no Rests and ties (Mute note).
+// The two names are followed by Rests and ties, then the chords' own notes. The size tells the older records
+// apart: kRecordSizeV3 has no own notes, kRecordSizeV2 names of 16 characters, and kRecordSizeV1 those and no
+// Rests and ties (Mute note).
 constexpr size_t kOldNameLength = 16;
 constexpr size_t kRecordNamesAt = 15 + kMaxChords * 6 + 1 + 2 * kMaxRhythm;
 constexpr size_t kRecordSizeV1 = kRecordNamesAt + 2 * kOldNameLength;
 constexpr size_t kRecordSizeV2 = kRecordSizeV1 + 1;
-constexpr size_t kRecordSize = kRecordNamesAt + 2 * (kNameSize - 1) + 1;
+constexpr size_t kRecordSizeV3 = kRecordNamesAt + 2 * (kNameSize - 1) + 1;
+constexpr size_t kRecordSize = kRecordSizeV3 + kMaxChords * kMaxNotes;
 size_t encode(const Settings& s, uint8_t* out); // kRecordSize bytes
-bool decode(const uint8_t* data, size_t length, Settings& s); // one of the three sizes
+bool decode(const uint8_t* data, size_t length, Settings& s); // one of the four sizes
 
-// A library file: magic, version, a spare byte, then the progression (count, chords) or the rhythm (length,
-// levels and instruments).
-constexpr size_t kChordsFileSize = 4 + 1 + 1 + 1 + kMaxChords * 6;
+// A library file: magic, version, a spare byte, then the progression (count, chords, their own notes) or the
+// rhythm (length, levels and instruments). A version 1 progression has no own notes.
+constexpr size_t kChordsFileSizeV1 = 4 + 1 + 1 + 1 + kMaxChords * 6;
+constexpr size_t kChordsFileSize = kChordsFileSizeV1 + kMaxChords * kMaxNotes;
 constexpr size_t kRhythmFileSize = 4 + 1 + 1 + 1 + 2 * kMaxRhythm;
 size_t encodeChords(const Settings& s, uint8_t* out);
 bool decodeChords(const uint8_t* data, size_t length, Settings& s);
@@ -231,9 +254,9 @@ bool decodeRhythm(const uint8_t* data, size_t length, Settings& s);
 // digits, space, - + @ .) and _. Spaces alone aren't a name.
 bool validName(const char* name);
 
-// A chord's numeral, as the Chords page shows it: I..VII from the scale's own chord on its degree,
-// lower case for a minor 3rd, "o" for diminished, "+" augmented, then the type's suffix (7, 9, 6,
-// sus2, sus4, 5). CE's shapes add nothing. out: at least 12 bytes.
+// A chord's numeral, as its box shows it: I..VII from the scale's own chord on its degree, lower case for a
+// minor 3rd, "o" for diminished, "+" augmented, then the type's suffix (7, 9, 6, 5). CE's shapes add
+// nothing, and a chord of the user's own notes is "Custom". out: at least 12 bytes.
 void degreeName(uint8_t root, uint8_t scale, const Chord& chord, char* out, size_t size);
 
 // ---- the unit's settings: Config > Mods > Arp Fill, in mods.cfg under kRecord -------------------
@@ -246,6 +269,7 @@ bool writeTimeNames(Store& config, uint8_t value);
 extern const char* const kTimeNamesTexts[2];
 extern const char* const kBarLengthTexts[kMaxBarLength + 1]; // "Metronome", "1" .. "64"
 extern const char* const kRestsTexts[2];                      // "Mute note", "Move note"
+extern const char* const kPlaceTexts[2];                      // "Exact", "Snap"
 
 // ---- the project's settings --------------------------------------------------------------------
 
@@ -272,6 +296,7 @@ void close();                 // the screen stops or starts again: as Cancel
 void beforePatternLoad();     // another pattern is about to come: as Cancel, and CE's screen again
 void cardChanged();           // a project was opened, maybe from another card: the Library is read again
 void* patternToSave(void* pattern); // a save while open: the pattern as it was, without the preview
+void instrumentKey(uint8_t state); // the Instrument key: the Rhythm page's instrument list while it's held
 void update(bool cardLent);   // mods::update
 void timeNamesChanged();      // Config: mods.cpp saves mods.cfg
 #endif

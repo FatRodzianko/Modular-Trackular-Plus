@@ -1,22 +1,20 @@
 # Modular-Trackular mods. SPDX-License-Identifier: MIT
-"""The Arp Fill mod's mockups (docs/mods/arpfill.md), drawn for the plan (docs/mt/ARPFILL_PLAN.md) before
-the mod is built.
+"""The Arp Fill mod's mockups (docs/mods/arpfill.md; the plan is docs/mt/ARPFILL_PLAN.md).
 
 Arp Fill's pages are CE's Fill popup (core/interface/patternEditor/gPatternEdit.cpp: showFillPopup, the
 popup lists and bars of initDisplayControls, framesPopupPlaces): the title label at y 28, the columns' lists
-and bars at y 58, h 364, and the bottom labels. The Chords and Rhythm pages add one control of the mod's
-own above shorter lists. The Pattern page is CE's Pattern screen (patternscreen.py) with Arp Fill's
+and bars at y 58, h 364, and the bottom labels. The chord pages and Rhythm add one control of the mod's
+own, the chord pages above shorter lists. The lists held open on Rhythm are CE's Instrument popup. The Pattern page is CE's Pattern screen (patternscreen.py) with Arp Fill's
 bottom bar.
 
 The notes, Micro-move, Volume and Gate Length values are what arpfill_model.py writes for each example's
-settings, so they follow the plan's rules. Arp Fill's own words are labels ("lbl") as the firmware will have
-them; until the mod is built, check_mockups.py lists them as not in the source.
+settings, so they follow the plan's rules. Arp Fill's own words are labels ("lbl") as the firmware has them.
 
     python tools/docs/mockups_arpfill.py
 """
 from __future__ import annotations
 
-from arpfill_model import (DIVISIONS, INVERSIONS, ORDERS, REST, SCALE_NAMES, TIE, Chord, Settings, chord_tones,
+from arpfill_model import (DIVISIONS, INVERSIONS, ORDERS, REST, SCALE_NAMES, TIE, TYPE_NAMES, Chord, Settings, chord_tones,
                            fill, note_name, roman, sequence, time_name)
 from mockups_synths import write
 from patternscreen import (CURSOR_ROW, OFFSET, POS_Y, SEL_OFFSET, STEP_H, TRACK_W, Pattern, Step, pattern_screen)
@@ -24,12 +22,13 @@ from svgscreen import (BLACK, COL, GREEN, GREY_08, GREY_0A, GREY_22, GREY_33, GR
                        text_width)
 
 LIST_Y, LIST_H = 58, 364            # the Fill popup's lists and bars (initDisplayControls)
-PAGES = ["Notes", "Timing", "Chords", "Chord Arp", "Rhythm", "Library", "Pattern"]
+PAGES = ["Key & Timing", "Chords", "Edit Chord", "Note Order", "Rhythm", "Library", "Pattern"]
 
 # The Chords list: Custom (the project's own, once edited), the ready-made progressions (scale degrees),
 # then the progressions saved on the card, by the names they were saved with
-PROGRESSIONS = ["Custom", "1", "1-5-6-4", "1-6-4-5", "6-4-1-5", "1-4-5-4", "1-4-6-5", "2-5-1", "1-6-2-5",
-                "1-6-3-7", "1-4-5-1", "1-7-6-7", "Canon", "Blues 12"]
+PROGRESSIONS = ["Custom", "1", "1-5-6-4", "1-6-4-5", "6-4-1-5", "1-4-5-4", "1-4-6-5", "1-4-5-1", "1-6-2-5",
+                "2-5-1", "Canon", "Blues 12", "1-6-3-7", "1-7-6-7", "1-7-6-5", "1-5-6-7", "1-5-4-7", "1-3-7-6",
+                "6-7-1", "1-6-4", "6-1-7-5", "1-3-5-4", "1-5-4", "4-6-1", "6-5"]
 RHYTHMS = ["Custom", "Straight", "Accent 4", "Offbeat", "Gallop", "Skip", "Dotted", "Tresillo", "Clave 3-2",
            "Clave 2-3", "Pulse 3", "Euclid 5", "Euclid 7"]
 SAVED_CHORDS = ["Chorus A", "Verse"]           # examples of a user's saved ones (user content: drawn as values)
@@ -40,9 +39,7 @@ def times(alt: bool = False) -> list[str]:
     return [time_name(t, alt) for t in DIVISIONS] + [f"{n}/bar" for n in range(1, 17)]
 
 
-TYPES = ["Triad", "7th", "9th", "6th", "Sus2", "Sus4", "Power", " 27", " 28", " 36", " 37", " 47", " 48"]
 OCTAVES = ["1", "2", "3", "4"]
-PLACES = ["Exact", "Snap"]
 CHORD_ORDERS = ["Same"] + ORDERS
 
 # The example on most pages: "Verse", saved on the card. A minor, four chords of 16, 8, 8 and 32 steps (64 in
@@ -51,6 +48,8 @@ EXAMPLE = Settings(root=45, scale=1, octaves=1, order="Up-Down", time="1/16", ga
                    chords=[Chord(1, steps=16), Chord(6, inversion=1, steps=8), Chord(3, steps=8),
                            Chord(7, inversion=2, steps=32, order="Down", start=2)])
 EXAMPLE_NAME = "Verse"
+# The same with a note added to chord 2 by its pad: chord 2 is Custom, and so is the progression
+ADDED_NOTE = 55                                 # G4
 
 
 def column_x(i: int) -> int:
@@ -70,9 +69,9 @@ def popup(title: str, page: str, s: Screen | None = None) -> Screen:
 
 
 def clist(s: Screen, i: int, rows: list[str], at: int, kind: str = "lbl", y: int = LIST_Y, h: int = LIST_H,
-          width: int = 1, own: int = 10**6) -> None:
+          width: int = 1, own: int = 10**6, most: int = 13) -> None:
     """A list in column i. Rows from index `own` on are the user's (names on the card): drawn as values."""
-    lines = min(len(rows), (h - 8) // 27)
+    lines = min(len(rows), most)
     start = max(0, min(at - lines // 2, len(rows) - lines))
     boxes = s.new_list(column_x(i), y, COL * width - 3, h, [""] * len(rows), selected=at, lines=lines,
                        start=start)
@@ -165,60 +164,39 @@ def button_screen() -> Screen:
     return s
 
 
-# ---- the Notes page --------------------------------------------------------------------------------------
-def notes_page() -> Screen:
-    s = popup("Arp Fill: Notes", "Notes")
-    rows = PROGRESSIONS + SAVED_CHORDS
-    bar(s, 0, EXAMPLE.root * 100 // 127)
-    clist(s, 1, SCALE_NAMES, EXAMPLE.scale)
-    clist(s, 2, rows, rows.index(EXAMPLE_NAME), own=len(PROGRESSIONS))
-    clist(s, 3, OCTAVES, EXAMPLE.octaves - 1, kind="val")
-    clist(s, 4, ORDERS, ORDERS.index(EXAMPLE.order))
-    cover(s, 5)
-    cover(s, 6)
-    cover(s, 7)
-    label(s, 0, "Root", note_name(EXAMPLE.root))
-    label(s, 1, "Scale", SCALE_NAMES[EXAMPLE.scale], kind2="lbl")
-    label(s, 2, "Chords", EXAMPLE_NAME)
-    label(s, 3, "Octaves", str(EXAMPLE.octaves))
-    label(s, 4, "Order", EXAMPLE.order, kind2="lbl")
-    common_buttons(s, "Notes")
-    frame_column(s, 2)
-    mark_page(s)
-    return s
-
-
-# ---- the Timing page -------------------------------------------------------------------------------------
-def timing_page(time: str, title: str, alt: bool = False) -> Screen:
-    s = popup(title, "Timing")
+# ---- the Key & Timing page -------------------------------------------------------------------------------
+def key_page(time: str, title: str, alt: bool = False, frame: int = 2) -> Screen:
+    s = popup(title, "Key & Timing")
     rows = times(alt)
     shown = time_name(time, alt)
-    clist(s, 0, rows, rows.index(shown))
-    bar(s, 1, EXAMPLE.gate)
-    bar(s, 2, EXAMPLE.velocity)
-    rrows = RHYTHMS + SAVED_RHYTHMS
-    clist(s, 3, rrows, rrows.index("Straight"), own=len(RHYTHMS))
-    clist(s, 4, PLACES, PLACES.index(EXAMPLE.place))
-    cover(s, 5)
-    cover(s, 6)
-    cover(s, 7)
-    label(s, 0, "Time", shown, kind2="lbl")
-    label(s, 1, "Gate", f"{EXAMPLE.gate}%")
-    label(s, 2, "Velocity", str(EXAMPLE.velocity))
-    label(s, 3, "Rhythm", "Straight", kind2="lbl")
-    label(s, 4, "Place", EXAMPLE.place, kind2="lbl")
-    common_buttons(s, "Timing")
-    frame_column(s, 0)
+    bar(s, 0, EXAMPLE.root * 100 // 127)
+    clist(s, 1, SCALE_NAMES, EXAMPLE.scale)
+    clist(s, 2, rows, rows.index(shown))
+    bar(s, 3, EXAMPLE.gate)
+    bar(s, 4, EXAMPLE.velocity)
+    for i in (5, 6, 7):
+        cover(s, i)
+    label(s, 0, "Root", note_name(EXAMPLE.root))
+    label(s, 1, "Scale", SCALE_NAMES[EXAMPLE.scale], kind2="lbl")
+    label(s, 2, "Time", shown, kind2="lbl")
+    label(s, 3, "Gate", f"{EXAMPLE.gate}%")
+    label(s, 4, "Velocity", str(EXAMPLE.velocity))
+    common_buttons(s, "Key & Timing")
+    frame_column(s, frame)
     mark_page(s)
     return s
 
 
-# ---- the Chords and Chord Arp pages ----------------------------------------------------------------------
+# ---- the Chords, Edit Chord and Note Order pages ---------------------------------------------------------
 BOX_Y, BOX_H = 58, 136
 LOWER_Y, LOWER_H = BOX_Y + BOX_H + 4, LIST_H - BOX_H - 4
 
 
-def chord_row(s: Screen, chords: list[Chord], selected: int) -> None:
+def chord_name(c: Chord) -> str:
+    return "Custom" if c.type == "Custom" else roman(EXAMPLE.root, EXAMPLE.scale, c)
+
+
+def chord_row(s: Screen, chords: list[Chord], selected: int | None) -> None:
     """The mod's chord row: a box a chord in the columns' places, up to 8; the selected one outlined"""
     for i in range(8):
         x = column_x(i)
@@ -230,14 +208,25 @@ def chord_row(s: Screen, chords: list[Chord], selected: int) -> None:
         s.text(x + 8, BOX_Y + 14, str(i + 1), 5, GREY_57, kind="val")
         s.text(x + COL - 12, BOX_Y + 14, str(c.steps), 5, GREY_57, "end", kind="val")
         tones = chord_tones(EXAMPLE.root, EXAMPLE.scale, c)
-        s.text(mid, BOX_Y + 40, roman(EXAMPLE.root, EXAMPLE.scale, c), 4, WHITE, "middle", kind="val")
-        for n, t in enumerate(tones):
-            s.text(mid, BOX_Y + 64 + 15 * n, note_name(t), 5, WHITE, "middle", kind="val")
+        s.text(mid, BOX_Y + 40, chord_name(c), 4, WHITE, "middle", kind="val")
+        for n, t in enumerate(tones):           # 5 or 6 notes: two columns of 3
+            two = len(tones) > 4
+            s.text(mid + (0 if not two else -20 if n < 3 else 20), BOX_Y + 64 + 15 * (n % 3 if two else n),
+                   note_name(t), 5, WHITE, "middle", kind="val")
         if c.order or c.start != 1:
             seq = sequence(tones, EXAMPLE.octaves, c.order or EXAMPLE.order)
             first = note_name(seq[(c.start - 1) % len(seq)])
             s.text(mid, BOX_Y + 126, f"{c.order or 'Same'} {first}", 5, GREY_77, "middle", kind="val")
-    s.outline(column_x(selected) + 2, BOX_Y + 2, COL - 7, BOX_H - 4, WHITE)
+    if selected is not None:
+        s.outline(column_x(selected) + 2, BOX_Y + 2, COL - 7, BOX_H - 4, WHITE)
+
+
+def lower(s: Screen, i: int, rows: list[str], at: int, kind: str = "val", own: int = 10**6) -> None:
+    clist(s, i, rows, at, kind=kind, y=LOWER_Y, h=LOWER_H, own=own, most=7)
+
+
+def numbers(n: int) -> list[str]:
+    return [str(i + 1) for i in range(n)]
 
 
 def chords_page() -> Screen:
@@ -245,47 +234,86 @@ def chords_page() -> Screen:
     chords = EXAMPLE.chords
     selected = 1
     chord_row(s, chords, selected)
-    c = chords[selected]
-    clist(s, 0, [str(i + 1) for i in range(len(chords))], selected, kind="val", y=LOWER_Y, h=LOWER_H)
-    degrees = [f"{d} {roman(EXAMPLE.root, EXAMPLE.scale, Chord(d))}" for d in range(1, 8)]
-    clist(s, 1, degrees, c.degree - 1, kind="val", y=LOWER_Y, h=LOWER_H)
-    clist(s, 2, TYPES, TYPES.index(c.type), y=LOWER_Y, h=LOWER_H)
-    clist(s, 3, INVERSIONS, c.inversion, y=LOWER_Y, h=LOWER_H)
-    clist(s, 4, [str(n) for n in range(1, 129)], c.steps - 1, kind="val", y=LOWER_Y, h=LOWER_H)
-    for i in (5, 6, 7):
+    rows = PROGRESSIONS + SAVED_CHORDS
+    lower(s, 0, rows, rows.index(EXAMPLE_NAME), kind="lbl", own=len(PROGRESSIONS))
+    lower(s, 1, numbers(len(chords)), selected)
+    lower(s, 2, numbers(128), chords[selected].steps - 1)
+    for i in (3, 4, 5, 6, 7):
         cover(s, i, LOWER_Y, LOWER_H)
-    label(s, 0, "Chord", f"{selected + 1}/{len(chords)}")
-    label(s, 1, "Degree", roman(EXAMPLE.root, EXAMPLE.scale, Chord(c.degree)))
-    label(s, 2, "Type", c.type, kind2="lbl")
-    label(s, 3, "Inversion", INVERSIONS[c.inversion], kind2="lbl")
-    label(s, 4, "Steps", str(c.steps))
+    label(s, 0, "Progression", EXAMPLE_NAME)
+    label(s, 1, "Chord", f"{selected + 1}/{len(chords)}")
+    label(s, 2, "Steps", str(chords[selected].steps))
+    s.button(3, "Add", "Chord", 1)
+    s.button(4, "Delete", "Chord", 1)
     common_buttons(s, "Chords")
-    frame_column(s, 4, LOWER_Y, LOWER_H)
+    frame_column(s, 0, LOWER_Y, LOWER_H)
     mark_page(s)
     return s
 
 
-def chord_arp_page() -> Screen:
-    s = popup("Arp Fill: Chord Arp", "Chord Arp")
-    chords = EXAMPLE.chords
-    selected = 3
-    chord_row(s, chords, selected)
+def edit_page(title: str, own: bool) -> Screen:
+    """Chord 2 as the scale builds it with Type picked, or with a note added by its pad and Notes picked"""
+    s = popup(title, "Edit Chord")
+    chords = list(EXAMPLE.chords)
+    selected = 1
     c = chords[selected]
-    order = c.order or EXAMPLE.order
-    seq = sequence(chord_tones(EXAMPLE.root, EXAMPLE.scale, c), EXAMPLE.octaves, order)
-    clist(s, 0, [str(i + 1) for i in range(len(chords))], selected, kind="val", y=LOWER_Y, h=LOWER_H)
-    clist(s, 1, CHORD_ORDERS, CHORD_ORDERS.index(c.order or "Same"), y=LOWER_Y, h=LOWER_H)
-    clist(s, 2, [f"{n + 1} {note_name(t)}" for n, t in enumerate(seq)], c.start - 1, kind="val", y=LOWER_Y,
-          h=LOWER_H)
-    for i in (3, 4, 5, 6, 7):
+    tones = chord_tones(EXAMPLE.root, EXAMPLE.scale, c)
+    if own:
+        base = chord_tones(EXAMPLE.root, EXAMPLE.scale, Chord(c.degree))[0]
+        tones = sorted(tones + [ADDED_NOTE])
+        c = chords[selected] = Chord(c.degree, "Custom", steps=c.steps, own=tuple(t - base for t in tones))
+        assert chord_tones(EXAMPLE.root, EXAMPLE.scale, c) == tones
+    chord_row(s, chords, selected)
+    degrees = [f"{d} {roman(EXAMPLE.root, EXAMPLE.scale, Chord(d))}" for d in range(1, 8)]
+    note = tones.index(ADDED_NOTE) if own else 0
+    lower(s, 0, numbers(len(chords)), selected)
+    lower(s, 1, degrees, c.degree - 1)
+    lower(s, 2, TYPE_NAMES, TYPE_NAMES.index(c.type), kind="lbl")
+    lower(s, 3, INVERSIONS[:min(len(tones), 4)], c.inversion, kind="lbl")
+    lower(s, 4, [note_name(t) for t in tones], note)
+    for i in (5, 6, 7):
         cover(s, i, LOWER_Y, LOWER_H)
+    if own:
+        s.text(column_x(5) + 12, LOWER_Y + 20, "Pads: add or remove a note", 1, "#909090")
+        s.text(column_x(5) + 12, LOWER_Y + 47, "Delete: remove this note", 1, "#909090")
     label(s, 0, "Chord", f"{selected + 1}/{len(chords)}")
-    label(s, 1, "Order", c.order or "Same", kind2="lbl")
-    label(s, 2, "Start", note_name(seq[c.start - 1]))
-    label(s, 3, "Add")
-    label(s, 4, "Delete")
-    common_buttons(s, "Chord Arp")
-    frame_column(s, 2, LOWER_Y, LOWER_H)
+    label(s, 1, "Degree", roman(EXAMPLE.root, EXAMPLE.scale, Chord(c.degree)))
+    label(s, 2, "Type", c.type, kind2="lbl")
+    label(s, 3, "Inversion", INVERSIONS[c.inversion], kind2="lbl")
+    label(s, 4, "Notes", note_name(tones[note]))
+    common_buttons(s, "Edit Chord")
+    frame_column(s, 4 if own else 2, LOWER_Y, LOWER_H)
+    mark_page(s)
+    return s
+
+
+def order_page(title: str, selected: int | None) -> Screen:
+    """Note Order on All, or on one chord"""
+    s = popup(title, "Note Order")
+    chords = EXAMPLE.chords
+    chord_row(s, chords, selected)
+    n = len(chords)
+    lower(s, 0, ["All"] + numbers(n), 0 if selected is None else selected + 1)
+    if selected is None:
+        lower(s, 1, ORDERS, ORDERS.index(EXAMPLE.order), kind="lbl")
+        lower(s, 3, OCTAVES, EXAMPLE.octaves - 1)
+        empty = (2, 4, 5, 6, 7)
+        label(s, 0, "Chord", "All", kind2="lbl")
+        label(s, 1, "Order", EXAMPLE.order, kind2="lbl")
+        label(s, 3, "Octaves", str(EXAMPLE.octaves))
+    else:
+        c = chords[selected]
+        seq = sequence(chord_tones(EXAMPLE.root, EXAMPLE.scale, c), EXAMPLE.octaves, c.order or EXAMPLE.order)
+        lower(s, 1, CHORD_ORDERS, CHORD_ORDERS.index(c.order or "Same"), kind="lbl")
+        lower(s, 2, [f"{k + 1} {note_name(t)}" for k, t in enumerate(seq)], c.start - 1)
+        empty = (3, 4, 5, 6, 7)
+        label(s, 0, "Chord", f"{selected + 1}/{n}")
+        label(s, 1, "Order", c.order or "Same", kind2="lbl")
+        label(s, 2, "Start", note_name(seq[c.start - 1]))
+    for i in empty:
+        cover(s, i, LOWER_Y, LOWER_H)
+    common_buttons(s, "Note Order")
+    frame_column(s, 1 if selected is None else 2, LOWER_Y, LOWER_H)
     mark_page(s)
     return s
 
@@ -293,17 +321,17 @@ def chord_arp_page() -> Screen:
 # ---- the Library page ------------------------------------------------------------------------------------
 def library_page() -> Screen:
     s = popup("Arp Fill: Library", "Library")
-    clist(s, 0, SAVED_CHORDS, SAVED_CHORDS.index(EXAMPLE_NAME), kind="val", width=2)
-    clist(s, 2, SAVED_RHYTHMS, 0, kind="val", width=2)
-    for i in (4, 5, 6, 7):
+    clist(s, 0, ["Chords", "Rhythms"], 0)
+    clist(s, 1, SAVED_CHORDS, SAVED_CHORDS.index(EXAMPLE_NAME), kind="val", width=4)
+    for i in (5, 6, 7):
         cover(s, i)
-    label(s, 0, "Chords", EXAMPLE_NAME)
-    label(s, 1, "Save")
-    label(s, 2, "Rhythms", SAVED_RHYTHMS[0])
+    label(s, 0, "Show", "Chords", kind2="lbl")
+    label(s, 1, "Name")
+    label(s, 2, "Load")
     label(s, 3, "Save")
     label(s, 4, "Delete")
     common_buttons(s, "Library")
-    frame_column(s, 0, width=2)
+    frame_column(s, 1, width=4)
     mark_page(s)
     return s
 
@@ -338,11 +366,12 @@ def config_screen(title: str, base: int, group: str, items: list[str], values: l
 CUSTOM_RHYTHM = [100, REST, 60, 60, 100, TIE, REST, 80, 100, REST, 60, TIE, TIE, REST, 100, 40]
 # Instr per rhythm step: the pattern's instrument text, or None for Default (the fill's instrument).
 # Steps 5 and 9 play MIDI 2 (CE's list says "MIDI %d"; the pattern shows M02).
+SAMPLES = [(46, "Vox"), (47, "Pad"), (48, "Riser")]         # the project's, as the list shows them (made up)
 CUSTOM_INSTR = {4: ("MIDI 2", "M02"), 8: ("MIDI 2", "M02")}
 
 
-def rhythm_page() -> Screen:
-    s = popup("Arp Fill: Rhythm", "Rhythm")
+def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False) -> Screen:
+    s = popup(title, "Rhythm")
     cursor = 4
     # the mod's step row: 16 cells a row, two rows for up to 32 steps
     cell_w, top, cell_h = 49, LIST_Y, 140
@@ -373,9 +402,22 @@ def rhythm_page() -> Screen:
     label(s, 1, "Length", str(len(CUSTOM_RHYTHM)))
     label(s, 2, "Step", str(cursor + 1))
     label(s, 3, "Level", "100%")
-    label(s, 4, "Instr", CUSTOM_INSTR[cursor][0] if cursor in CUSTOM_INSTR else "Default")
+    label(s, 4, "Instrument", CUSTOM_INSTR[cursor][0] if cursor in CUSTOM_INSTR else "Default")
     common_buttons(s, "Rhythm")
     s.frame(column_x(4), 423, COL - 1, 55)
+    if held:                                    # CE's Instrument popup (InterfacePopups::showInstruments)
+        rows = ["Default"] + [f"Synth {n} (ACD)" for n in (1, 2, 3)] + [f"{n}. {t}" for n, t in SAMPLES] \
+            + [f"{50 + n}. MIDI Channel {n}" for n in range(1, 17)]
+        s.rect(601, 0, 199, 480, GREY_0A)
+        s.rect(601, 0, 199, 28, WHITE)
+        s.text(620, 14, "Instruments", 4, BLACK)
+        boxes = s.new_list(601, 30, 198, 390, [""] * len(rows), selected=len(rows) - 15, lines=14,
+                           start=len(rows) - 15 - 6)
+        for n, (_, by, _, bh) in enumerate(boxes):
+            s.text(613, by + bh / 2, rows[len(rows) - 15 - 6 + n], 1, WHITE, kind="val")
+        s.mark(604, 3, 192, 420)
+        s.mark(2, 427, 596, 50)
+        return s
     mark_page(s)
     return s
 
@@ -397,7 +439,7 @@ def pattern_page() -> Screen:
     s.rect(1, 425, 797, 54, GREY_0A)
     s.bottom_bar()
     label(s, 0, "Root", note_name(EXAMPLE.root))
-    label(s, 1, "Chords", EXAMPLE_NAME)
+    label(s, 1, "Progression", EXAMPLE_NAME)
     label(s, 2, "Time", EXAMPLE.time, kind2="lbl")
     label(s, 3, "Gate", f"{EXAMPLE.gate}%")
     label(s, 4, "Order", EXAMPLE.order, kind2="lbl")
@@ -430,29 +472,36 @@ def per_bar_after() -> Screen:
 def main() -> None:
     write("arpfill-button.svg", button_screen(),
           "Page 3 of the Pattern screen's bottom bar with Humanize, Copy to New, Trk Len, Visual and Arp Fill")
-    write("arpfill-notes.svg", notes_page(),
-          "Arp Fill's Notes page: Root A3, Scale Minor, Chords Verse (saved on the card), Octaves 1, Order Up-Down")
-    write("arpfill-timing.svg", timing_page("1/16", "Arp Fill: Timing"),
-          "Arp Fill's Timing page: Time 1/16, Gate 50%, Velocity 80, Rhythm Straight, Place Exact")
-    write("arpfill-perbar.svg", timing_page("5/bar", "Arp Fill: Timing, 5/bar"),
-          "Arp Fill's Timing page with Time 5/bar, from the list's notes-per-bar part")
-    write("arpfill-tnames.svg", timing_page("3/16", "Arp Fill: Timing, triplet and dotted names", alt=True),
-          "Arp Fill's Timing page with Time names set to Triplet, dotted: 3/16 shows as 1/8D")
+    write("arpfill-key.svg", key_page("1/16", "Arp Fill: Key & Timing"),
+          "Arp Fill's Key & Timing page: Root A3, Scale Minor, Time 1/16, Gate 50%, Velocity 80")
+    write("arpfill-perbar.svg", key_page("5/bar", "Arp Fill: Key & Timing, 5/bar"),
+          "Arp Fill's Key & Timing page with Time 5/bar, from the list's notes-per-bar part")
+    write("arpfill-tnames.svg", key_page("3/16", "Arp Fill: Key & Timing, triplet and dotted names", alt=True),
+          "Arp Fill's Key & Timing page with Time names set to Triplet, dotted: 3/16 shows as 1/8D")
     write("arpfill-chords.svg", chords_page(),
-          "Arp Fill's Chords page: four chords of 16, 8, 8 and 32 steps, chord 2 selected: VI, Triad, 1st, 8 steps")
-    write("arpfill-chordarp.svg", chord_arp_page(),
-          "Arp Fill's Chord Arp page: chord 4 selected, Order Down, Start on its 2nd note")
+          "Arp Fill's Chords page: Progression Verse (saved on the card), four chords, chord 2 selected, 8 steps")
+    write("arpfill-editchord.svg", edit_page("Arp Fill: Edit Chord", False),
+          "Arp Fill's Edit Chord page: chord 2, degree VI, Triad, 1st inversion, and its notes")
+    write("arpfill-editnotes.svg", edit_page("Arp Fill: Edit Chord, Notes", True),
+          "Arp Fill's Edit Chord page with Notes selected: G4 added with its pad, the chord reads Custom")
+    write("arpfill-order.svg", order_page("Arp Fill: Note Order, All", None),
+          "Arp Fill's Note Order page on All: Order Up-Down, Octaves 1")
+    write("arpfill-orderchord.svg", order_page("Arp Fill: Note Order, one chord", 3),
+          "Arp Fill's Note Order page on chord 4: Order Down, Start on its 2nd note")
     write("arpfill-rhythm.svg", rhythm_page(),
           "Arp Fill's Rhythm page: a 16-step Custom rhythm with hits, rests and ties, step 5 selected")
+    write("arpfill-instruments.svg", rhythm_page("Arp Fill: Rhythm, the instrument list", held=True),
+          "Arp Fill's Rhythm page with the Instrument button held: the instrument list, on MIDI channel 2")
     write("arpfill-library.svg", library_page(),
-          "Arp Fill's Library page: the progressions and rhythms saved on the card")
+          "Arp Fill's Library page: the progressions saved on the card, Verse selected")
     write("arpfill-pattern.svg", pattern_page(),
           "Arp Fill's Pattern page while the pattern plays: the arp written in track 1, the settings below")
     write("arpfill-after.svg", per_bar_after(),
           "After Fill with Time 5/bar: five notes in 16 steps, placed with Micro-move, ended with OFF")
     write("arpfill-bar.svg", config_screen("Arp Fill: Project Settings", 0, "Arp Fill",
-                                           ["Bar length", "Rests and ties"], ["Metronome", "Mute note"], 0),
-          "Config, Project Settings, Arp Fill: Bar length Metronome, Rests and ties Mute note")
+                                           ["Bar length", "Rests and ties", "Note placement"],
+                                           ["Metronome", "Mute note", "Exact"], 0),
+          "Config, Project Settings, Arp Fill: Bar length Metronome, Rests and ties Mute note, Note placement Exact")
     write("arpfill-names.svg", config_screen("Arp Fill: Config, Mods", 6, "Arp Fill", ["Arp Fill", "Time names"],
                                              ["On", "Fractions"], 1),
           "Config, Mods, Arp Fill: the switch for new projects, and Time names Fractions")

@@ -1,10 +1,11 @@
 # Modular-Trackular mods. SPDX-License-Identifier: MIT
-"""Every button of the Tracker+ on every page of Arp Fill, tapped and held, in the boot rig.
+"""Every button of the Tracker+, and three of its pads, on every page of Arp Fill, tapped and held, in the
+boot rig.
 
 On the unit (arpfill-diag13) holding FX1 on the Pattern page opened CE's own Fill over Arp Fill, and Arp
 Fill couldn't be opened again until power-off (docs/mt/PAST_FAILURES.md). The other rigs only tapped the
 keys Arp Fill uses. Here each press starts from the same memory and card: Arp Fill open on one page, or with
-one of its questions up, the pattern stopped or playing. After it:
+one of its questions up, the note list picked or a held list open, the pattern stopped or playing. After it:
 
 1. Arp Fill is either open on the Pattern screen (its flag, CE's fillState 2, its title, its labels and
    its buttons) or closed (the flag, fillState, no dots, no border). Never one without the other.
@@ -29,20 +30,27 @@ import test_arpfill_screen as screen  # noqa: E402
 from machine import MAPS, MT_VALUES, STUB_BASE  # noqa: E402
 from test_arpfill_screen import BORDER_BLUE, BORDER_EDGES, BUTTON, DELETE, PATTERN, REC, SHIFT, SONG, labels, right_title  # noqa: E402
 
-PAGES = ("Notes", "Timing", "Chords", "Chord Arp", "Rhythm", "Library", "Pattern")
-DIALOGS = ("the name keyboard", "the delete question")      # on Library
+PAGES = screen.TITLES
+# More places than the pages: two questions on Library, Edit Chord with the frame on Notes, where the pads
+# and Delete change the chord, and Rhythm with the instrument list held open
+DIALOGS = ("the name keyboard", "the delete question", "Edit Chord, Notes picked", "Rhythm, the instrument list held")
+DIALOG_PAGE = (screen.LIBRARY, screen.LIBRARY, screen.EDIT, screen.RHYTHM)
+NOTES_PICKED, LIST_HELD = 3, 4
 # The keys as printed on the unit. 20 is FX1: it runs functFx1 and opens "Fill Fx 1", whatever CE's
 # interfaceButtonFx1 (21) is called.
 KEYS = {0: "Button 1", 1: "Button 2", 2: "Button 3", 3: "Button 4", 4: "Button 5", 5: "Button 6", 6: "Button 7",
         7: "Button 8", 8: "Instrument Parameters", 9: "Performance", 10: "File", 11: "Config", 12: "Master",
         13: "Sample Loader", 14: "Sample Playback", 15: "Sample Editor", 16: "Sample Recorder", 17: "Song",
         18: "Note", 19: "Instrument", 20: "FX1", 21: "FX2", 22: "Pattern", 23: "Play", 24: "Copy", 25: "Insert",
-        26: "Up", 27: "Delete", 28: "Rec", 29: "Shift", 30: "Left", 31: "Down", 32: "Right"}
+        26: "Up", 27: "Delete", 28: "Rec", 29: "Shift", 30: "Left", 31: "Down", 32: "Right",
+        100: "Pad 1", 120: "Pad 21", 147: "Pad 48"}
+PADS = 100                                                 # KEYS from here on are pads
 PLAY, CANCEL, FILL = 23, 6, 7
 STOPS = "This action will stop the pattern."               # CE's own question, Arp Fill or not
 DOWN, INSERT = 31, 25
 TYPES = {0, 25, 26, 27, 30, 31, 32}     # Enter, Insert, Up, Delete, Left, Down, Right: on the name keyboard
-SELECTS = {0, 1, 2, 3, 4, 5, 6, 7, 26, 30, 31, 32}      # the eight under the screen, Up, Left, Down, Right
+PAD_TYPES = {100: "1", 120: "o", 147: " "}                  # and the pads: mtKeyboardManager's valueMapPads, smallKeyboard
+SELECTS = {0, 1, 2, 3, 4, 5, 6, 7, 19, 26, 30, 31, 32}  # the eight under the screen, Instrument, the arrows
 ARP_FILL = 2                               # its button on the Pattern screen's page 3 in this project
 # cPatternEditor's fields, from the build's DWARF (checked below: fillState reads 2 with Arp Fill open)
 EDIT_MODE, FILL_STATE, TP_POPUP_MODE = 20, 344, 4587
@@ -129,6 +137,13 @@ class Keys:
     def pattern(self) -> bytes:
         return bytes(self.m.read(self.m.r32(self.current) + TRACKS_AT, PATTERN_SIZE - TRACKS_AT))
 
+    def name(self) -> str:
+        """What's typed on CE's name keyboard"""
+        m = self.m
+        kb = next(s.addr for n, s in self.u.r.syms.items() if n.endswith("15keyboardManagerE"))
+        at = m.call(m.addr("_ZN17mtKeyboardManager7getNameEv"), kb)
+        return bytes(m.read(at, 33)).split(b"\0")[0].decode("latin-1")
+
     def module(self) -> str:
         return self.modules.get(self.m.r32(self.interface + ON_SCREEN_MODULE), "?")
 
@@ -138,11 +153,26 @@ class Keys:
                 m.r8(self.tracker_pattern + TP_POPUP_MODE), m.call(self.step_popup, self.popups) & 0xFF)
 
     def tap(self, b: int, shift: bool = False) -> None:
-        self.u.press(b, shift)
+        if b < PADS:
+            self.u.press(b, shift)
+            return
+        if shift:
+            self.u.r.press(SHIFT)
+            self.u.loops(1)
+        self.u.pad(b - PADS)
+        if shift:
+            self.u.r.release(SHIFT)
+            self.u.loops(3)
 
     def hold(self, b: int) -> None:
         """Held 0.75 s: past the step popups' 180 and 500 ms, with the repeats Keys sends from 333 ms on"""
         r, u = self.u.r, self.u
+        if b >= PADS:
+            self.m.call(self.m.addr("_Z9onPadPushh"), b - PADS, max_insns=300_000_000)
+            u.loops(250)
+            self.m.call(self.m.addr("_Z12onPadReleaseh"), b - PADS, max_insns=300_000_000)
+            u.loops(8)
+            return
         r.press(b)
         u.loops(115)
         for _ in range(3):
@@ -175,8 +205,17 @@ class Keys:
 
 
 def ask(k: Keys, dialog: int) -> None:
-    """On Library: 1 the name keyboard with a letter typed, 2 the delete question about a saved name"""
-    k.tap(BUTTON[1])                    # Save, beside Chords
+    """On Library: 1 the name keyboard with a letter typed, 2 the delete question about a saved name.
+    On Edit Chord: 3 the frame on Notes. On Rhythm: 4 the instrument list, its button still down"""
+    if dialog == NOTES_PICKED:
+        k.tap(BUTTON[4])
+        check(k.m.r8(k.column) == 4, "the frame is on Notes")
+        return
+    if dialog == LIST_HELD:
+        k.u.hold(BUTTON[4])
+        check("  Instruments" in k.u.r.shoot().strings(), "the instrument list is open")
+        return
+    k.tap(BUTTON[3])                    # Save
     k.tap(DOWN)                         # from the name to the keys
     k.tap(INSERT)                       # types one: CE takes no empty name
     if dialog == 2:
@@ -216,10 +255,12 @@ def what_page(frame) -> str:
 
 
 class Case:
-    def __init__(self, k: Keys, place: str, original: bytes, playing: bool, page: int, dialog: int, start):
+    def __init__(self, k: Keys, place: str, original: bytes, playing: bool, page: int, dialog: int, start,
+                 held: bool = False):
         self.k, self.place, self.original, self.playing = k, place, original, playing
         self.page, self.dialog, self.labels = page, dialog, labels(start)
-        self.picture = start
+        self.picture = start                                    # held: with the list's button let go again
+        self.held = held
         self.column = k.m.r8(k.column)                          # the one with the red frame
 
     def run(self, snap: Snapshot, key: int, how: str, shots: Path | None) -> str:
@@ -227,10 +268,14 @@ class Case:
         snap.restore()
         name = f"{self.place}, {'Shift + ' if how == 'shift' else ''}{KEYS[key]} {'held' if how == 'hold' else 'tapped'}"
         preview = k.pattern()
+        typed = k.name() if self.dialog == 1 else ""
         done = "?"
         try:
             k.hold(key) if how == "hold" else k.tap(key, how == "shift")
             k.settle()
+            if self.held and BUTTON[4] in k.u.r.held:           # not if the press was the same button's
+                k.u.let_go(BUTTON[4])
+                k.settle()
             opened, fill, edit, popup, step = k.state()
             frame = k.u.r.shoot()
             if shots:
@@ -260,6 +305,11 @@ class Case:
                     check(key in SELECTS, f"{name}: only the buttons under the page and the arrows move the frame")
                 # the pattern view moves while it plays; everywhere else the picture must be the same one
                 moves = page == len(PAGES) - 1 and (self.playing or key == PLAY)
+                if dialog == self.dialog == 1 and key in PAD_TYPES:     # once, held or with Shift too
+                    check(k.name() == typed + PAD_TYPES[key], f"{name}: types its character",
+                          f"{typed!r} became {k.name()!r}")
+                    check(not same_picture(frame, self.picture), f"{name}: the typed character shows")
+                    done = "types on the name keyboard"
                 if done == "nothing" and dialog == 1 and key in TYPES and not same_picture(frame, self.picture):
                     done = "works the name keyboard"
                 if done == "nothing" and not moves:
@@ -582,7 +632,8 @@ def main() -> int:
     for at in (int(x) for x in args.pages.split(",")):
         for state in args.states.split(","):
             base.restore()
-            page = at if at < len(PAGES) else PAGES.index("Library")
+            page = at if at < len(PAGES) else DIALOG_PAGE[at - len(PAGES)]
+            held = at - len(PAGES) + 1 == LIST_HELD
             check(k.to_page(page), f"to {PAGES[page]}")
             if at >= len(PAGES):
                 ask(k, at - len(PAGES) + 1)
@@ -591,8 +642,11 @@ def main() -> int:
             k.settle()
             k.popup_mode[page] = k.state()[3]
             place = (PAGES[page] if at < len(PAGES) else DIALOGS[at - len(PAGES)]) + (", playing" if state == "playing" else "")
-            case = Case(k, place, original, state == "playing", page, k.m.r8(k.dialog), k.u.r.shoot())
             snap = Snapshot(k.u)
+            if held:
+                k.u.let_go(BUTTON[4])
+                k.settle()
+            case = Case(k, place, original, state == "playing", page, k.m.r8(k.dialog), k.u.r.shoot(), held)
             for key in keys:
                 for how in args.how.split(","):
                     if how == "shift" and key == SHIFT:

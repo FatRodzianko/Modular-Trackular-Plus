@@ -26,17 +26,28 @@ namespace
 constexpr uint8_t kMicro = 48; // microsteps a step
 
 // Chord types stacked in the scale: offsets in the scale from the chord's degree
-constexpr uint8_t kStack[kScaleTypes][6] = {
+constexpr uint8_t kStack[kScaleTypes][kMaxNotes] = {
     { 0, 2, 4 },       // Triad
     { 0, 2, 4, 6 },    // 7th
     { 0, 2, 4, 6, 8 }, // 9th
     { 0, 2, 4, 5 },    // 6th
-    { 0, 1, 4 },       // Sus2
-    { 0, 3, 4 },       // Sus4
+    {},                // was Sus2
+    {},                // was Sus4
     { 0, 4 },          // Power
 };
-constexpr uint8_t kStackCount[kScaleTypes] = { 3, 4, 5, 4, 3, 3, 2 };
-const char* const kTypeNames[kScaleTypes] = { "Triad", "7th", "9th", "6th", "Sus2", "Sus4", "Power" };
+constexpr uint8_t kStackCount[kScaleTypes] = { 3, 4, 5, 4, 0, 0, 2 };
+constexpr uint8_t kOldSus2 = 4;
+constexpr uint8_t kOldSus4 = 5;
+// The shapes' names, as CE's help gives them for the MIDI Chord FX's values (chordDefName has the numbers).
+// 47A and 47B are by their usual names: CE's help calls them Maj7 and MajMaj7.
+const char* const kTypeNames[kTypes] = {
+    "Triad",   "7th",      "9th",  "6th",  "Sus2",   "Sus4",  "Power",                 // the scale's
+    "Sus2",    "Sus2#5",   "Dim",  "Min",  "Maj",    "Aug",   "Sus4",     "Stack 4",   // 27 28 36 37 47 48 57 5A
+    "Open4",   "Sus#4",    "Open5", "OpenSus2", "6sus2", "Sus2b7", "Sus2maj7", "Dim7", // 5C 67 7C 7E 279 27A 27B 369
+    "m7b5",    "m(b6)",    "Min6", "Min7", "mMaj7",  "Maj6",  "Dom7",     "Maj7",      // 36A 378 379 37A 37B 479 47A 47B
+    "Aug add6", "Aug7",    "AugMaj7", "7sus4", "Sus4maj7",                              // 489 48A 48B 57A 57B
+    "Custom"
+};
 
 const char* const kOrderNames[kOrders + 1] = { "Same", "Up", "Down", "Up-Down", "Down-Up", "Converge", "Diverge",
                                                "Random" };
@@ -65,7 +76,9 @@ struct Preset
     uint8_t count;
     PresetChord chord[kMaxChords];
 };
-constexpr uint8_t kT = 0, k7 = 1;
+constexpr uint8_t kT = 0, k7 = 1, kMaj = 11, kDom7 = 29; // the scale's Triad and 7th; CE's Maj and Dom7, the same in any scale
+// Degrees of whatever Scale is set. First those best known in a major key, then in a minor one; the last
+// group is mostly from electronic music. Where each is from: docs/mt/ARPFILL_PLAN.md 5.5.
 const Preset kPresets[kProgressions] = {
     { "1", 1, { { 1, kT, 2 } } },
     { "1-5-6-4", 4, { { 1, kT, 2 }, { 5, kT, 2 }, { 6, kT, 2 }, { 4, kT, 2 } } },
@@ -73,18 +86,29 @@ const Preset kPresets[kProgressions] = {
     { "6-4-1-5", 4, { { 6, kT, 2 }, { 4, kT, 2 }, { 1, kT, 2 }, { 5, kT, 2 } } },
     { "1-4-5-4", 4, { { 1, kT, 2 }, { 4, kT, 2 }, { 5, kT, 2 }, { 4, kT, 2 } } },
     { "1-4-6-5", 4, { { 1, kT, 2 }, { 4, kT, 2 }, { 6, kT, 2 }, { 5, kT, 2 } } },
-    { "2-5-1", 3, { { 2, k7, 2 }, { 5, k7, 2 }, { 1, k7, 4 } } },
-    { "1-6-2-5", 4, { { 1, kT, 2 }, { 6, kT, 2 }, { 2, kT, 2 }, { 5, kT, 2 } } },
-    { "1-6-3-7", 4, { { 1, kT, 2 }, { 6, kT, 2 }, { 3, kT, 2 }, { 7, kT, 2 } } },
     { "1-4-5-1", 4, { { 1, kT, 2 }, { 4, kT, 2 }, { 5, kT, 2 }, { 1, kT, 2 } } },
-    { "1-7-6-7", 4, { { 1, kT, 2 }, { 7, kT, 2 }, { 6, kT, 2 }, { 7, kT, 2 } } },
+    { "1-6-2-5", 4, { { 1, kT, 2 }, { 6, kT, 2 }, { 2, kT, 2 }, { 5, kT, 2 } } },
+    { "2-5-1", 3, { { 2, k7, 2 }, { 5, k7, 2 }, { 1, k7, 4 } } },
     { "Canon",
       8,
       { { 1, kT, 1 }, { 5, kT, 1 }, { 6, kT, 1 }, { 3, kT, 1 }, { 4, kT, 1 }, { 1, kT, 1 }, { 4, kT, 1 },
         { 5, kT, 1 } } },
     { "Blues 12",
       7,
-      { { 1, k7, 8 }, { 4, k7, 4 }, { 1, k7, 4 }, { 5, k7, 2 }, { 4, k7, 2 }, { 1, k7, 2 }, { 5, k7, 2 } } },
+      { { 1, kDom7, 8 }, { 4, kDom7, 4 }, { 1, kDom7, 4 }, { 5, kDom7, 2 }, { 4, kDom7, 2 }, { 1, kDom7, 2 }, { 5, kDom7, 2 } } },
+    { "1-6-3-7", 4, { { 1, kT, 2 }, { 6, kT, 2 }, { 3, kT, 2 }, { 7, kT, 2 } } },
+    { "1-7-6-7", 4, { { 1, kT, 2 }, { 7, kT, 2 }, { 6, kT, 2 }, { 7, kT, 2 } } },
+    { "1-7-6-5", 4, { { 1, kT, 2 }, { 7, kT, 2 }, { 6, kT, 2 }, { 5, kMaj, 2 } } },
+    { "1-5-6-7", 4, { { 1, kT, 2 }, { 5, kT, 2 }, { 6, kT, 2 }, { 7, kT, 2 } } },
+    { "1-5-4-7", 4, { { 1, kT, 2 }, { 5, kT, 2 }, { 4, kT, 2 }, { 7, kT, 2 } } },
+    { "1-3-7-6", 4, { { 1, kT, 2 }, { 3, kT, 2 }, { 7, kT, 2 }, { 6, kT, 2 } } },
+    { "6-7-1", 3, { { 6, kT, 2 }, { 7, kT, 2 }, { 1, kT, 4 } } },
+    { "1-6-4", 3, { { 1, kT, 2 }, { 6, kT, 2 }, { 4, kT, 4 } } },
+    { "6-1-7-5", 4, { { 6, kT, 2 }, { 1, k7, 2 }, { 7, kT, 2 }, { 5, kT, 2 } } },
+    { "1-3-5-4", 4, { { 1, k7, 2 }, { 3, kT, 2 }, { 5, k7, 2 }, { 4, kMaj, 2 } } },
+    { "1-5-4", 3, { { 1, k7, 2 }, { 5, k7, 2 }, { 4, k7, 4 } } },
+    { "4-6-1", 3, { { 4, k7, 2 }, { 6, k7, 2 }, { 1, k7, 4 } } },
+    { "6-5", 2, { { 6, k7, 4 }, { 5, k7, 4 } } },
 };
 
 // The ready-made rhythms: levels as text, x = 100, - = rest, _ = tie, digits 1-9 = 10-90 %
@@ -156,6 +180,30 @@ void sortUp(int16_t* v, uint8_t n)
     }
 }
 
+// Low to high, none twice. Returns how many are left.
+uint8_t tidy(int16_t* v, uint8_t n)
+{
+    sortUp(v, n);
+    uint8_t kept = 0;
+    for (uint8_t i = 0; i < n; i++)
+    {
+        if (kept == 0 || v[i] != v[kept - 1])
+        {
+            v[kept++] = v[i];
+        }
+    }
+    return kept;
+}
+
+// The note a chord's degree stands on
+int16_t degreeNote(uint8_t root, uint8_t scale, uint8_t degree)
+{
+    uint8_t steps[12];
+    const uint8_t n = scaleSteps(scaleDef[scale <= MAX_SCALE ? scale : 0], steps);
+    const uint8_t d = degree >= 1 ? degree - 1 : 0;
+    return static_cast<int16_t>(root + steps[d % n] + 12 * (d / n));
+}
+
 uint8_t chordOrder(const Settings& s, const Chord& c)
 {
     return c.order == 0 ? s.order : static_cast<uint8_t>(c.order - 1);
@@ -200,17 +248,29 @@ uint8_t chordTones(uint8_t root, uint8_t scale, const Chord& chord, int16_t* out
             out[count++] = static_cast<int16_t>(root + steps[j % n] + 12 * (j / n));
         }
     }
+    else if (chord.type >= kOwnType)
+    {
+        const int16_t base = degreeNote(root, scale, chord.degree);
+        for (uint8_t i = 0; i < kMaxNotes && chord.own[i] != kNoOwn; i++)
+        {
+            out[count++] = static_cast<int16_t>(base + chord.own[i]);
+        }
+    }
     else
     {
-        int16_t base = static_cast<int16_t>(root + steps[degree % n] + 12 * (degree / n));
+        const int16_t base = degreeNote(root, scale, chord.degree);
         uint16_t shape = chordDef[chord.type - kScaleTypes + 1];
-        for (uint8_t i = 0; i < 16 && count < 6; i++)
+        for (uint8_t i = 0; i < 16 && count < kMaxNotes; i++)
         {
             if (shape >> i & 1)
             {
                 out[count++] = static_cast<int16_t>(base + i);
             }
         }
+    }
+    if (count == 0) // clamp() leaves no such chord
+    {
+        out[count++] = degreeNote(root, scale, chord.degree);
     }
     uint8_t inv = chord.inversion < count ? chord.inversion : static_cast<uint8_t>(count - 1);
     for (uint8_t k = 0; k < inv; k++) // the lowest note goes up an octave
@@ -229,7 +289,7 @@ uint8_t chordTones(uint8_t root, uint8_t scale, const Chord& chord, int16_t* out
             out[i] = static_cast<int16_t>(out[i] - 12);
         }
     }
-    return count;
+    return tidy(out, count);
 }
 
 uint8_t cycle(const int16_t* tones, uint8_t count, uint8_t octaves, uint8_t order, int8_t* out)
@@ -243,7 +303,7 @@ uint8_t cycle(const int16_t* tones, uint8_t count, uint8_t octaves, uint8_t orde
             notes[n++] = static_cast<int16_t>(tones[i] + 12 * o);
         }
     }
-    sortUp(notes, n);
+    n = tidy(notes, n); // a chord wider than an octave meets itself an octave up
     uint8_t len = 0;
     switch (order)
     {
@@ -428,7 +488,7 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
             idx = 0;
         }
         const Chord& ch = s.chord[c];
-        int16_t tones[6];
+        int16_t tones[kMaxNotes];
         uint8_t toneCount = chordTones(s.root, s.scale, ch, tones);
         int8_t seq[kMaxCycle];
         uint8_t order = chordOrder(s, ch);
@@ -634,11 +694,26 @@ const char* orderName(uint8_t order)
 
 const char* typeName(uint8_t type)
 {
-    if (type < kScaleTypes)
+    return type < kTypes ? kTypeNames[type] : "";
+}
+
+uint8_t typeAt(uint8_t row)
+{
+    if (row == 0 || row >= kTypeRows)
     {
-        return kTypeNames[type];
+        return kOwnType;
     }
-    return type < kTypes ? chordDefName[type - kScaleTypes + 1] : "";
+    const uint8_t type = row - 1; // Triad, 7th, 9th, 6th, then past the two that are gone
+    return type < kOldSus2 ? type : static_cast<uint8_t>(type + 2);
+}
+
+uint8_t typeRow(uint8_t type)
+{
+    if (type >= kOwnType)
+    {
+        return 0;
+    }
+    return static_cast<uint8_t>(type < kOldSus2 ? type + 1 : type - 1);
 }
 
 // ---- edits -------------------------------------------------------------------------------------
@@ -671,6 +746,90 @@ bool deleteChord(Settings& s, uint8_t i)
     }
     s.chordCount--;
     s.chord[s.chordCount] = Chord{};
+    s.chords = kCustom;
+    return true;
+}
+
+namespace
+{
+
+// The chord's notes as it plays them now become its own, and it stands in Root inversion on them.
+void takeNotes(const Settings& s, Chord& c, const int16_t* notes, uint8_t count)
+{
+    const int16_t base = degreeNote(s.root, s.scale, c.degree);
+    for (uint8_t i = 0; i < kMaxNotes; i++)
+    {
+        int16_t from = i < count ? static_cast<int16_t>(notes[i] - base) : static_cast<int16_t>(kNoOwn);
+        while (i < count && (from < -127 || from > 127)) // a Root at the very top, and a note at the bottom
+        {
+            from = static_cast<int16_t>(from + (from < 0 ? 12 : -12));
+        }
+        c.own[i] = static_cast<int8_t>(from);
+    }
+    c.type = kOwnType;
+    c.inversion = 0;
+}
+
+} // namespace
+
+void setType(Settings& s, uint8_t i, uint8_t type)
+{
+    if (i >= s.chordCount || type >= kTypes)
+    {
+        return;
+    }
+    Chord& c = s.chord[i];
+    if (type != kOwnType || c.type == kOwnType)
+    {
+        c.type = type;
+        return;
+    }
+    if (c.own[0] != kNoOwn)
+    {
+        c.type = kOwnType;
+        c.inversion = 0;
+        return;
+    }
+    int16_t notes[kMaxNotes];
+    takeNotes(s, c, notes, chordTones(s.root, s.scale, c, notes));
+}
+
+bool toggleNote(Settings& s, uint8_t i, int16_t note)
+{
+    if (i >= s.chordCount)
+    {
+        return false;
+    }
+    Chord& c = s.chord[i];
+    int16_t notes[kMaxNotes + 1];
+    uint8_t count = chordTones(s.root, s.scale, c, notes);
+    uint8_t at = 0;
+    while (at < count && notes[at] != note)
+    {
+        at++;
+    }
+    if (at < count)
+    {
+        if (count == 1)
+        {
+            return false;
+        }
+        count--;
+        for (uint8_t k = at; k < count; k++)
+        {
+            notes[k] = notes[k + 1];
+        }
+    }
+    else
+    {
+        if (count >= kMaxNotes)
+        {
+            return false;
+        }
+        notes[count++] = note;
+        sortUp(notes, count);
+    }
+    takeNotes(s, c, notes, count);
     s.chords = kCustom;
     return true;
 }
@@ -745,7 +904,29 @@ void clamp(Settings& s)
         {
             c.degree = 1;
         }
-        if (c.type >= kTypes)
+        if (c.type == kOldSus2)
+        {
+            c.type = kScaleTypes; // CE's 27
+        }
+        else if (c.type == kOldSus4)
+        {
+            c.type = kScaleTypes + 6; // CE's 57
+        }
+        int16_t own[kMaxNotes];
+        uint8_t count = 0;
+        for (int8_t n : c.own)
+        {
+            if (n != kNoOwn)
+            {
+                own[count++] = n;
+            }
+        }
+        count = tidy(own, count);
+        for (uint8_t i = 0; i < kMaxNotes; i++)
+        {
+            c.own[i] = i < count ? static_cast<int8_t>(own[i]) : kNoOwn;
+        }
+        if (c.type >= kTypes || (c.type == kOwnType && count == 0))
         {
             c.type = 0;
         }
@@ -804,6 +985,7 @@ namespace
 constexpr char kChordsMagic[] = "AFC1";
 constexpr char kRhythmMagic[] = "AFR1";
 constexpr uint8_t kFileVersion = 1;
+constexpr uint8_t kChordsFileVersion = 2; // with own notes
 
 uint8_t* putChords(const Settings& s, uint8_t* p)
 {
@@ -835,6 +1017,26 @@ const uint8_t* getChords(Settings& s, const uint8_t* p)
     return p;
 }
 
+// The chords' own notes, after everything an older record or file has
+uint8_t* putOwn(const Settings& s, uint8_t* p)
+{
+    for (const Chord& c : s.chord)
+    {
+        memcpy(p, c.own, kMaxNotes);
+        p += kMaxNotes;
+    }
+    return p;
+}
+
+void getOwn(Settings& s, const uint8_t* p)
+{
+    for (Chord& c : s.chord)
+    {
+        memcpy(c.own, p, kMaxNotes);
+        p += kMaxNotes;
+    }
+}
+
 uint8_t* putRhythm(const Settings& s, uint8_t* p)
 {
     *p++ = s.rhythmLength;
@@ -853,6 +1055,16 @@ const uint8_t* getRhythm(Settings& s, const uint8_t* p)
     return p + kMaxRhythm;
 }
 
+// The record's number for a saved progression, so the ready-made list can grow at its end
+constexpr uint8_t kSavedInRecord = 0xFF;
+
+// Records without chords' own notes have the first list's numbers: Custom, 13 ready-made, then saved
+uint8_t oldProgression(uint8_t n)
+{
+    constexpr uint8_t kNow[] = { 0, 1, 2, 3, 4, 5, 6, 9, 8, 12, 7, 13, 10, 11, kSavedProgression };
+    return n < sizeof(kNow) ? kNow[n] : kCustom;
+}
+
 } // namespace
 
 size_t encode(const Settings& s, uint8_t* out)
@@ -860,7 +1072,7 @@ size_t encode(const Settings& s, uint8_t* out)
     uint8_t* p = out;
     *p++ = s.root;
     *p++ = s.scale;
-    *p++ = s.chords;
+    *p++ = s.chords == kSavedProgression ? kSavedInRecord : s.chords;
     *p++ = s.octaves;
     *p++ = s.order;
     *p++ = s.time;
@@ -879,12 +1091,14 @@ size_t encode(const Settings& s, uint8_t* out)
     memcpy(p, s.rhythmName, kNameSize - 1);
     p += kNameSize - 1;
     *p++ = s.rests;
+    p = putOwn(s, p);
     return static_cast<size_t>(p - out);
 }
 
 bool decode(const uint8_t* data, size_t length, Settings& s)
 {
-    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV2 && length != kRecordSizeV1))
+    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV3 && length != kRecordSizeV2 &&
+                            length != kRecordSizeV1))
     {
         return false;
     }
@@ -906,12 +1120,24 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     d.barLength = *p++;
     p = getChords(d, p);
     p = getRhythm(d, p);
-    const size_t nameLength = length == kRecordSize ? kNameSize - 1 : kOldNameLength;
+    const size_t nameLength = length >= kRecordSizeV3 ? kNameSize - 1 : kOldNameLength;
     memcpy(d.chordsName, p, nameLength); // d's names are all zeros, so a name that fills its place ends
     p += nameLength;
     memcpy(d.rhythmName, p, nameLength);
     p += nameLength;
     d.rests = length != kRecordSizeV1 ? *p : static_cast<uint8_t>(restsMute); // a record from before Rests and ties: Mute note
+    if (length == kRecordSize)
+    {
+        getOwn(d, p + 1);
+        if (d.chords >= kSavedProgression)
+        {
+            d.chords = d.chords == kSavedInRecord ? kSavedProgression : kCustom;
+        }
+    }
+    else
+    {
+        d.chords = oldProgression(d.chords);
+    }
     clamp(d);
     s = d;
     return true;
@@ -920,20 +1146,29 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
 size_t encodeChords(const Settings& s, uint8_t* out)
 {
     memcpy(out, kChordsMagic, 4);
-    out[4] = kFileVersion;
+    out[4] = kChordsFileVersion;
     out[5] = 0;
-    return static_cast<size_t>(putChords(s, out + 6) - out);
+    return static_cast<size_t>(putOwn(s, putChords(s, out + 6)) - out);
 }
 
 bool decodeChords(const uint8_t* data, size_t length, Settings& s)
 {
-    if (data == nullptr || length != kChordsFileSize || memcmp(data, kChordsMagic, 4) != 0 ||
-        data[4] != kFileVersion)
+    if (data == nullptr || (length != kChordsFileSize && length != kChordsFileSizeV1) ||
+        memcmp(data, kChordsMagic, 4) != 0 ||
+        data[4] != (length == kChordsFileSize ? kChordsFileVersion : kFileVersion))
     {
         return false;
     }
     Settings d = s;
-    getChords(d, data + 6);
+    for (Chord& c : d.chord)
+    {
+        c = Chord{};
+    }
+    const uint8_t* p = getChords(d, data + 6);
+    if (length == kChordsFileSize)
+    {
+        getOwn(d, p);
+    }
     clamp(d);
     for (uint8_t i = 0; i < kMaxChords; i++)
     {
@@ -994,17 +1229,38 @@ bool validName(const char* name)
 void degreeName(uint8_t root, uint8_t scale, const Chord& chord, char* out, size_t size)
 {
     static const char* const kNumerals[12] = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII" };
-    static const char* const kSuffix[kScaleTypes] = { "", "7", "9", "6", "sus2", "sus4", "5" };
+    static const char* const kSuffix[kScaleTypes] = { "", "7", "9", "6", "", "", "5" };
     if (out == nullptr || size == 0)
     {
         return;
     }
+    if (chord.type == kOwnType)
+    {
+        snprintf(out, size, "%s", kTypeNames[kOwnType]);
+        return;
+    }
     Chord triad;
     triad.degree = chord.degree;
-    int16_t tones[6];
+    int16_t tones[kMaxNotes];
     const uint8_t n = chordTones(root, scale, triad, tones);
-    const int third = n > 1 ? tones[1] - tones[0] : 4;
-    const int fifth = n > 2 ? tones[2] - tones[0] : 7;
+    int third = n > 1 ? tones[1] - tones[0] : 4;
+    int fifth = n > 2 ? tones[2] - tones[0] : 7;
+    if (chord.type >= kScaleTypes)
+    {
+        // one of CE's shapes: its own third and fifth. One without a third, such as Sus4, keeps the scale's
+        triad.type = chord.type;
+        const uint8_t count = chordTones(root, scale, triad, tones);
+        bool has[12] = {};
+        for (uint8_t i = 0; i < count; i++)
+        {
+            has[(tones[i] - tones[0]) % 12] = true;
+        }
+        if (has[3] || has[4])
+        {
+            third = has[4] ? 4 : 3;
+            fifth = has[7] ? 7 : has[6] && third == 3 ? 6 : has[8] && third == 4 ? 8 : 7;
+        }
+    }
     const uint8_t d = chord.degree >= 1 && chord.degree <= 12 ? chord.degree : 1;
     char name[8];
     snprintf(name, sizeof(name), "%s", kNumerals[d - 1]);
@@ -1031,6 +1287,8 @@ uint8_t timeNames = 0;
 const char* const kTimeNamesTexts[2] = { "Fractions", "Triplet, dotted" };
 
 const char* const kRestsTexts[2] = { "Mute note", "Move note" };
+
+const char* const kPlaceTexts[2] = { "Exact", "Snap" };
 
 const char* const kBarLengthTexts[kMaxBarLength + 1] = {
     "Metronome", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",

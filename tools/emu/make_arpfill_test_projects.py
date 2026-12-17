@@ -13,6 +13,8 @@ From a project (read only), writes into "<out folder>"/Projects:
   Arp Fill On in the project's mods.bin; no Arp Fill record, so its settings are the defaults.
 - "AF2 Lengths": the same with every pattern 0x10 steps, Variable Track Length On too, and track 1 of
   pattern 0x01 6 steps long (Trk Len 0x06).
+- "AF3 Chords": AF1 again under a name no card has had, so its settings are the defaults on a card that
+  still has AF1 with a fill's settings saved in it. For the pages of 2026-12-16.
 
 Each part's six macro values are the Init patch's (ACD: all 0, read on the rig through
 Synth::initSynthPartMacrosValues). The source project's would stay otherwise: CE resets them only when a
@@ -106,7 +108,8 @@ def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
-    for folder in make_all(Path(sys.argv[1]), Path(sys.argv[2])):
+    source, out = Path(sys.argv[1]), Path(sys.argv[2])
+    for folder in make_all(source, out) + [make(source, out, "AF3 Chords", 0x40, [(0, 1, switches(MOD_ARPFILL))])]:
         print(f"wrote {folder}")
     return 0
 
