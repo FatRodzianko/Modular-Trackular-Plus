@@ -14,6 +14,7 @@
 
 #include "config.h"
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstdio>
 #include <cstring>
 
@@ -32,7 +33,7 @@ constexpr int kOwnFile = -2;   // a choice: the slot's file, not listed now (mis
 constexpr int kSlotRow = -1;
 
 // a slot's choices, from the last choices() (main loop; written before it is read)
-__NOINIT(EXTERNAL_RAM) int choiceList[kMaxChoices];
+MT_SDRAM(int) choiceList[kMaxChoices];
 
 bool validPart(int part)
 {

@@ -9,6 +9,7 @@
 
 #ifndef MT_HOST_TEST
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 
 #include "Platform.h"
 #include "Tracker.h"
@@ -44,7 +45,7 @@ struct Job
 #ifdef MT_HOST_TEST
 Job job;
 #else
-__NOINIT(EXTERNAL_RAM) Job job;
+MT_SDRAM(Job) job;
 #endif
 
 constexpr char kPatternChanged[] = "Pattern changed - try again";
@@ -187,7 +188,7 @@ static_assert(PATTERN_INDEX_MIN == kFirstPattern && PATTERN_INDEX_MAX == kLastPa
 
 // The pattern as it was in RAM, written from here, so the interrupt switching patterns
 // during the write can't change what's written.
-__NOINIT(EXTERNAL_RAM) CePattern snapshot;
+MT_SDRAM(CePattern) snapshot;
 
 class CeSide : public Ce
 {

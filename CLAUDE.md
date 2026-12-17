@@ -38,7 +38,7 @@ Since CE's 9d6d10a, `cDisplay::buildControl` builds each control's display list 
 - A control's own list over 8 KB (`kFragmentWords`) is thrown away whole and draws nothing.
 - The lists of every control that exists, shown or hidden, share a 56 KB arena in SDRAM. A list that doesn't fit draws nothing.
 
-All three only add to `displayList::overflows`, which nothing shows; `lastMemoryUsed` is no longer set. Inside a control's `update()`, a coprocessor command with no MCU expansion is dropped (`displayList::droppedCommands`). The ones with an expansion are text, number, gradient, bitmap set-up and `API_BITMAP_ROTATE_270`. Draw with plain display-list words. The emulator rigs stub the `API_*` functions and count an upper bound per call; they don't run the MCU capture.
+All three only add to `displayList::overflows`, which nothing shows; `lastMemoryUsed` is no longer set. Inside a control's `update()`, a coprocessor command with no MCU expansion is dropped (`displayList::droppedCommands`). The ones with an expansion are text, number, gradient, bitmap set-up and `API_BITMAP_ROTATE_270`. Draw with plain display-list words. Most emulator rigs stub the `API_*` functions and count an upper bound per call; they don't run the MCU capture. `tools/emu/screen_rig.py` does: it draws the frames CE's display code sends in the boot rig, so a screen a mod changes can be checked as drawn, and after leaving and re-entering its screen (CE deletes a screen's controls when it's left; a handle kept from before points at another control).
 
 `controlStyle*` bits 0–29 are taken; only 30 and 31 are free.
 
@@ -48,7 +48,8 @@ Map and figures: `docs/mt/CE_FIRMWARE_MAP.md`. Run `python3 tools/mem_budget.py 
 
 - State the audio interrupt touches per sample or per step: DTCM, and keep it small.
 - Hot audio code: ITCM (`AUDIO_CORE_RAM`). About 40 KB is free since CE's cc53303 (the map's section 15), and CE keeps moving its own audio code there, so pick the inner loops.
-- Tables for the main loop: SDRAM with `__NOINIT(EXTERNAL_RAM)`. Startup doesn't zero it, so the owner must. Mod builds have 1 MiB for this, taken from `SAMPLE_MEMORY_SIZE`; don't lower that further without asking.
+- Tables for the main loop: SDRAM, declared with `MT_SDRAM(Type) name;` (`core/mods/modsSdram.h`). Startup doesn't zero it, so the owner must. Mod builds have 1 MiB for this, taken from `SAMPLE_MEMORY_SIZE`; don't lower that further without asking.
+- Nothing may touch SDRAM before `main`: it works only after `main`'s `SEMC_Init`, as the boot header has no DCD. A global there whose type has a constructor or default member values gets a static constructor, and that hangs the unit at boot on a white screen (Arp Fill 1.0's first image). `MT_SDRAM` refuses such a type at compile time; keep raw bytes and set them in the owner's init. `tools/emu/test_static_init.py` checks the image.
 - Constants: flash.
 - OCRAM is CE's, and mods stay out. Mods don't use the heap: after boot a failed malloc hangs the unit.
 

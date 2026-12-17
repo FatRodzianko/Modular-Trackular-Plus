@@ -12,6 +12,7 @@
 #include "masterfx.h" // MT:
 #include "mods.h"     // MT:
 #include "pnemqol.h"  // MT:
+#include "arpfill.h"  // MT:
 #include "swing.h"    // MT:
 
 #include <array>
@@ -81,6 +82,15 @@ cMenuItem melMaxTracks(menuProject, "Max tracks", maxTracksDesc, menuTypeItemLis
 
 #if MT_MODS // MT: Project Settings -> Mods: one Off/On item per mod for this project, then where the defaults are
 cMenuGroup menuProjectMods(menuProject, "Mods");
+
+#if MT_HAS_ARPFILL
+const char projectArpfillDesc[] = { "Arp Fill for this project: a button on the Pattern screen's third page "
+                                    "that fills the track or selection with an arpeggio of a chord "
+                                    "progression, previewed as you set it. " };
+const strItemTypeListTextWithAction projectArpfillSetup{
+    &mods::switches[static_cast<size_t>(mods::Mod::arpfill)], 2, onOffStateTexts, mods::projectSwitchChanged };
+cMenuItem melProjectArpfill(menuProjectMods, "Arp Fill", projectArpfillDesc, menuTypeItemListTextWithAction, &projectArpfillSetup);
+#endif
 
 #if MT_HAS_COLORSONG
 const char projectColorsongDesc[] = { "Color Song for this project: Song screen blocks are colored by their "
@@ -208,6 +218,27 @@ const char swingAmountDesc[] = { "25 to 75, as the Swing FX: 50 is no swing, abo
                                  "come later. Used when Global swing is On. " };
 const strItemTypeListValues swingAmountSetup{ &mods::swing::settings.amount, 0, 50, 1, 25 };
 cMenuItem melSwingAmount(menuProjectSwing, "Swing amount", swingAmountDesc, menuTypeItemListValues, &swingAmountSetup);
+#endif
+
+#if MT_HAS_ARPFILL // MT: Project Settings -> Arp Fill
+cMenuGroup menuProjectArpfill(menuProject, "Arp Fill");
+const char arpfillBarDesc[] = { "The bar Arp Fill counts in: for N/bar and a chord's Steps. Metronome is "
+                                "the metronome's bar (16 steps at 4/4). Used when Arp Fill is On in "
+                                "Project Settings > Mods. " };
+const strItemTypeListTextWithAction arpfillBarSetup{ &mods::arpfill::settings.barLength, mods::arpfill::kMaxBarLength + 1,
+                                                     mods::arpfill::kBarLengthTexts, mods::projectSettingEdited };
+cMenuItem melArpfillBar(menuProjectArpfill, "Bar length", arpfillBarDesc, menuTypeItemListTextWithAction, &arpfillBarSetup);
+const char arpfillRestsDesc[] = { "Mute note: a rest or tie uses up its note, and the order goes on past it. "
+                                  "Move note: the next note that plays takes it, so every note of the order "
+                                  "plays. Used for the next fill. " };
+const strItemTypeListTextWithAction arpfillRestsSetup{ &mods::arpfill::settings.rests, 2, mods::arpfill::kRestsTexts,
+                                                       mods::projectSettingEdited };
+cMenuItem melArpfillRests(menuProjectArpfill, "Rests and ties", arpfillRestsDesc, menuTypeItemListTextWithAction, &arpfillRestsSetup);
+const char arpfillPlaceDesc[] = { "Exact: a note between two steps is moved there with Micro-move. Snap: it goes on "
+                                  "the nearest step. Used for the next fill. " };
+const strItemTypeListTextWithAction arpfillPlaceSetup{ &mods::arpfill::settings.place, 2, mods::arpfill::kPlaceTexts,
+                                                       mods::projectSettingEdited };
+cMenuItem melArpfillPlace(menuProjectArpfill, "Note placement", arpfillPlaceDesc, menuTypeItemListTextWithAction, &arpfillPlaceSetup);
 #endif
 
 #if MT_HAS_HUMANIZE // MT: Project Settings -> Humanize
@@ -497,6 +528,21 @@ cMenuItem melModsCount(menuMods,
 
 // Each item is the mod's default for new projects; a project's own switch is in
 // Project Settings -> Mods.
+#if MT_HAS_ARPFILL // MT: Config -> Mods -> Arp Fill: the default for new projects, then Time names
+cMenuGroup menuModsArpfill(menuMods, "Arp Fill");
+const char modsArpfillDesc[] = { "Whether new projects start with Arp Fill on. Each project has its own "
+                                 "switch in Project Settings > Mods. Arp Fill: a Pattern button that fills "
+                                 "the track or selection with an arpeggio. " };
+const strItemTypeListTextWithAction modsArpfillSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::arpfill)], 2, onOffStateTexts, mods::defaultsChanged };
+cMenuItem melModsArpfill(menuModsArpfill, "Arp Fill", modsArpfillDesc, menuTypeItemListTextWithAction, &modsArpfillSetup);
+const char arpfillNamesDesc[] = { "How Arp Fill's Time list reads. Triplet, dotted: 1/12 reads 1/8T and 3/16 "
+                                  "reads 1/8D. Only the names change. For this unit. " };
+const strItemTypeListTextWithAction arpfillNamesSetup{ &mods::arpfill::timeNames, 2, mods::arpfill::kTimeNamesTexts,
+                                                       mods::arpfill::timeNamesChanged };
+cMenuItem melArpfillNames(menuModsArpfill, "Time names", arpfillNamesDesc, menuTypeItemListTextWithAction, &arpfillNamesSetup);
+#endif
+
 #if MT_HAS_COLORSONG
 const char modsColorsongDesc[] = { "Whether new projects start with Color Song on. Each project has its "
                                    "own switch in Project Settings > Mods. Color Song: Song screen blocks "

@@ -7,9 +7,11 @@
 
 #if MT_LOCKUP_RECORDER
 
+#include "AudioStream.h"
 #include "Platform.h"
 #include "Profiler.h"
 #include "TrackerImpl.h"
+#include "arpfill.h"
 #include "fileManager.h"
 #include "masterfx.h"
 #include "masterfx/masterfxPlugins.h"
@@ -17,9 +19,11 @@
 #include "mods.h"
 #include "modsRegistry.h"
 #include "mtSequencer.h"
+#include "mtStructs.h" // FW_EDITION_NAME
 #include "modsSwitches.h"
 
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 
 #include <cstdio>
 #include <cstring>
@@ -38,6 +42,11 @@ extern "C"
     uint32_t mtLockupSavedRead(uint32_t index);
     void mtLockupSavedWrite(uint32_t index, uint32_t value);
     void mtLockupFaultRegisters(uint32_t* out);
+    void mtLockupAudioHardware(uint32_t* out);
+    uint32_t mtLockupAudioDisableCount(); // interruptsControl.cpp
+    uint32_t mtSaiTxFifoErrors();         // AudioHardware.cpp
+    uint32_t mtSaiRxFifoErrors();
+    void mtLockupForceSaiStall(uint32_t* out); // TimeControl.cpp
     [[noreturn]] void mtLockupCleanAndReset();
 }
 
@@ -108,7 +117,7 @@ struct Record
     uint32_t sum;
 };
 
-__NOINIT(EXTERNAL_RAM) Record record;
+MT_SDRAM(Record) record;
 
 volatile uint32_t beats = 0;
 uint32_t lastBeat = 0;
@@ -130,6 +139,55 @@ uint32_t blocks = 0;
 uint32_t overBlocks = 0;
 uint32_t backToBack = 0;
 uint32_t synthOverBudgetCount = 0; // CE's synth over its time limit: each one silences it for 32 blocks
+uint32_t blocksSinceBoot = 0;      // audio interrupts since the start, armed or not
+uint32_t playsSinceBoot = 0;
+
+// The audio catcher: when the audio interrupt stops with nothing meant to hold it off, the moment and
+// what led to it go in the log (an Arp Fill test image sometimes started, or went, silent). Main loop
+// only, so SDRAM; watchAudio() sets it up on its first call.
+constexpr uint32_t kTrail = 12;
+constexpr uint32_t kSilentMs = 300;          // about 100 blocks missing while nothing holds them off
+constexpr uint32_t kHeldOffSilentMs = 10000; // CE holds them off while it opens a project
+
+struct TrailEntry
+{
+    uint32_t ms;
+    uint32_t blocks;
+    uint32_t status;    // cFileManager::getStatus
+    uint32_t operation; // cFileManager::getCurrentOperation
+    uint32_t seq;       // Sequencer::getSeqState
+    uint32_t heldOff;   // interruptsControl.cpp's count
+    uint32_t arpFill;   // its popup open
+};
+
+struct Watch
+{
+    uint32_t lastBlocks;
+    uint32_t lastBlockMs;
+    uint32_t stoppedAtMs;
+    uint32_t backAfterMs;
+    uint32_t next;
+    uint32_t count;
+    TrailEntry last;
+    bool stopped;
+    bool stopLogged;
+    bool backLogged;
+    bool stopWaiting;
+    bool backWaiting;
+    bool errorWaiting; // the first SAI FIFO error the CE fix cleared (AudioHardware.cpp)
+    bool errorLogged;
+    uint32_t errorSeenMs;
+    TrailEntry trail[kTrail];
+};
+
+MT_SDRAM(Watch) watch;
+bool watchStarted = false; // zeroed at startup
+
+// The forced stall test (mtLockupForceSaiStall): once per start, this long after it, while stopped.
+// Volatile, so it stays in RAM where the emulator test can choose when.
+volatile uint32_t forceStallAtMs = 8000;
+bool forceStallDone = false;
+uint32_t forcedTxErrors = 0; // the test's own, kept out of the natural count
 
 uint32_t sumOf(const Record& r)
 {
@@ -216,7 +274,7 @@ bool isCode(uint32_t value)
     mtLockupCleanAndReset();
 }
 
-char text[1400];
+MT_SDRAM(char) text[2048]; // main loop only, written before each use (textWaiting says when)
 bool textWaiting = false;
 bool lookedForRecord = false;
 Sequencer::enSeqState lastState = Sequencer::SEQ_STATE_STOP;
@@ -345,6 +403,269 @@ void modsOnText(char* out, size_t size)
     }
 }
 
+// Which image this is, and what the audio output's chain is doing, for a log that spans several
+// flashed images (an Arp Fill test image once came up with no audio interrupt at all).
+int describeFirmwareAndAudio(char* out, size_t size)
+{
+    uint32_t hw[14];
+    mtLockupAudioHardware(hw);
+    const char* build = TrackerImpl::getInstance()->getPlatform()->getSystemInfo()->buildId;
+    return snprintf(out,
+                    size,
+                    "Firmware %s (build %s), play %lu since the start. Audio hardware: interrupt %s%s (held off "
+                    "%lu), %lu blocks since the start, export render %s, DMA request %s, DMA moving %s, DMA "
+                    "error %08lx, channel %08lx, SAI transmit %s, SAI FIFO error %s, SAI %08lx, audio clock %s "
+                    "(%08lx). Input: SAI receive %s, FIFO error %s, SAI %08lx, DMA request %s, DMA moving %s. "
+                    "FIFO errors cleared: transmit %lu, receive %lu.",
+                    FW_EDITION_NAME,
+                    build != nullptr ? build : "?",
+                    static_cast<unsigned long>(playsSinceBoot),
+                    hw[0] ? "on" : "OFF",
+                    hw[1] ? ", one due" : "",
+                    static_cast<unsigned long>(hw[2]),
+                    static_cast<unsigned long>(blocksSinceBoot),
+                    AudioStream::renderMode ? "ON" : "off",
+                    hw[3] ? "on" : "OFF",
+                    hw[6] ? "yes" : "NO",
+                    static_cast<unsigned long>(hw[4]),
+                    static_cast<unsigned long>(hw[5]),
+                    (hw[7] & (1u << 31)) ? "on" : "OFF",
+                    (hw[7] & (1u << 18)) ? "YES" : "no",
+                    static_cast<unsigned long>(hw[7]),
+                    (hw[8] & (1u << 31)) ? "locked" : "NOT LOCKED",
+                    static_cast<unsigned long>(hw[8]),
+                    (hw[9] & (1u << 31)) ? "on" : "OFF",
+                    (hw[9] & (1u << 18)) ? "YES" : "no",
+                    static_cast<unsigned long>(hw[9]),
+                    hw[10] ? "on" : "OFF",
+                    hw[11] ? "yes" : "NO",
+                    static_cast<unsigned long>(hw[12]),
+                    static_cast<unsigned long>(hw[13]));
+}
+
+// The text always ends in one newline, even when snprintf had to cut it short.
+void endLine()
+{
+    size_t end = strlen(text);
+    if (end > sizeof(text) - 2)
+    {
+        end = sizeof(text) - 2;
+    }
+    text[end] = '\n';
+    text[end + 1] = 0;
+}
+
+// Once per start, when nothing older is waiting: marks where each image's lines begin.
+void describeStart()
+{
+    const int used = snprintf(text, sizeof(text), "start. ");
+    describeFirmwareAndAudio(text + used, sizeof(text) - used);
+    endLine();
+    textWaiting = true;
+}
+
+// Every main-loop pass from the first, armed or not: a trail entry when the file manager, the
+// sequencer, the hold-off count or Arp Fill's popup changes, and the check for missing blocks.
+void watchAudio(uint32_t nowMs)
+{
+    if (!watchStarted)
+    {
+        memset(&watch, 0, sizeof(watch));
+        watch.lastBlockMs = nowMs;
+        watch.last.status = 0xFFFFFFFFu; // so the first pass makes an entry
+        watchStarted = true;
+    }
+
+    TrailEntry now;
+    now.ms = nowMs;
+    now.blocks = blocksSinceBoot;
+    now.status = newFileManager.getStatus();
+    now.operation = newFileManager.getCurrentOperation();
+    now.seq = sequencer.getSeqState();
+    now.heldOff = mtLockupAudioDisableCount();
+#if MT_HAS_ARPFILL
+    now.arpFill = mods::arpfill::isOpen() ? 1 : 0;
+#else
+    now.arpFill = 0;
+#endif
+    if (now.status != watch.last.status || now.operation != watch.last.operation || now.seq != watch.last.seq
+        || now.heldOff != watch.last.heldOff || now.arpFill != watch.last.arpFill)
+    {
+        watch.trail[watch.next] = now;
+        watch.next = (watch.next + 1) % kTrail;
+        if (watch.count < kTrail)
+        {
+            watch.count++;
+        }
+        watch.last = now;
+    }
+
+    if (!watch.errorLogged && (mtSaiTxFifoErrors() != forcedTxErrors || mtSaiRxFifoErrors() != 0))
+    {
+        watch.errorLogged = true;
+        watch.errorWaiting = true;
+        watch.errorSeenMs = nowMs;
+    }
+
+    if (now.blocks != watch.lastBlocks)
+    {
+        watch.lastBlocks = now.blocks;
+        watch.lastBlockMs = nowMs;
+        if (watch.stopped)
+        {
+            watch.stopped = false;
+            if (!watch.backLogged)
+            {
+                watch.backLogged = true;
+                watch.backWaiting = true;
+                watch.backAfterMs = nowMs - watch.stoppedAtMs;
+            }
+        }
+        return;
+    }
+    if (!watch.stopped && nowMs - watch.lastBlockMs >= (now.heldOff ? kHeldOffSilentMs : kSilentMs))
+    {
+        watch.stopped = true;
+        watch.stoppedAtMs = watch.lastBlockMs;
+        if (!watch.stopLogged)
+        {
+            watch.stopLogged = true;
+            watch.stopWaiting = true;
+        }
+    }
+}
+
+void describeWatch(uint32_t nowMs)
+{
+    const TrailEntry& n = watch.last;
+    int used;
+    if (watch.errorWaiting)
+    {
+        used = snprintf(text,
+                        sizeof(text),
+                        "SAI FIFO ERROR CLEARED: first seen by the main loop %lu ms after the start, with %lu blocks "
+                        "since the start then. ",
+                        static_cast<unsigned long>(watch.errorSeenMs),
+                        static_cast<unsigned long>(blocksSinceBoot));
+        watch.errorWaiting = false;
+    }
+    else if (watch.stopWaiting)
+    {
+        used = snprintf(text,
+                        sizeof(text),
+                        "AUDIO STOPPED: the last block came %lu ms after the start, %lu ms ago. Now: file manager %lu "
+                        "operation %lu, sequencer %lu, held off %lu, Arp Fill %s. ",
+                        static_cast<unsigned long>(watch.stoppedAtMs),
+                        static_cast<unsigned long>(nowMs - watch.stoppedAtMs),
+                        static_cast<unsigned long>(n.status),
+                        static_cast<unsigned long>(n.operation),
+                        static_cast<unsigned long>(n.seq),
+                        static_cast<unsigned long>(mtLockupAudioDisableCount()),
+                        n.arpFill ? "open" : "closed");
+        watch.stopWaiting = false;
+    }
+    else
+    {
+        used = snprintf(text,
+                        sizeof(text),
+                        "AUDIO BACK after %lu ms without blocks, %lu ms after the start. ",
+                        static_cast<unsigned long>(watch.backAfterMs),
+                        static_cast<unsigned long>(nowMs));
+        watch.backWaiting = false;
+    }
+    if (used > 0 && static_cast<size_t>(used) < sizeof(text))
+    {
+        used += describeFirmwareAndAudio(text + used, sizeof(text) - used);
+    }
+    if (used > 0 && static_cast<size_t>(used) < sizeof(text))
+    {
+        used += snprintf(text + used,
+                         sizeof(text) - used,
+                         "\n  before it (ms after the start: blocks, file manager, operation, sequencer, held off, "
+                         "Arp Fill):");
+    }
+    for (uint32_t i = 0; i < watch.count && used > 0 && static_cast<size_t>(used) < sizeof(text) - 48; i++)
+    {
+        const TrailEntry& e = watch.trail[(watch.next + kTrail - watch.count + i) % kTrail];
+        used += snprintf(text + used,
+                         sizeof(text) - used,
+                         " %lu: %lu %lu %lu %lu %lu %lu;",
+                         static_cast<unsigned long>(e.ms),
+                         static_cast<unsigned long>(e.blocks),
+                         static_cast<unsigned long>(e.status),
+                         static_cast<unsigned long>(e.operation),
+                         static_cast<unsigned long>(e.seq),
+                         static_cast<unsigned long>(e.heldOff),
+                         static_cast<unsigned long>(e.arpFill));
+    }
+    endLine();
+    textWaiting = true;
+}
+
+// Once per start: the forced stall test and what it found.
+void forceStall(uint32_t nowMs)
+{
+    uint32_t r[10];
+    const uint32_t before = mtSaiTxFifoErrors();
+    mtLockupForceSaiStall(r);
+    forcedTxErrors += mtSaiTxFifoErrors() - before;
+    const char* result;
+    if (!r[0])
+    {
+        result = "SKIPPED: the audio wasn't running";
+    }
+    else if (!r[1])
+    {
+        result = "NO RESULT: starving it raised no FIFO error";
+    }
+    else if (r[3])
+    {
+        result = "UNEXPECTED: the DMA moved with the FIFO error set, so the error isn't what stops it";
+    }
+    else if (r[4] && r[6] != 0)
+    {
+        result = "PASS: the FIFO error stopped the DMA, and the fix brought it back";
+    }
+    else if (r[4])
+    {
+        result = "UNEXPECTED: the DMA moved again without the fix's interrupt";
+    }
+    else if (r[8])
+    {
+        result = "FIX FAILED: the error stopped the DMA and the fix didn't bring it back; restarting the "
+                 "transmitter did";
+    }
+    else
+    {
+        result = "FIX FAILED: the error stopped the DMA, and neither the fix nor a transmitter restart brought "
+                 "it back";
+    }
+    int used = snprintf(text,
+                        sizeof(text),
+                        "FORCED STALL TEST %lu ms after the start: %s. DMA moving before %s; FIFO error after "
+                        "starving %s; error set, DMA request on: SAI %08lx, DMA moving %s; after the fix's "
+                        "interrupt: errors cleared %lu, DMA moving %s, SAI %08lx; transmitter restart %s, DMA moving "
+                        "%s; SAI now %08lx. ",
+                        static_cast<unsigned long>(nowMs),
+                        result,
+                        r[0] ? "yes" : "NO",
+                        r[1] ? "yes" : "NO",
+                        static_cast<unsigned long>(r[2]),
+                        r[3] ? "YES" : "no",
+                        static_cast<unsigned long>(r[6]),
+                        r[4] ? "yes" : "NO",
+                        static_cast<unsigned long>(r[5]),
+                        r[7] ? "tried" : "not needed",
+                        r[8] ? "yes" : "no",
+                        static_cast<unsigned long>(r[9]));
+    if (used > 0 && static_cast<size_t>(used) < sizeof(text))
+    {
+        describeFirmwareAndAudio(text + used, sizeof(text) - used);
+    }
+    endLine();
+    textWaiting = true;
+}
+
 // Main loop only (update): the project's name, the switches and the settings are all in RAM.
 void describePlay(uint32_t nowMs)
 {
@@ -362,7 +683,7 @@ void describePlay(uint32_t nowMs)
                               "(the most each part could have), Polyphony %d %d %d. Audio interrupt: average %lu%%, "
                               "slowest %lu%%, %lu of %lu blocks over time, %lu back to back. Synth over its limit %lu "
                               "times. Longest main loop gap %lu ms. Pool peak %d of %d. Free heap %d, max stack "
-                              "%d.\n",
+                              "%d. ",
                               static_cast<unsigned long>((nowMs - playStartedMs) / 1000),
                               static_cast<int>(PROJECT_NAME_SIZE - 1),
                               project,
@@ -388,6 +709,11 @@ void describePlay(uint32_t nowMs)
                               80,
                               static_cast<int>(info.fordblks),
                               static_cast<int>(Profiler::getInstance()->maxStackBytes()));
+    if (used > 0 && static_cast<size_t>(used) < sizeof(text))
+    {
+        describeFirmwareAndAudio(text + used, sizeof(text) - used);
+    }
+    endLine();
     textWaiting = used > 0;
 }
 
@@ -475,6 +801,7 @@ namespace lockup
 
 void audioStart()
 {
+    blocksSinceBoot++;
     audioStartCycles = mtLockupCycles();
 }
 
@@ -515,6 +842,9 @@ void arm()
 
 void update()
 {
+    const uint32_t nowMs = TrackerImpl::getInstance()->getPlatform()->getTimer()->millis();
+    watchAudio(nowMs);
+
     if (!armed)
     {
         return;
@@ -524,10 +854,26 @@ void update()
     {
         lookedForRecord = true;
         describeRecord();
+        if (!textWaiting)
+        {
+            describeStart();
+        }
+    }
+
+    if (!textWaiting && (watch.errorWaiting || watch.stopWaiting || watch.backWaiting))
+    {
+        describeWatch(nowMs);
+    }
+
+    if (!forceStallDone && !textWaiting && nowMs >= forceStallAtMs
+        && sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP && newFileManager.getStatus() == fmIdle
+        && newFileManager.getCurrentOperation() == fmNoOperation)
+    {
+        forceStallDone = true;
+        forceStall(nowMs);
     }
 
     const Sequencer::enSeqState state = sequencer.getSeqState();
-    const uint32_t nowMs = TrackerImpl::getInstance()->getPlatform()->getTimer()->millis();
     if (state != lastState)
     {
         if (lastState == Sequencer::SEQ_STATE_STOP)
@@ -537,6 +883,7 @@ void update()
         }
         else if (state == Sequencer::SEQ_STATE_STOP && !textWaiting)
         {
+            playsSinceBoot++;
             describePlay(nowMs);
         }
         lastState = state;

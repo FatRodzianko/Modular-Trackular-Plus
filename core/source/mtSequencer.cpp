@@ -9,6 +9,7 @@
 #include "mtAudioEngine.h"
 #include "mtSequencer.h"
 #include "mtStructs.h"
+#include "arpfill.h" // MT:
 #include "legato.h" // MT:
 #include "songloop.h" // MT:
 #include "swing.h" // MT:
@@ -3301,6 +3302,9 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
 
                 if (isEditMode() && trackIdx >= sel->firstTrack && trackIdx <= sel->lastTrack &&
                     mtInterface.isPatternScreenActive() &&
+#if MT_HAS_ARPFILL // MT: the note sounds, but isn't written into the pattern under Arp Fill
+                    !mods::arpfill::isOpen() &&
+#endif
                     mtPopups.getStepPopupState() == stepPopupNone)
                 {
                     strPattern::strTrack::strStep* step =
@@ -4251,7 +4255,11 @@ bool Sequencer::copyBufferToBufferPattern(uint8_t* srcBuff)
 
 bool Sequencer::copyCurrentPatternToBuff(uint8_t* destBuff)
 {
+#if MT_HAS_ARPFILL // MT: an autosave with Arp Fill open saves the pattern without its preview
+    uint8_t* srcPattern = (uint8_t*)mods::arpfill::patternToSave(currentPattern);
+#else
     uint8_t* srcPattern = (uint8_t*)currentPattern;
+#endif
 
     memcpy(destBuff, srcPattern, sizeof(Sequencer::strPattern));
 

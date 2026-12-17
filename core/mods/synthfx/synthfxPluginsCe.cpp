@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstdio>
 
 namespace mods
@@ -27,8 +28,8 @@ namespace
 {
 
 // The pools: SDRAM, not zeroed at startup (the runtime zeroes what it gives out)
-__NOINIT(EXTERNAL_RAM) alignas(32) uint8_t codePool[plugins::kCodePoolSize];
-__NOINIT(EXTERNAL_RAM) alignas(32) uint8_t statePool[plugins::kStatePoolSize];
+MT_SDRAM_ALIGNED(32, uint8_t) codePool[plugins::kCodePoolSize];
+MT_SDRAM_ALIGNED(32, uint8_t) statePool[plugins::kStatePoolSize];
 
 Timer* timer()
 {

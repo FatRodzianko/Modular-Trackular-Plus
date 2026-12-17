@@ -12,6 +12,7 @@
 
 #ifndef MT_HOST_TEST
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 
 #include "FT812.h"
 #include "FT81x.h"
@@ -531,8 +532,8 @@ constexpr size_t kMaxGlyph = kMaxStride * kMaxHeight;
 constexpr size_t kWorkSize = kMaxStride * 64 + kMaxGlyph;
 
 // Main-loop only, so SDRAM; nothing reads them before apply() writes them.
-__NOINIT(EXTERNAL_RAM) uint8_t work[kWorkSize];
-__NOINIT(EXTERNAL_RAM) uint8_t backupGlyphs[4][kMaxGlyph];
+MT_SDRAM(uint8_t) work[kWorkSize];
+MT_SDRAM(uint8_t) backupGlyphs[4][kMaxGlyph];
 
 // Whether the status font in RAM_G has the mod's glyphs. Zeroed by startup.
 bool glyphsApplied = false;

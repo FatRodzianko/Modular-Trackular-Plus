@@ -19,7 +19,8 @@ from boot_rig import BootRig  # noqa: E402
 from machine import SCRATCH  # noqa: E402
 
 MODS = ["colorsong", "humanize", "interpolate", "masterfx", "swing", "visualizer", "condtrig", "synths",
-        "legato", "copypattern", "slicethru", "resample", "tracklen", "songloop", "chords", "synthfx"]
+        "legato", "copypattern", "slicethru", "resample", "tracklen", "songloop", "chords", "synthfx",
+        "templates", "pnemqol", "arpfill"]          # Mod order in core/mods/mods.h
 PLAY_BUTTON = 23
 PATTERN_BUTTON = 22                     # interfaceButtonPattern
 SHIFT_BUTTON = 29                       # interfaceButtonShift
@@ -87,8 +88,8 @@ for _ in range(50):                      # the mods' main-loop steps after the o
     step()
 
 out = {"project": NAME, "failures": r.failures}
-sw = m.read(m.addr("_ZN4mods8switchesE"), 16)
-out["mods_on"] = [MODS[i] for i in range(16) if sw[i]]
+sw = m.read(m.addr("_ZN4mods8switchesE"), len(MODS))
+out["mods_on"] = [MODS[i] for i in range(len(MODS)) if sw[i]]
 
 # track lengths: the table the mod keeps per pattern number (0: the whole pattern)
 if "_ZN4mods8tracklen12_GLOBAL__N_15tableE" in r.syms or any("tracklen" in n and "table" in n for n in r.syms):

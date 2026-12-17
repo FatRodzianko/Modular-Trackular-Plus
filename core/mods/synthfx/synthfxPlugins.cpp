@@ -6,6 +6,7 @@
 // the rig links without one.
 
 #include "modsBuild.h"
+#include "modsSdram.h"
 
 #if MT_HAS_SYNTHFX
 
@@ -17,12 +18,10 @@
 #include <cstring>
 
 #if defined(MT_HOST_TEST)
-#define MT_PLUGINS_SDRAM
 #define MT_PLUGINS_ISR
 #else
 #include "config.h"
 #include <cr_section_macros.h>
-#define MT_PLUGINS_SDRAM __NOINIT(EXTERNAL_RAM)
 #define MT_PLUGINS_ISR AUDIO_CORE_RAM
 #endif
 
@@ -67,12 +66,12 @@ struct Instance
 
 // The pools' bookkeeping, the catalog and the tables: SDRAM (main loop, except an instance
 // and its plugin, read once per block). Startup doesn't zero it: forget() does.
-MT_PLUGINS_SDRAM Pool<kLoadedSize> codePool;
-MT_PLUGINS_SDRAM Pool<kInstanceCount> statePool;
-MT_PLUGINS_SDRAM Plugin plugins[kLoadedSize];
-MT_PLUGINS_SDRAM Instance instanceTable[kInstanceCount];
-MT_PLUGINS_SDRAM CatalogEntry catalog[kCatalogSize];
-MT_PLUGINS_SDRAM char listed[kCatalogSize][kFileNameSize];
+MT_SDRAM(Pool<kLoadedSize>) codePool;
+MT_SDRAM(Pool<kInstanceCount>) statePool;
+MT_SDRAM(Plugin) plugins[kLoadedSize];
+MT_SDRAM(Instance) instanceTable[kInstanceCount];
+MT_SDRAM(CatalogEntry) catalog[kCatalogSize];
+MT_SDRAM(char) listed[kCatalogSize][kFileNameSize];
 
 // Zeroed at startup
 FileIo* io = nullptr;

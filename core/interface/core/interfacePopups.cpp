@@ -300,6 +300,51 @@ void InterfacePopups::hideNoteKeyboardPopup()
     display.setControlHide(notesKeyboard);
 }
 
+#if MT_HAS_ARPFILL // MT:
+void InterfacePopups::showHeldList(const char* title, strList* list)
+{
+    // as showInstrumentsPopup draws it
+    display.setControlPosition(bgLabel, 600 + 2, 29);
+    display.setControlSize(bgLabel, 200, 450);
+    display.setControlColors(bgLabel, display.getTheme().stepPopupBgLabelColor);
+    display.setControlStyle(bgLabel, controlStyleShow | controlStyleBackground);
+    display.refreshControl(bgLabel);
+
+    display.setControlText(textLabel1, title);
+    display.setControlColors(textLabel1, display.getTheme().stepPopupTitleLabelColor);
+    display.setControlPosition(textLabel1, 600 + 1, 0);
+    display.setControlSize(textLabel1, 200, 26);
+    display.setControlValue(textLabel1, 0);
+    display.setControlStyle(textLabel1,
+                            controlStyleShow | controlStyleCenterY | controlStyleBackground |
+                              controlStyleFont4);
+    display.refreshControl(textLabel1);
+
+    display.setControlSize(popupListControl, -1, 27 * list->linesCount + 12);
+    display.setControlPosition(popupListControl, 600, 30);
+    display.setControlData(popupListControl, list);
+    display.setControlValue(popupListControl, list->start);
+    display.setControlShow(popupListControl);
+    display.refreshControl(popupListControl);
+}
+
+void InterfacePopups::setHeldListValue(int16_t value)
+{
+    display.setControlValue(popupListControl, value);
+    display.refreshControl(popupListControl);
+}
+
+void InterfacePopups::hideHeldList()
+{
+    const hControl all[3] = { popupListControl, bgLabel, textLabel1 };
+    for (hControl h : all)
+    {
+        display.setControlHide(h);
+        display.refreshControl(h);
+    }
+}
+#endif
+
 void InterfacePopups::showInstrumentsPopup(enumStepPopups mode)
 {
     display.setControlPosition(bgLabel, 600 + 2, 29);

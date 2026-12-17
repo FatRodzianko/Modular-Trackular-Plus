@@ -9,6 +9,8 @@
 
 #include "mods.h"
 
+#include "arpfill.h"
+
 #include "colorsong.h"
 #include "copypattern.h"
 #include "lockupRecorder.h"
@@ -36,6 +38,7 @@
 
 #include <algorithm>
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 #include <cstdio>
 #include <cstring>
 #include <strings.h>
@@ -161,17 +164,17 @@ class CeFileIo : public FileIo
     static char* listEntries[kListMax];
 };
 
-__NOINIT(EXTERNAL_RAM) char CeFileIo::listNames[CeFileIo::kListMax * (CeFileIo::kListNameMax + 1)];
-__NOINIT(EXTERNAL_RAM) char* CeFileIo::listEntries[CeFileIo::kListMax];
+MT_SDRAM(char) CeFileIo::listNames[CeFileIo::kListMax * (CeFileIo::kListNameMax + 1)];
+MT_SDRAM(char*) CeFileIo::listEntries[CeFileIo::kListMax];
 
 constexpr size_t kConfigBufferSize = 512;
 // Color Song's record is the largest, up to 5,124, then Variable Track Length's, up to 4,335.
 constexpr size_t kProjectBufferSize = 10496;
 
-__NOINIT(EXTERNAL_RAM) uint8_t configBuffer[kConfigBufferSize];
-__NOINIT(EXTERNAL_RAM) uint8_t projectBuffer[kProjectBufferSize];
+MT_SDRAM(uint8_t) configBuffer[kConfigBufferSize];
+MT_SDRAM(uint8_t) projectBuffer[kProjectBufferSize];
 // Save as Template without notes: the trimmed copy of the project's mods.bin (main loop).
-__NOINIT(EXTERNAL_RAM) uint8_t copyBuffer[kProjectBufferSize];
+MT_SDRAM(uint8_t) copyBuffer[kProjectBufferSize];
 
 CeFileIo fileIo;
 Store configStore(configBuffer, kConfigBufferSize, config::kMagic);
@@ -215,6 +218,9 @@ void init(FileSystem* fileSystem)
 #if MT_HAS_PNEMQOL
     pnemqol::readItems(configStore, pnemqol::items); // the unit's items, from the same file
 #endif
+#if MT_HAS_ARPFILL
+    arpfill::timeNames = arpfill::readTimeNames(configStore); // the unit's, from the same file
+#endif
 #if MT_HAS_SYNTHFX
     if (defaults[static_cast<size_t>(Mod::synthfx)] != 0)
     {
@@ -243,6 +249,9 @@ void update()
 {
 #if MT_HAS_VISUALIZER
     visualizer::tick(); // Stop -> Play seen from any screen (RAM only)
+#endif
+#if MT_HAS_ARPFILL
+    arpfill::update(lentNow); // the preview's rewrite; the library waits for the card
 #endif
     if (lentNow)
     {
@@ -452,6 +461,11 @@ void onWorkspaceLoaded()
                                defaults.data(),
                                switches.data(),
                                kModCount);
+#if MT_HAS_ARPFILL
+    // Arp Fill's defaults for a project without its record take the project's key
+    arpfill::setProjectKey(mtProject.values.padBoardRootNote, mtProject.values.padBoardScale);
+    arpfill::cardChanged();
+#endif
     registry::workspaceLoaded(projectStore);
 }
 
@@ -469,6 +483,19 @@ void onProjectSaved()
         project::saveToProject(fileIo, projectStore, folder);
     }
 }
+
+#if MT_HAS_ARPFILL
+FileIo& arpfillFiles()
+{
+    return fileIo;
+}
+
+void arpfill::timeNamesChanged()
+{
+    writeTimeNames(configStore, timeNames);
+    config::save(fileIo, configStore, defaults.data(), kModCount);
+}
+#endif
 
 #if MT_HAS_PNEMQOL
 void pnemqol::itemsChanged()

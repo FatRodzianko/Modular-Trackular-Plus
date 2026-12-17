@@ -122,10 +122,12 @@ class Pool
         uint32_t offset;
         uint32_t size;
     };
-    uint8_t* base_ = nullptr;
-    uint32_t size_ = 0;
-    size_t count_ = 0;
-    Block blocks_[MaxBlocks] = {};
+    // No default values: Synth FX keeps its pools in SDRAM, where a type with them would get a
+    // static constructor that runs before SDRAM works (core/mods/modsSdram.h). init() sets them.
+    uint8_t* base_;
+    uint32_t size_;
+    size_t count_;
+    Block blocks_[MaxBlocks];
 };
 
 } // namespace pluginkit

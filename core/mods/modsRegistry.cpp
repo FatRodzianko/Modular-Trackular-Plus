@@ -9,6 +9,7 @@
 
 #include "modsRegistry.h"
 
+#include "arpfill.h"
 #include "colorsong.h"
 #include "copypattern.h"
 #include "humanize.h"
@@ -239,6 +240,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .apply = nullptr,
     .reset = pnemqol::reset,     // every synth plays again in the next project
     .storeIfEdited = pnemqol::storeIfEdited,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_ARPFILL
+  {
+    .id = Mod::arpfill,
+    .name = "Arp Fill",
+    .record = arpfill::kRecord,
+    .recordVersion = arpfill::kRecordVersion,
+    .init = nullptr,
+    .load = arpfill::load,
+    .apply = nullptr,
+    .reset = nullptr,
+    .storeIfEdited = arpfill::storeIfEdited,
     .stored = nullptr,
   },
 #endif

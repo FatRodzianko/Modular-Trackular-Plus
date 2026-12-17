@@ -17,6 +17,7 @@ from unicorn import UC_HOOK_MEM_WRITE
 sys.path.insert(0, str(Path(__file__).parent))
 from boot_rig import BootRig  # noqa: E402
 from machine import after_hooked_store  # noqa: E402
+from sai_model import SaiModel, start_audio  # noqa: E402
 
 AIRCR = 0xE000ED0C
 CFSR = 0xE000ED28
@@ -28,6 +29,10 @@ STALLED_PC = 0x60012344
 STALLED_LR = 0x60012001
 RETURN_ADDRESS = 0x60023457
 PLAY = 23
+SAI1_TCSR = 0x40384008
+SAI1_RCSR = 0x40384088
+FEF = 1 << 18
+FR = 1 << 25
 
 failures = 0
 
@@ -98,7 +103,10 @@ def main():
     r = Rig(axf)
     ok = r.to_pattern_screen()
     check(ok and not r.failures, f"boots to the Pattern screen ({r.failures})")
-    check(r.log() == "", "nothing logged on a clean start")
+    # The forced stall test waits for its own case below
+    force_at = next(y.addr for n, y in r.syms.items() if n.endswith("forceStallAtMsE"))
+    r.m.w32(force_at, 0xFFFFFFFF)
+    check(all(l.startswith("start. Firmware ") for l in r.log().splitlines()), "a clean start logs only its start line")
 
     # Normal running: the main loop beats, so no restart however long
     r.frame()
@@ -144,12 +152,108 @@ def main():
     r.m.write(defaults.addr, saved[1])
     log = r.log()
     print("     " + log.strip())
-    check(log.startswith("play ") and "Audio interrupt" in log and "voices" in log, "Stop writes the Play's line")
+    play = log.splitlines()[-1] if log else ""
+    check(play.startswith("play ") and "Audio interrupt" in play and "voices" in play, "Stop writes the Play's line")
+    check("Audio hardware: interrupt " in play and "blocks since the start" in play, "which ends with the image and the audio hardware")
     check(', project "' in log and "Polyphony " in log, "the line names the project and each part's Polyphony")
     names = ("Humanize", "Global Swing", "Master FX", "Color Song", "Synths", "Synth FX", "Templates",
              "PNEM QoL")
     check("mods on: " in log and all(n in log.split(". Master FX")[0] for n in names),
           "and lists the mods that are On, by the names Config shows")
+
+    # The audio interrupt stops with nothing holding it off: the main loop runs on, the clock moves
+    before = len(r.log())
+    r.now += 200
+    for _ in range(4):
+        r.loop()
+    check("AUDIO STOPPED" not in r.log()[before:], "200 ms without a block: nothing logged yet")
+    r.now += 200
+    for _ in range(4):
+        r.loop()
+    stopped = r.log()[before:]
+    print("     " + stopped.strip())
+    check(stopped.startswith("AUDIO STOPPED: the last block came ") and "held off 0" in stopped,
+          "400 ms without a block: the catcher logs it, with nothing holding the interrupt off")
+    check("Audio hardware: interrupt " in stopped and "before it (ms after the start:" in stopped
+          and stopped.count(";") >= 1, "with the audio hardware and the trail before it")
+    before = len(r.log())
+    r.interrupt()
+    for _ in range(4):
+        r.loop()
+    back = r.log()[before:]
+    check(back.startswith("AUDIO BACK after "), "a block again: logged as back")
+    before = len(r.log())
+    r.now += 1000
+    for _ in range(4):
+        r.loop()
+    r.interrupt()
+    for _ in range(4):
+        r.loop()
+    check("AUDIO" not in r.log()[before:], "each is logged once per start")
+
+    # The CE fix (AudioHardware.cpp): SAI1's FIFO error interrupt. The rig's peripherals are plain
+    # memory, so a register keeps what was written and the handler's write can be read back.
+    tx_errors, rx_errors = r.m.addr("mtSaiTxFifoErrors"), r.m.addr("mtSaiRxFifoErrors")
+    healthy_tx, healthy_rx = 0x90100001, 0x80000001          # running, no error (the unit's readings)
+    r.m.w32(SAI1_TCSR, healthy_tx)
+    r.m.w32(SAI1_RCSR, healthy_rx)
+    r.m.call(r.m.addr("SAI1_IRQHandler"))
+    check(r.m.r32(SAI1_TCSR) == healthy_tx and r.m.r32(SAI1_RCSR) == healthy_rx
+          and r.m.call(tx_errors) == 0 and r.m.call(rx_errors) == 0,
+          "SAI interrupt without an error: the registers and the counts are left alone")
+    stalled_tx = 0x90140401                                  # the silent start's reading, error interrupt on
+    r.m.w32(SAI1_TCSR, stalled_tx)
+    r.m.w32(SAI1_RCSR, healthy_rx | FEF)
+    r.m.call(r.m.addr("SAI1_IRQHandler"))
+    check(r.m.r32(SAI1_TCSR) == stalled_tx | FR and r.m.r32(SAI1_RCSR) == healthy_rx | FEF | FR,
+          "a FIFO error: written back as read with the FIFO reset, so the flag clears and the rest stays")
+    check(r.m.call(tx_errors) == 1 and r.m.call(rx_errors) == 1, "and each side's count goes up")
+    before = len(r.log())
+    for _ in range(4):
+        r.loop()
+        r.interrupt()
+    cleared = r.log()[before:]
+    print("     " + cleared.strip())
+    check(cleared.startswith("SAI FIFO ERROR CLEARED: first seen by the main loop ")
+          and "FIFO errors cleared: transmit 1, receive 1." in cleared, "the log says it was cleared, with the counts")
+    r.m.w32(SAI1_TCSR, healthy_tx)
+    r.m.w32(SAI1_RCSR, healthy_rx)
+
+    # The forced stall test (TimeControl.cpp), against SAI1 as its documentation describes it
+    # (sai_model.py), started by CE's own code. On the unit (diag9, 2026-12-13) the test's first DMA check
+    # took the DMA's refill of the emptied FIFO for the DMA running, and logged UNEXPECTED with SAI
+    # 90170001; the model gives the same with that check. The check now waits for the refill first.
+    sai = SaiModel(r.m)
+    idle = r.m.add_stub(lambda mm: 0)
+    start_audio(r.m, sai, idle, idle)
+    sai.advance(2 * 256, deliver=False)
+    update = r.m.addr("_ZN11TrackerImpl6updateEv")
+    for _ in range(4):
+        sai.call(update, r.tracker)
+        r.interrupt()
+    before = len(r.log())
+    r.m.w32(force_at, 0)
+    for _ in range(4):
+        sai.call(update, r.tracker)
+        r.interrupt()
+    forced = r.log()[before:]
+    print("     " + forced.strip()[:700])
+    check(forced.startswith("FORCED STALL TEST ") and "DMA moving before yes; FIFO error after starving yes; "
+          "error set, DMA request on: SAI 90170001, DMA moving no;" in forced,
+          "forced stall: starving sets the error, and the error alone keeps the DMA still once the FIFO is full")
+    check("PASS: the FIFO error stopped the DMA, and the fix brought it back" in forced
+          and "after the fix's interrupt: errors cleared 1, DMA moving yes" in forced and sai.taken == 1,
+          "the fix's interrupt is taken as the error interrupt comes back on, and the DMA runs again")
+    check(sai.tcsr() == 0x90100401, f"leaving the transmitter as it ran (SAI {sai.tcsr():08x})")
+    before = len(r.log())
+    for _ in range(4):
+        sai.call(update, r.tracker)
+        r.interrupt()
+    check("FORCED" not in r.log()[before:] and "SAI FIFO ERROR CLEARED" not in r.log()[before:],
+          "it runs once per start, and isn't reported as a natural error")
+    sai.remove()
+    r.m.w32(force_at, 0xFFFFFFFF)
+    r.m.w32(SAI1_TCSR, healthy_tx)
 
     # The main loop stalls while playing, with the interrupt looking active
     r.press(PLAY)
@@ -185,7 +289,7 @@ def main():
     r3.to_pattern_screen()
     for _ in range(4):
         r3.loop()
-    check(r3.log() == before, "it's logged once, not at every start")
+    check("LOCKUP" not in r3.log()[len(before):], "it's logged once, not at every start")
 
     # A fault
     r3.m.w32(CFSR, 0x8200)

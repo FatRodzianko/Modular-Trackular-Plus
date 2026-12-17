@@ -90,21 +90,33 @@ def test_menu(m: Machine) -> None:
     project_children = group_children(m, project)
     # CE's 11 items since its 6ff1eaa (Max tracks, the last of them); PNEM QoL's Transpose group
     # comes last when it's built (configMenu.cpp, menuProjectPnemqol).
+    # Arp Fill's group (Bar length) comes after Global Swing when it's built: configMenu.cpp
+    # defines menuProjectArpfill between menuProjectSwing and menuProjectHumanize.
     pnemqol = "menuProjectPnemqol" in m.elf.symbols
-    want = 16 if pnemqol else 15
+    arpfill = "menuProjectArpfill" in m.elf.symbols
+    after_mods = ["menuProjectSwing"] + (["menuProjectArpfill"] if arpfill else []) \
+        + ["menuProjectHumanize", "menuProjectMasterfx"] + (["menuProjectPnemqol"] if pnemqol else [])
+    want = 12 + len(after_mods)
     check(len(project_children) == want and len(group_names(m, project)) == want,
-          "Project Settings has CE's 11 items plus Mods, Global Swing, Humanize, Master FX"
+          "Project Settings has CE's 11 items plus Mods, Global Swing, "
+          + ("Arp Fill, " if arpfill else "") + "Humanize, Master FX"
           + (" and PNEM QoL" if pnemqol else ""), f"{len(project_children)} items")
     if pnemqol:
-        check(project_children[15:16] == [m.addr("menuProjectPnemqol")]
-              and group_names(m, project)[15:16] == ["PNEM QoL"], "then PNEM QoL")
+        check(project_children[want - 1:want] == [m.addr("menuProjectPnemqol")]
+              and group_names(m, project)[want - 1:want] == ["PNEM QoL"], "then PNEM QoL")
     check(project_children[10:11] == [m.addr("melMaxTracks")], "CE's last item is Max tracks")
     project_mods = m.addr("menuProjectMods")
     check(project_children[11:12] == [project_mods], "after CE's items comes the Mods group")
     check(group_names(m, project)[11:12] == ["Mods"], "its name")
-    check(project_children[12:15] == [m.addr("menuProjectSwing"), m.addr("menuProjectHumanize"),
-                                      m.addr("menuProjectMasterfx")],
-          "then Global Swing, Humanize and Master FX")
+    check(project_children[12:12 + len(after_mods)] == [m.addr(n) for n in after_mods],
+          "then Global Swing, " + ("Arp Fill, " if arpfill else "") + "Humanize and Master FX")
+    if arpfill:
+        check(group_names(m, project)[13:14] == ["Arp Fill"], "Arp Fill's group is named Arp Fill")
+        arp_group = m.addr("menuProjectArpfill")
+        check(group_names(m, arp_group) == ["Bar length", "Rests and ties", "Note placement"]
+              and group_children(m, arp_group) == [m.addr("melArpfillBar"), m.addr("melArpfillRests"),
+                                                    m.addr("melArpfillPlace")],
+              "Arp Fill's group: Bar length, Rests and ties, then Note placement", str(group_names(m, arp_group)))
     check(m.r32(project_mods) == MENU_TYPE_GROUP and m.r32(project_mods + 4) == project,
           "a group inside Project Settings")
     pm_children = group_children(m, project_mods)

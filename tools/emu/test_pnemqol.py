@@ -374,8 +374,11 @@ class Pattern:
                      "_ZN14cPatternEditor17showDefaultScreenEv", "_ZN14cPatternEditor14refreshPatternEv",
                      "_ZN14cPatternEditor11showFxInfoEv", "_ZN14cPatternEditor15lightUpPadBoardEv",
                      "_ZN14cPatternEditor20showActualParamOnBarEb"):
-            if name in m.elf.symbols:
-                m.stub_function(m.addr(name), lambda mm: 0)
+            # GCC can split a function and call its second half directly (".part.0"): stub that too. Arp
+            # Fill's guard in lightUpPadBoard does it, and this rig's padsBacklight has no Leds
+            for symbol in (name, name + ".part.0"):
+                if symbol in m.elf.symbols:
+                    m.stub_function(m.addr(symbol), lambda mm: 0)
         m.stub_function(first(m, "_ZN11audioEngine9muteTrack"), lambda mm: 0)
         self.mute_fn = m.addr("_ZL14functMuteTrackhh")
         self.editor = s.editor

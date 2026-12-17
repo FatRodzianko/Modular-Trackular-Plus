@@ -37,6 +37,7 @@ RECORD = SLICETHRU + 1                  # the Loop mask, then the pending-Thru m
 MOD_COUNT = 17                          # Mod::kCount
 RATE = 44100
 PTI_HEADER, PTI_DATA = 16, 392
+FILE_NAME, FILE_NAME_SIZE = 5, 32      # strInstrument::sample.file_name
 LENGTH, NAME3, PLAY_MODE, TUNE, FINE_TUNE, GLIDE = 44, 59, 60, 254, 255, 258
 PLAY_THRU, SLICES, SLICE_NUMBER, SELECTED_SLICE, TUNE_RESAMPLE = 263, 264, 360, 361, 371
 PLAY_MODE_BEAT_SLICE = 5
@@ -59,9 +60,14 @@ def tones(frames: int) -> bytes:
     return struct.pack(f"<{frames}h", *out)
 
 
-def pti(template: bytes, frames: int, streamed: bool) -> bytes:
+def pti(template: bytes, name: str, frames: int, streamed: bool) -> bytes:
+    """name: the file's, "<n> <name>.pti". It goes in the header too, as CE saves it: a power-on finds an
+    instrument's sample in the project by that name (resolveProjectInstrumentPtiPath). With the
+    template's there, only the folder list could find it, and the emulator's card answers none then:
+    SL1, SL3 and SL4 played silence after a power-on there (2026-12-14)."""
     head = bytearray(template[:PTI_DATA])
     i = PTI_HEADER
+    head[i + FILE_NAME:i + FILE_NAME + FILE_NAME_SIZE] = name.encode("ascii").ljust(FILE_NAME_SIZE, b"\0")
     struct.pack_into("<I", head, i + LENGTH, frames)
     head[i + NAME3] = STREAM_MARK if streamed else 0
     head[i + PLAY_MODE] = PLAY_MODE_BEAT_SLICE
@@ -140,7 +146,7 @@ def loop_project(source: Path, out: Path, name: str, pattern: bytes, on: bool) -
         if int(f.name.split()[0]) - 1 in SAMPLES:
             f.unlink()
     for slot, (file, frames, streamed) in SAMPLES.items():
-        (instruments / file).write_bytes(pti(template, frames, streamed))
+        (instruments / file).write_bytes(pti(template, file[:-len(".pti")].partition(" ")[2], frames, streamed))
     for f in (folder / "patterns").glob("pattern_*.mtp"):
         f.write_bytes(pattern)
     return folder

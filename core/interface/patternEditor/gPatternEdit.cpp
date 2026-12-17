@@ -6,6 +6,7 @@
 #include "patternEditor/patternEditor.h"
 #include "performanceMode/performanceMode.h"
 #include "modsPatternButtons.h" // MT:
+#include "arpfill.h"            // MT:
 #include "pnemqol.h"            // MT:
 #include "scales.h"
 
@@ -71,6 +72,9 @@ const char* ptrfillStepNames[fillStepCount] = {
 
 void cPatternEditor::initDisplayControls()
 {
+#if MT_HAS_ARPFILL // MT: Arp Fill's row control first: drawn last, over Fill's popup
+    mods::arpfill::createControl();
+#endif
     strControlProperties prop;
     // ramka
     frameData.placesCount = 8;
@@ -570,6 +574,13 @@ void cPatternEditor::showFillFx()
 
 void cPatternEditor::showFillPopup()
 {
+#if MT_HAS_ARPFILL // MT: a view change with Arp Fill open draws its page, not Fill's
+    if (fillState == 2)
+    {
+        mods::arpfill::redraw();
+        return;
+    }
+#endif
     uint8_t fillIdx = getFillDataIdx();
 
     if (fillData[fillIdx].type == 0)

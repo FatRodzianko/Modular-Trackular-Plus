@@ -122,6 +122,8 @@ def jobs_for(args, projects):
     e = EMU
     jobs = [
         Job("step0", e / "test_step0.py", mods, inputs=[mods]),
+        # no static constructor may touch SDRAM, and no data or bss section may be in it
+        Job("static init", e / "test_static_init.py", mods, inputs=[mods]),
         # the unit's own start up to SDRAM's set-up, with all RAM junk: nothing may touch SDRAM before it
         # (the boot, play and simulator rigs all start this way too: machine.py's power-on mode)
         Job("power on", e / "test_power_on.py", mods, inputs=[mods]),
@@ -136,6 +138,7 @@ def jobs_for(args, projects):
         Job("visualizer", e / "test_visualizer.py", mods, ref, inputs=both),
         Job("resample", e / "test_resample.py", mods, ref, inputs=both),
         Job("pnemqol", e / "test_pnemqol.py", mods, ref, inputs=[mods, ref, ROOT / "build" / "Synths"]),
+        Job("arpfill", e / "test_arpfill.py", mods, ref, inputs=both),
         # CE's audio start against SAI1 as documented (sai_model.py): the fix's interrupt is set up and
         # clears the start-up race; firmware from before the fix stays silent with the unit's reading
         Job("sai start", e / "test_sai_start.py", mods, "--stock", MASTERFX_BEFORE, inputs=[mods, MASTERFX_BEFORE]),
@@ -188,6 +191,7 @@ def jobs_for(args, projects):
                     *[x for s in seeds for x in ("--seed", s)], inputs=[mods]))
     if args.diag:
         jobs.append(Job("lockup recorder", e / "test_lockup_recorder.py", args.diag, inputs=[args.diag]))
+        jobs.append(Job("static init diag", e / "test_static_init.py", args.diag, inputs=[args.diag]))
         jobs.append(Job("power on diag", e / "test_power_on.py", args.diag, inputs=[args.diag]))
         if projects:
             jobs.append(Job("diagnostic build, worst case", boot, args.diag, projects["worst"], "--blocks", worst_loops["worst"],
@@ -195,7 +199,7 @@ def jobs_for(args, projects):
                             inputs=[args.diag, projects["worst"]]))
     if projects:
         for label, folder in projects.items():
-            if label in ("tracklen", "synthfx", "synthfx hang"):
+            if label in ("tracklen", "synthfx", "synthfx hang") or label in POWER_ON_SOUND:
                 continue
             for firmware, axf in (("mods", mods), ("reference", ref)):
                 jobs.append(Job(f"boot {label} {firmware}", boot, axf, folder, "--blocks", 300, inputs=[axf, folder]))
@@ -233,6 +237,26 @@ def jobs_for(args, projects):
         # bit, page 2's Loop button, and the 1.2.0 slicethru.bin import (docs/mt/SLICETHRU_PORT_PLAN.md)
         jobs.append(Job("slicethru", e / "test_slicethru.py", mods, ref, args.project,
                         inputs=[mods, ref, Path(args.project)]))
+        # Arp Fill's pages as CE's display code draws them, after the Pattern screen was left once: the
+        # labels' values, its own control, every page saved as a picture (screen_rig.py)
+        jobs.append(Job("arpfill screen", e / "test_arpfill_screen.py", mods, args.project,
+                        inputs=[mods, Path(args.project)]))
+        # every button and three pads on each of Arp Fill's pages, and with a question, the note list or a held
+        # list up, tapped, held and with Shift, then MIDI, saves,
+        # pattern switches and the card with it open: the diag13 unit run opened CE's Fill over it
+        jobs.append(Job("arpfill keys", e / "test_arpfill_keys.py", mods, args.project, "--pages", "0,1,2,3",
+                        "--states", "stopped", "--events", inputs=[mods, Path(args.project)]))
+        jobs.append(Job("arpfill keys 2", e / "test_arpfill_keys.py", mods, args.project, "--pages", "4,5,6,7,8,9,10",
+                        "--states", "stopped", inputs=[mods, Path(args.project)]))
+        jobs.append(Job("arpfill keys playing", e / "test_arpfill_keys.py", mods, args.project, "--states", "playing",
+                        "--how", "hold", inputs=[mods, Path(args.project)]))
+        # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
+        # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
+        # The same for every generator that puts parts on an engine's Init patch without patch files:
+        # make_masterfx_test_project.set_engine gives them the Init macros (2026-12-14)
+        for label in POWER_ON_SOUND:
+            jobs.append(Job(f"power-on sound {label}", e / "test_power_on_sound.py", mods, *projects[label],
+                            inputs=[mods, *projects[label]]))
         # The simulator (docs/mt/SIMULATOR_STAGE1.md): the whole firmware on a virtual clock, booting as
         # the unit boots with the audio interrupt on; then an 800 BPM song of 48 patterns that must play
         # through its pattern loads, with the card mods at work. Placeholder card timing: this compares
@@ -275,12 +299,24 @@ def jobs_for(args, projects):
     return jobs
 
 
+# The device test projects test_power_on_sound.py checks, by generator. "engines": one Init project per
+# engine of make_masterfx_test_project's ladders (OXIDE is in none); "dco6": E1-E3, the DCO6 set's
+# projects without patch files (E4 and E5 ship patches, made on the rig); "slicethru": SL1-SL4, whose
+# instruments 11 and 12 once named the template's sample, not their own, and played silence there
+POWER_ON_SOUND = ("arpfill", "pnemqol", "songloop", "engines", "dco6", "slicethru")
+
+
 def make_projects(source, parent):
     """The test projects, in a temporary folder: 8 voices held, and the worst case. Both with their effects.
     The third is the worst case with a track length on every track of every pattern, from a 1.2.0 tracklen.bin.
     The fourth is the worst case on PERC with Synth FX at its heaviest on every part. The fifth is one ACD
-    voice with GuardHang in FX1, the plugin that never returns."""
+    voice with GuardHang in FX1, the plugin that never returns. Last, the device test projects of POWER_ON_SOUND."""
+    import make_arpfill_test_projects
+    import make_dco6_test_projects
     import make_masterfx_test_project as maker
+    import make_pnemqol_test_projects
+    import make_slicethru_test_projects
+    import make_songloop_test_projects
     from test_tracklen import side_file
     short = maker.make(source, parent, "tracklen", keep_masterfx=True, worst=True)
     (short / "mods.bin").unlink(missing_ok=True)
@@ -289,7 +325,15 @@ def make_projects(source, parent):
             "worst": maker.make(source, parent, "worst", keep_masterfx=True, worst=True),
             "tracklen": short,
             "synthfx": maker.make_synthfx(source, parent),
-            "synthfx hang": maker.make_plugin_project(source, parent, maker.PLUGIN_LADDER[-1], "synthfx hang")}
+            "synthfx hang": maker.make_plugin_project(source, parent, maker.PLUGIN_LADDER[-1], "synthfx hang"),
+            "arpfill": make_arpfill_test_projects.make_all(Path(source), parent / "arpfill"),
+            "pnemqol": make_pnemqol_test_projects.make_all(Path(source), parent / "pnemqol"),
+            "songloop": [make_songloop_test_projects.make(Path(source), parent / "songloop")],
+            "engines": [maker.make(source, parent / "engines", name, voices, engine=engine)
+                        for name, voices, _, engine in (maker.ENGINE_LADDER[:7] + maker.SYNTHS_LADDER[:2])],
+            "dco6": [maker.make(source, parent / "dco6", name, voices, engine="DCO6")
+                     for name, voices, values in make_dco6_test_projects.DCO6_LADDER if values is None],
+            "slicethru": make_slicethru_test_projects.make(Path(source), parent / "slicethru")}
 
 
 def main():

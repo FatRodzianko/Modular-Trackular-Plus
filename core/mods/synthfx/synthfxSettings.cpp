@@ -6,6 +6,7 @@
 // this file (core/mods/tests/test_synthfx.cpp).
 
 #include "modsBuild.h"
+#include "modsSdram.h"
 
 #if MT_HAS_SYNTHFX
 
@@ -13,12 +14,9 @@
 
 #include <cstring>
 
-#if defined(MT_HOST_TEST)
-#define MT_SLOTS_SDRAM
-#else
+#if !defined(MT_HOST_TEST)
 #include "config.h"
 #include <cr_section_macros.h>
-#define MT_SLOTS_SDRAM __NOINIT(EXTERNAL_RAM) // main loop only; init() clears the slots
 #endif
 
 namespace mods
@@ -26,7 +24,7 @@ namespace mods
 namespace synthfx
 {
 
-MT_SLOTS_SDRAM Slot slots[kParts][kSlots];
+MT_SDRAM(Slot) slots[kParts][kSlots]; // main loop only; init() clears the slots
 
 namespace
 {
@@ -254,9 +252,9 @@ void toBytes(const Slot (&in)[kParts][kSlots], uint8_t* bytes)
 }
 
 // Working space (main loop): two sets of slots and two records' bytes, not on the stack
-MT_SLOTS_SDRAM Slot scratch[kParts][kSlots];
-MT_SLOTS_SDRAM uint8_t nowBytes[kRecordSize];
-MT_SLOTS_SDRAM uint8_t beforeBytes[kRecordSize];
+MT_SDRAM(Slot) scratch[kParts][kSlots];
+MT_SDRAM(uint8_t) nowBytes[kRecordSize];
+MT_SDRAM(uint8_t) beforeBytes[kRecordSize];
 
 } // namespace
 

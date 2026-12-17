@@ -11,6 +11,7 @@
 
 #ifndef MT_HOST_TEST
 #include <cr_section_macros.h>
+#include "modsSdram.h"
 
 #include "Platform.h"
 #include "Tracker.h"
@@ -256,7 +257,7 @@ struct State
     bool needFull;                   // the next flush is CE's own (it sends the enables too)
 };
 
-__NOINIT(EXTERNAL_RAM) State state;
+MT_SDRAM(State) state;
 
 uint32_t nowMs()
 {
