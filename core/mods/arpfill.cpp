@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <new>
 
 // CE's tables: header-only constants, no CE types
 #include "../source/mtChordDefs.h"
@@ -18,7 +19,7 @@ namespace mods
 namespace arpfill
 {
 
-Settings settings;
+SettingsStore settingsStore;
 
 namespace
 {
@@ -432,6 +433,50 @@ uint8_t gateFxFor(uint8_t want)
     return 100;
 }
 
+bool fxWithOff(uint8_t type)
+{
+    // Off, CC/Macro a-e, Tempo, Swing, Delay Send, Panning, Reverb Send, Micro-tune, CC/Macro f
+    constexpr uint8_t kSafe[] = { 1, 8, 9, 10, 11, 12, 15, 17, 30, 31, 32, 34, 37 };
+    for (uint8_t t : kSafe)
+    {
+        if (t == type)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool hasFx(const Settings& s)
+{
+    for (uint8_t t : s.fx)
+    {
+        if (t != kFxNone)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+#ifdef MT_HOST_TEST
+// Sequencer::getFxMin and getFxMax by FX number, for the host tests: the unit asks CE (arpfillCe.cpp), and
+// test_arpfill.py checks this copy (in arpfill_model.py) against it. 13 is Break pattern.
+bool fxRange(uint8_t type, uint8_t& min, uint8_t& max)
+{
+    constexpr uint8_t kMax[] = { 0, 0, 100, 53, 174, 100, 47, 100, 127, 127, 127, 127, 127, 0, 67, 200,
+                                 255, 75, 100, 100, 100, 33, 100, 23, 28, 47, 1, 100, 100, 100, 100, 100,
+                                 100, 28, 198, 28, 28, 127, 100, 16, 48, 255, 255, 255, 255, 100 };
+    if (type == kFxNone || type >= sizeof(kMax) || type == 13)
+    {
+        return false;
+    }
+    min = type == 15 || type == 39 ? 4 : type == 17 ? 25 : 0; // Tempo, Bit depth, Swing
+    max = kMax[type];
+    return true;
+}
+#endif
+
 uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
 {
     for (uint8_t i = 0; i < length; i++)
@@ -465,6 +510,8 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
         uint8_t level;
         int8_t note;
         uint8_t instrument;
+        uint8_t fx;
+        uint8_t fxValue;
     };
     Slot slots[kMaxSteps];
     uint8_t slotCount = 0;
@@ -519,7 +566,7 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
         }
         uint8_t r = static_cast<uint8_t>(slotCount % rhythmLength);
         uint8_t level = s.level[r];
-        slots[slotCount++] = { t, level, note, s.instrument[r] };
+        slots[slotCount++] = { t, level, note, s.instrument[r], s.fx[r], s.fxValue[r] };
         if (level != kRest && level != kTie)
         {
             last = note;
@@ -582,10 +629,15 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
             w.volume = static_cast<int8_t>((s.velocity * sl.level + 50) / 100);
         }
         w.instrument = sl.instrument ? static_cast<int16_t>(sl.instrument - 1) : -1;
+        w.fx = sl.fx;
+        w.fxValue = sl.fxValue;
+        // Micro-move and Volume as the step's FX are what CE plays, so their columns stay empty
+        w.micromove = sl.fx == kFxMicromove ? -1 : w.micromove;
+        w.volume = sl.fx == kFxVolume ? -1 : w.volume;
         out[at] = w;
         notes++;
         nextHit = h + 1 < hitCount ? slots[hits[h + 1]].t : -1;
-        if (s.gate == kHold)
+        if (s.gate == kHold || sl.fx == kFxGate) // the step's own Gate Length ends it
         {
             continue;
         }
@@ -616,6 +668,24 @@ uint8_t fill(const Settings& s, uint8_t length, uint8_t barSteps, Written* out)
         }
         out[offAt].note = kNoteOff;
         out[offAt].micromove = offM;
+    }
+    // A rest's or a tie's FX, on its step: alone there, or with the OFF of the note before
+    for (uint8_t i = 0; i < slotCount; i++)
+    {
+        const Slot& sl = slots[i];
+        if (sl.fx == kFxNone || (sl.level != kRest && sl.level != kTie))
+        {
+            continue;
+        }
+        int8_t ignored;
+        int32_t at = place(sl.t, ignored);
+        if (at >= length || out[at].note >= 0 || (out[at].note == kNoteOff && !fxWithOff(sl.fx)))
+        {
+            continue;
+        }
+        out[at].fx = sl.fx;
+        out[at].fxValue = sl.fxValue;
+        out[at].instrument = sl.instrument ? static_cast<int16_t>(sl.instrument - 1) : -1;
     }
     return notes;
 }
@@ -670,6 +740,8 @@ void loadRhythm(Settings& s, uint8_t n)
     }
     s.rhythmLength = len;
     memset(s.instrument, 0, sizeof(s.instrument));
+    memset(s.fx, 0, sizeof(s.fx));
+    memset(s.fxValue, 0, sizeof(s.fxValue));
     s.rhythm = n;
 }
 
@@ -965,6 +1037,18 @@ void clamp(Settings& s)
             i = 0;
         }
     }
+    for (uint8_t i = 0; i < kMaxRhythm; i++)
+    {
+        uint8_t min = 0;
+        uint8_t max = 0;
+        if (s.fx[i] == kFxNone || !fxRange(s.fx[i], min, max))
+        {
+            s.fx[i] = kFxNone;
+            s.fxValue[i] = 0;
+            continue;
+        }
+        s.fxValue[i] = s.fxValue[i] < min ? min : s.fxValue[i] > max ? max : s.fxValue[i];
+    }
     s.chordsName[kNameSize - 1] = 0;
     s.rhythmName[kNameSize - 1] = 0;
     if (s.chords == kSavedProgression && s.chordsName[0] == 0)
@@ -986,6 +1070,7 @@ constexpr char kChordsMagic[] = "AFC1";
 constexpr char kRhythmMagic[] = "AFR1";
 constexpr uint8_t kFileVersion = 1;
 constexpr uint8_t kChordsFileVersion = 2; // with own notes
+constexpr uint8_t kRhythmFileVersion = 2; // with FX
 
 uint8_t* putChords(const Settings& s, uint8_t* p)
 {
@@ -1055,6 +1140,21 @@ const uint8_t* getRhythm(Settings& s, const uint8_t* p)
     return p + kMaxRhythm;
 }
 
+// The steps' FX, after everything an older record or file has
+uint8_t* putFx(const Settings& s, uint8_t* p)
+{
+    memcpy(p, s.fx, kMaxRhythm);
+    p += kMaxRhythm;
+    memcpy(p, s.fxValue, kMaxRhythm);
+    return p + kMaxRhythm;
+}
+
+void getFx(Settings& s, const uint8_t* p)
+{
+    memcpy(s.fx, p, kMaxRhythm);
+    memcpy(s.fxValue, p + kMaxRhythm, kMaxRhythm);
+}
+
 // The record's number for a saved progression, so the ready-made list can grow at its end
 constexpr uint8_t kSavedInRecord = 0xFF;
 
@@ -1092,13 +1192,17 @@ size_t encode(const Settings& s, uint8_t* out)
     p += kNameSize - 1;
     *p++ = s.rests;
     p = putOwn(s, p);
+    if (hasFx(s))
+    {
+        p = putFx(s, p);
+    }
     return static_cast<size_t>(p - out);
 }
 
 bool decode(const uint8_t* data, size_t length, Settings& s)
 {
-    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV3 && length != kRecordSizeV2 &&
-                            length != kRecordSizeV1))
+    if (data == nullptr || (length != kRecordSize && length != kRecordSizeV4 && length != kRecordSizeV3 &&
+                            length != kRecordSizeV2 && length != kRecordSizeV1))
     {
         return false;
     }
@@ -1126,9 +1230,13 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     memcpy(d.rhythmName, p, nameLength);
     p += nameLength;
     d.rests = length != kRecordSizeV1 ? *p : static_cast<uint8_t>(restsMute); // a record from before Rests and ties: Mute note
-    if (length == kRecordSize)
+    if (length >= kRecordSizeV4)
     {
         getOwn(d, p + 1);
+        if (length == kRecordSize)
+        {
+            getFx(d, data + kRecordSizeV4);
+        }
         if (d.chords >= kSavedProgression)
         {
             d.chords = d.chords == kSavedInRecord ? kSavedProgression : kCustom;
@@ -1181,24 +1289,39 @@ bool decodeChords(const uint8_t* data, size_t length, Settings& s)
 size_t encodeRhythm(const Settings& s, uint8_t* out)
 {
     memcpy(out, kRhythmMagic, 4);
-    out[4] = kFileVersion;
+    const bool fx = hasFx(s);
+    out[4] = fx ? kRhythmFileVersion : kFileVersion;
     out[5] = 0;
-    return static_cast<size_t>(putRhythm(s, out + 6) - out);
+    uint8_t* p = putRhythm(s, out + 6);
+    if (fx)
+    {
+        p = putFx(s, p);
+    }
+    return static_cast<size_t>(p - out);
 }
 
 bool decodeRhythm(const uint8_t* data, size_t length, Settings& s)
 {
-    if (data == nullptr || length != kRhythmFileSize || memcmp(data, kRhythmMagic, 4) != 0 ||
-        data[4] != kFileVersion)
+    if (data == nullptr || (length != kRhythmFileSize && length != kRhythmFileSizeV1) ||
+        memcmp(data, kRhythmMagic, 4) != 0 ||
+        data[4] != (length == kRhythmFileSize ? kRhythmFileVersion : kFileVersion))
     {
         return false;
     }
     Settings d = s;
-    getRhythm(d, data + 6);
+    memset(d.fx, 0, sizeof(d.fx));
+    memset(d.fxValue, 0, sizeof(d.fxValue));
+    const uint8_t* p = getRhythm(d, data + 6);
+    if (length == kRhythmFileSize)
+    {
+        getFx(d, p);
+    }
     clamp(d);
     s.rhythmLength = d.rhythmLength;
     memcpy(s.level, d.level, kMaxRhythm);
     memcpy(s.instrument, d.instrument, kMaxRhythm);
+    memcpy(s.fx, d.fx, kMaxRhythm);
+    memcpy(s.fxValue, d.fxValue, kMaxRhythm);
     return true;
 }
 
@@ -1348,6 +1471,11 @@ Settings readSettings(const Store& store)
 }
 } // namespace
 
+void init()
+{
+    new (&settingsStore.settings) Settings;
+}
+
 void load(const Store& store)
 {
     settings = readSettings(store);
@@ -1357,9 +1485,9 @@ bool storeIfEdited(Store& store)
 {
     uint8_t now[kRecordSize];
     uint8_t held[kRecordSize];
-    size_t n = encode(settings, now);
-    encode(readSettings(store), held);
-    if (memcmp(now, held, n) == 0)
+    const size_t n = encode(settings, now);
+    // the sizes too: taking out the last FX only makes the record shorter
+    if (encode(readSettings(store), held) == n && memcmp(now, held, n) == 0)
     {
         return false;
     }

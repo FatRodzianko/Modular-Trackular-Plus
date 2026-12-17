@@ -1,6 +1,7 @@
 # Arp Fill: plan
 
-Status (2026-12-10): decisions answered by the user (section 14); plan and mockups updated for a last look. Nothing built. The user page draft is
+Status (2026-12-17): Arp Fill 1.0 released 2026-12-16 (`arpfill-1.0`); 1.1, an FX for each rhythm step, passed on the unit
+2026-12-17 and is released as `arpfill-1.1` ([ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md)). The user page is
 [docs/mods/arpfill.md](../mods/arpfill.md); its pictures come from `tools/docs/mockups_arpfill.py`, which
 draws what `tools/docs/arpfill_model.py` (the rules of section 6, in Python) writes.
 
@@ -507,7 +508,8 @@ Arp Fill is `fillState` 2; CE's Fill is 1, and CE's guards for it test `== 1`. E
 something inside Fill's screen needs its own test for 2, and **`opened` must always agree with
 `fillState == 2`**:
 
-- Note, Instrument, FX1 and FX2 do nothing in Arp Fill (`arpfillTakesStepKey`), and no step popup shows
+- Note does nothing in Arp Fill, and Instrument, FX1 and FX2 only what Rhythm gives them
+  (`arpfillTakesStepKey`; the FX keys since 1.1, [ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md)), and no step popup shows
   over it. A held one used to end in `cancelPopups()`, which opens CE's Fill for any nonzero
   `fillState` (the diag13 fault, `PAST_FAILURES.md`).
 - Rec does nothing, as in CE's Fill. Play and Stop leave the red frame and the pads alone
@@ -524,7 +526,8 @@ checked against this list. `test_arpfill_keys.py` presses every button on every 
 ### 8.3 `mods.bin`
 
 `Mod::arpfill = 18` (the next free id), record id 19, version 1, per project like every mod's
-settings. Layout, little-endian, 241 bytes (`kRecordSize`). The older sizes are still read, told apart by their length: 193
+settings. Layout, little-endian, 305 bytes (`kRecordSize`), or 241 (`kRecordSizeV4`, 1.0's) while no rhythm step has an
+FX, so 1.0 reads it. The older sizes are still read, told apart by their length: 193
 (`kRecordSizeV3`, chords of 6 bytes without notes of their own, to arpfill-diag14), 161
 (`kRecordSizeV2`, names of 16 characters, to arpfill-diag12) and 160 (`kRecordSizeV1`, also without Rests and ties):
 
@@ -552,6 +555,7 @@ settings. Layout, little-endian, 241 bytes (`kRecordSize`). The older sizes are 
 | 32 | The saved rhythm's name, when Rhythm is 13 |
 | 1 | Rests and ties (0 Mute note, 1 Move note), from 2026-12-12; a 160-byte record reads as Mute note |
 | 8 × 6 | Each chord's own notes, semitones from the degree's note, signed, -128 for none; from 2026-12-16 |
+| 32 × 2 | Custom rhythm FX: CE's FX number (0 None) and value, from 1.1; only when a step has one |
 
 A missing or damaged record gives the defaults (section 5), with Root and Scale from the project.
 Unknown values clamp. The project keeps its own copy of the progression and rhythm, so a project
@@ -560,9 +564,9 @@ whole `mods.bin`; no 1.2.0 side file to import (1.2.0 had no Arp Fill). The proj
 bytes; Track Length can use 4,335 of it, so there is room, to be checked against the largest record
 set at build.
 
-Every mod's largest record at once fits the project buffer (worked out from the sources, 2026-12-16):
-Color Song 5,124, Track Length 4,335, Arp Fill 241, Master FX 208, the switches 19, Slice Loop 16,
-Humanize 5, imports 4, Global Swing, Resample and PNEM QoL 1 each, with 4 bytes a record and the file's 12: 10,011 of 10,496.
+Every mod's largest record at once fits the project buffer (worked out from the sources, 2026-12-17):
+Color Song 5,124, Track Length 4,335, Arp Fill 305, Master FX 208, the switches 19, Slice Loop 16,
+Humanize 5, imports 4, Global Swing, Resample and PNEM QoL 1 each, with 4 bytes a record and the file's 12: 10,075 of 10,496.
 
 ### 8.4 The library on the card
 
@@ -572,7 +576,8 @@ Saved progressions and rhythms are shared by every project on the card:
   small binary record: magic `AFC1`/`AFR1`, version, a spare byte, then the progression (count, 8 × 6
   bytes) or the rhythm (length, 32 levels, 32 instruments), the same layout as in `mods.bin` (8.3).
   A progression file is version 2, with the chords' own notes (8 × 6 bytes) after them, 103 bytes;
-  version 1, 55 bytes, still reads. A rhythm file is 71 bytes.
+  version 1, 55 bytes, still reads. A rhythm file with an FX on a step is version 2, 135 bytes: the 32 FX
+  and values after the instruments. With none it stays version 1, 71 bytes, which 1.0 reads.
 - Names: what CE's name keyboard types (letters, digits, space, `- + @ .`), and `_`, up to 32
   characters, as CE's project names (16 to arpfill-diag12; the user asked for longer ones, cut where
   they're shown). The Chords and Rhythm pages' lists show what fits a column (about 9 characters), and
@@ -631,7 +636,12 @@ other coprocessor commands. No `controlStyle` bits needed.
 
 ### 9.3 Totals
 
-Planned: flash 16-20 KB, SDRAM 18.8 KB, DTCM 110 B. Built, measured 2026-12-16 with `tools/mem_budget.py`
+Planned: flash 16-20 KB, SDRAM 18.8 KB, DTCM 110 B. With 1.1 (2026-12-17, against the same base as 1.0):
+flash +37,392 B, SDRAM +26,560 B, DTCM gap -624 B, 5,264 B left; the rest as 1.0. The settings (308 B) start as
+zeros in `.bss` and `init()` gives them their defaults; as initialized data they pushed `.data` past a 2 KB boundary
+and cost 2 KB of DTCM (`CE_FIRMWARE_MAP.md`, DTCM layout).
+
+1.0, measured 2026-12-16 with `tools/mem_budget.py`
 against the same tree built with `MT_HAS_ARPFILL=0`: flash +34,844 B, SDRAM +26,272 B of the mods' 1 MiB (the
 pattern copy, the steps worked out, the library's names and the lists' rows, the UI's state), DTCM gap -304 B
 (5,584 B left, above the 4,096 B floor; the settings, 244 B, and the Config menu items), ITCM 0, OCRAM 0,
@@ -640,7 +650,7 @@ heap 0. Card: 103 bytes a saved progression, 71 a rhythm.
 Display, measured by `test_arpfill_screen.py` on the display lists CE's code really makes (2026-12-16),
 each page at its fullest (8 chords of 6 notes, each with an order and start; 32 steps, each with an
 instrument): Edit Chord 7,580 bytes of the frame's 8,172, Chords 6,440, Note Order 6,388, Rhythm
-with a list held 5,828, the Pattern page 5,708, Key & Timing 4,188, Library 1,972. Nothing is left out of any frame
+with a list held 5,828 (1.1, with an FX on each step too: 6,748), the Pattern page 5,708, Key & Timing 4,188, Library 1,972. Nothing is left out of any frame
 (`displayList::overflows` doesn't move).
 
 ## 10. Off = CE
@@ -662,7 +672,7 @@ with a list held 5,828, the Pattern page 5,708, Key & Timing 4,188, Library 1,97
 | Song Loop | Song mode | The pattern-switch guard (8.2) covers a loop moving on |
 | Resample | Sample Recorder screen | None |
 | Slice Loop | Slice and Beat Slice instruments | On Beat Slice, notes pick slices (6.7) |
-| Legato | `G` FX | Kept; Arp Fill writes no `G` |
+| Legato | `G` FX | Kept; Arp Fill writes a `G` only where a rhythm step's FX is Glide (1.1) |
 | Project Templates | Carries `mods.bin` | None; the library is on the card, not in the project |
 | Visualizer | Page 3 button; pads | Visualizer gives the pads back in edit mode, which Arp Fill needs. Page 3 is full with all five mods on (decision 1) |
 | PNEM QoL | Scale, 8 track view, Delete note full row, Track wrap | Same scale table; the Pattern page draws whichever view is set. Left/Right in Arp Fill move columns, as in Fill, not tracks |
@@ -774,6 +784,11 @@ Its log: 16 plays, 225 s the longest, ACD on one voice. Average 12 to 13 %, slow
 time, the synth never over its limit, pool peak 16 of 80, free heap 72,764 B, max stack 8,017 B. The longest
 main-loop gap was 41 ms.
 
+1.1's step FX: diag16 with the project "AF4 Step FX", 2026-12-17, all steps passed (the user's report), the
+power-off included. Its log: 15 plays of AF4 Step FX, 68 s the longest, ACD on one voice, and the power-off's second start. Average 8 to
+14 %, slowest block 25 %, no block over time, the synth never over its limit, pool peak 15 of 80, free heap at least
+71,920 B, max stack 8,469 B. The longest main-loop gap was 21 ms.
+
 The recorder's log gives each Play's CPU figures; no step needs the user to read numbers. Left out,
 as always: Break FX, performance mode, Export, per-mod Saving.
 
@@ -838,10 +853,8 @@ Asked for later (2026-12-10):
 
 - **Instrument** per rhythm step, in place of Rotate (my addition, taken out): the Rhythm page's fifth
   column (5.4, 6.4, 6.6).
-- **Per-step FX** (each rhythm step setting FX 1 and FX 2): left for a later version, by the user's
-  choice. It needs its own page (Step FX: Step, FX 1, Value, FX 2, Value) and about 128 more bytes
-  of record. With the gate in FX 1 and FX 2 empty on every written step (decision 9), a step's own
-  FX would take FX 2, or FX 1 where the note has no `q`.
+- **Per-step FX**: left for a later version, by the user's choice, and built as 1.1 (2026-12-17): one FX a
+  step, in FX 2, on the Rhythm page ([ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md)).
 
 Asked for on 2026-12-16, after the diag14 run:
 

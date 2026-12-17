@@ -204,6 +204,16 @@ def gate_fx_for(length: F) -> int:
 # ---- the fill --------------------------------------------------------------------------------------------
 REST, TIE = 0, 101
 
+# CE's FX, by number (mtSequencer.h's enFxType): the largest value of each (getFxMax), and the smallest where it
+# isn't 0 (getFxMin). test_arpfill.py checks both against the firmware. 13, Break pattern, isn't in CE's list.
+FX_MAX = {t: v for t, v in enumerate((
+    None, 0, 100, 53, 174, 100, 47, 100, 127, 127, 127, 127, 127, None, 67, 200, 255, 75, 100, 100, 100, 33, 100, 23, 28,
+    47, 1, 100, 100, 100, 100, 100, 100, 28, 198, 28, 28, 127, 100, 16, 48, 255, 255, 255, 255, 100)) if v is not None}
+FX_MIN = {15: 4, 17: 25, 39: 4}
+FX_MICROMOVE, FX_VOLUME, FX_GATE = 2, 18, 20
+# With an OFF: Off, CC/Macro a-e and f, Tempo, Swing, the sends, Panning, Micro-tune
+FX_WITH_OFF = {1, 8, 9, 10, 11, 12, 37, 15, 17, 30, 32, 31, 34}
+
 
 @dataclass
 class Settings:
@@ -220,6 +230,7 @@ class Settings:
     place: str = "Exact"
     seed: int = 1
     rests: str = "Mute note"              # Project Settings: a rest or tie uses up its note; "Move note": it doesn't
+    fx: list[tuple[int, int] | None] = field(default_factory=list)  # per rhythm step: CE's FX number and value
 
 
 @dataclass
@@ -230,6 +241,7 @@ class Written:
     q: int | None = None    # Gate Length FX value
     instrument: int | None = None  # the rhythm step's own, or None: the fill's
     num: int = -1           # the note as a number: -4 for OFF
+    fx: tuple[int, int] | None = None   # the rhythm step's FX, in FX 2
 
 
 def in_range(n: int) -> int:
@@ -282,7 +294,7 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
         ri = k % len(s.rhythm)
         r = s.rhythm[ri]
         inst = s.instruments[ri] if ri < len(s.instruments) else None
-        slots.append((t, r, note, inst))
+        slots.append((t, r, note, inst, s.fx[ri] if ri < len(s.fx) else None))
         if r not in (REST, TIE):
             last = note
         if s.rests == "Mute note" or r not in (REST, TIE):
@@ -297,9 +309,9 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
         return whole, m
 
     out: dict[int, Written] = {}
-    hits = [i for i, (_, r, _, _) in enumerate(slots) if r not in (REST, TIE)]
+    hits = [i for i, (_, r, _, _, _) in enumerate(slots) if r not in (REST, TIE)]
     for h_i, i in enumerate(hits):
-        t, r, note, inst = slots[i]
+        t, r, note, inst, fx = slots[i]
         ties = 0
         while i + 1 + ties < len(slots) and slots[i + 1 + ties][1] == TIE:
             ties += 1
@@ -310,10 +322,14 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
             v = None if r == 100 else r            # the firmware scales the instrument's own; shown as r %
         else:
             v = (s.velocity * r + 50) // 100
-        w = Written(note_name(note), m, v, instrument=inst, num=note)
+        w = Written(note_name(note), m, v, instrument=inst, num=note, fx=fx)
+        if fx and fx[0] == FX_MICROMOVE:    # the step's own takes over, so the column stays empty
+            w.m = None
+        if fx and fx[0] == FX_VOLUME:
+            w.v = None
         out[step] = w
         next_t = slots[hits[h_i + 1]][0] if h_i + 1 < len(hits) else None
-        if s.gate == TIE:
+        if s.gate == TIE or (fx and fx[0] == FX_GATE):
             continue
         end = t + F(s.gate, 100) * step_i * (1 + ties)
         if next_t is not None and end >= next_t:
@@ -325,4 +341,13 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
         if off_step >= length or off_step in out or (next_t is not None and place(next_t)[0] == off_step):
             continue
         out[off_step] = Written("OFF", off_m, num=-4)
+    for t, r, _, inst, fx in slots:         # a rest's or a tie's FX: alone on its step, or with an OFF
+        if fx is None or r not in (REST, TIE):
+            continue
+        step, _ = place(t)
+        if step >= length:
+            continue
+        w = out.setdefault(step, Written())
+        if w.num < 0 and (w.num != -4 or fx[0] in FX_WITH_OFF):
+            w.fx, w.instrument = fx, inst
     return out

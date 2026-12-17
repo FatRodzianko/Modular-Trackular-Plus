@@ -11,7 +11,7 @@
     confirm, a power cut's leftovers put right (a .bak with no file is the old file; a .tmp goes),
     Delete after the confirm, Save greyed while the card is lent as USB storage.
 (n) Arp Fill's own control (page dots, chord row, step row) at its largest: 8 chords of 6 notes with an
-    order and start each, 32 rhythm steps with an instrument each. An upper bound per call, as
+    order and start each, 32 rhythm steps with an instrument and an FX each. An upper bound per call, as
     test_masterfx_rig.py counts it (text 24 B + 12 B a character, other commands 4 B). Whether whole
     pages fit a frame is test_arpfill_screen.py's: it has the bytes CE's display code really makes.
 (p) The buttons: pressing the button of the column with the red frame goes one value on and from the
@@ -22,6 +22,11 @@
 (r) The pads, on every setting: the row or value in the pad's place, and nothing past the end. Edit
     Chord's Notes: what the pads and Delete leave is what the model plays.
 (s) The Rhythm page's held lists: a tap, a hold, what's picked in them, and every way they can end.
+(f) An FX per rhythm step (docs/mt/ARPFILL_STEPFX_PLAN.md): CE's value range for each FX, as the model has
+    it; FX1, FX2, Right from Instrument and CE's Fx list on the Rhythm page; the FX, its value and its pads
+    as CE's; what each of the 44 FX leaves in the pattern, on notes, rests, ties and OFFs, against the model;
+    then the same steps played by CE's sequencer: a macro on a rest reaches the step's own instrument, and no
+    FX on a rest or an OFF keeps a note from ending.
 (a, b, c, e, o) Arp Fill on CE's own Pattern screen code (mods build only): the page 3 button's
     open on the cursor's track and on a selection, the preview written from the copy (notes, m, V,
     q, the fill's instrument, the FX kept and removed), a jog's rewrite, Cancel putting the pattern
@@ -49,7 +54,8 @@ from test_step0 import FakeSd  # noqa: E402
 from sound_rig import SoundRig  # noqa: E402
 import arpfill_model as model  # noqa: E402
 
-SETTINGS_SIZE = 244              # sizeof(arpfill::Settings): 8 chords of 12 bytes, two names of 33
+SETTINGS_SIZE = 308              # sizeof(arpfill::Settings): 8 chords of 12 bytes, two names of 33, 32 FX and values
+RESTS, RHYTHM_LENGTH, LEVEL, FX_TYPE, FX_VALUE = 243, 112, 113, 244, 276    # offsetof(Settings, ...) in arpfill.h's order
 
 ARPFILL_ID = 18                 # Mod::arpfill
 FX_CHANCE, FX_VOLUME, FX_GATE = 4, 18, 20
@@ -180,7 +186,7 @@ class Ui:
         m.write(m.addr("_ZN4mods8switchesE") + ARPFILL_ID, b"\x01")
         self.fn = {n: m.addr(f"_ZN4mods7arpfill{n}") for n in
                    ("4openEv", "3jogEs", "6updateEb", "5arrowEaa", "17beforePatternLoadEv", "3padEh",
-                    "13instrumentKeyEh", "9deleteKeyEv")}
+                    "13instrumentKeyEh", "5fxKeyEh", "9deleteKeyEv")}
         # as the Pattern screen's start does before Arp Fill can open: it clears its lists, junk until then
         m.call(m.addr("_ZN4mods7arpfill13createControlEv"))
 
@@ -238,9 +244,18 @@ class Ui:
         self.m.call(self.fn["13instrumentKeyEh"], state, max_insns=50_000_000)
         self.update()
 
+    def fx_key(self, state: int) -> None:
+        """The FX1 or FX2 key"""
+        self.m.call(self.fn["5fxKeyEh"], state, max_insns=50_000_000)
+        self.update()
+
     def right(self, n: int = 1) -> None:
         for _ in range(n):
             self.m.call(self.fn["5arrowEaa"], 1, 0)
+        self.update()
+
+    def left(self) -> None:
+        self.m.call(self.fn["5arrowEaa"], 0xFFFFFFFF, 0)
         self.update()
 
 
@@ -260,18 +275,20 @@ def matches(u: Ui, buf: int, track: int, first: int, length: int, w: dict, instr
         if note != want_note:
             bad.append(f"step {first + i}: note {note}, want {want_note}")
             continue
-        if x and x.num >= 0:
+        if x and (x.num >= 0 or x.fx):
             want_i = instr if x.instrument is None else x.instrument
             if ins != want_i:
                 bad.append(f"step {first + i}: instrument {ins}, want {want_i}")
+        if x and x.num >= 0:
             if vol != (x.v if x.v is not None else -1):
                 bad.append(f"step {first + i}: V {vol}, want {x.v}")
         if x and (mm != (x.m if x.m is not None else -1)):
             bad.append(f"step {first + i}: m {mm}, want {x.m}")
         fx = [(f0t, f0v), (f1t, f1v)]
-        if x and x.num != -1:
-            # a note or an OFF replaces the step whole: the gate in FX 1 (CE's fx[1]), FX 2 (fx[0]) empty
-            want_fx = [(0, 0), (FX_GATE, x.q) if x.num >= 0 and x.q is not None else (0, 0)]
+        if x and (x.num != -1 or x.fx):
+            # a note, an OFF or a rhythm step's FX replaces the step whole: the gate in FX 1 (CE's fx[1]), the
+            # rhythm step's FX in FX 2 (fx[0])
+            want_fx = [x.fx or (0, 0), (FX_GATE, x.q) if x.num >= 0 and x.q is not None else (0, 0)]
             if fx != want_fx:
                 bad.append(f"step {first + i}: FX {fx}, want {want_fx}")
         else:
@@ -323,9 +340,8 @@ def test_ui(axf: Path) -> None:
 
     # Project Settings' Rests and ties (Settings::rests, its last byte: arpfill.h) with a rhythm of
     # play, rest, play, play: Move note gives every note of the order, as the model does
-    st = m.elf.symbols.get("_ZN4mods7arpfill8settingsE")
-    RESTS, RHYTHM_LENGTH, LEVEL = SETTINGS_SIZE - 1, 112, 113      # offsetof(Settings, ...) in arpfill.h's order
-    check(st is not None and st.size == SETTINGS_SIZE, f"(c) Settings is {SETTINGS_SIZE} bytes, Rests and ties last",
+    st = m.elf.symbols.get("_ZN4mods7arpfill13settingsStoreE")
+    check(st is not None and st.size == SETTINGS_SIZE, f"(c) Settings is {SETTINGS_SIZE} bytes",
           str(st.size if st else None))
     if st is not None and st.size == SETTINGS_SIZE:
         m.write(st.addr + RHYTHM_LENGTH, bytes([4]))
@@ -625,7 +641,7 @@ def test_buttons(axf: Path) -> None:
     anon = "_ZN4mods7arpfill12_GLOBAL__N_1"
     own = {n: next(sy.addr for s, sy in m.elf.symbols.items() if s.startswith(anon + f"{len(n)}{n}E"))
            for n in ("page", "column", "dialog", "valueTexts")}
-    settings = m.addr("_ZN4mods7arpfill8settingsE")
+    settings = m.addr("_ZN4mods7arpfill13settingsStoreE")
     kb = next(sy.addr for n, sy in m.elf.symbols.items() if n.endswith("15keyboardManagerE"))
     fill_name = m.addr("_ZN17mtKeyboardManager8fillNameEPKc")
     get_state = m.addr("_ZN17mtKeyboardManager8getStateEv")
@@ -772,6 +788,7 @@ def test_buttons(axf: Path) -> None:
 
     test_pads(u, own, to_page, value, column, delete_key)
     test_held(u, own, to_page, value, column, delete_key)
+    test_step_fx(u, own, to_page, column, delete_key)
 
     # the Library: a progression and a rhythm saved, the frame, and the buttons on the list that's shown
     to_page(LIBRARY)
@@ -1059,7 +1076,7 @@ def test_buttons(axf: Path) -> None:
 # ---- (r) the pads ---------------------------------------------------------------------------------
 def test_pads(u: Ui, own, to_page, value, column, delete_key) -> None:
     r, m = u.r, u.m
-    settings = m.addr("_ZN4mods7arpfill8settingsE")
+    settings = m.addr("_ZN4mods7arpfill13settingsStoreE")
     f = next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard14getNoteFromPad"))
     board = m.addr("mtPadBoard")
     m.call(next(sy.addr for n, sy in m.elf.symbols.items() if n.startswith("_ZN11cMtPadBoard11setPadNotes")), board, 0, 11, 24)
@@ -1180,7 +1197,7 @@ def test_pads(u: Ui, own, to_page, value, column, delete_key) -> None:
 # ---- (s) the Rhythm page's held lists --------------------------------------------------------------
 def test_held(u: Ui, own, to_page, value, column, delete_key) -> None:
     r, m = u.r, u.m
-    settings = m.addr("_ZN4mods7arpfill8settingsE")
+    settings = m.addr("_ZN4mods7arpfill13settingsStoreE")
     anon = "_ZN4mods7arpfill12_GLOBAL__N_1"
     flag = {n: next(sy.addr for s, sy in m.elf.symbols.items() if s.startswith(anon + f"{len(n)}{n}E"))
             for n in ("heldOpen", "heldBy")}
@@ -1296,6 +1313,290 @@ def test_held(u: Ui, own, to_page, value, column, delete_key) -> None:
     to_page(KEY)
 
 
+# ---- (f) an FX per rhythm step ----------------------------------------------------------------------
+FX_NAMES = 45                       # None and CE's 44, in its list's order
+CHANCE, MACRO_A, TEMPO, PANNING, MICROTUNE, REVERSE, MIDI_CHORD, OFF_FX, BREAK = 4, 8, 15, 31, 34, 26, 14, 1, 13
+
+
+def test_fx_ranges(axf: Path) -> None:
+    """CE's getFxMin and getFxMax against the model's copy, which the host tests' fxRange() is too"""
+    r = Rig(axf)
+    m = r.m
+    low, high = (m.addr(next(n for n in m.elf.symbols if n.startswith(f"_ZN9Sequencer8{f}"))) for f in ("getFxMin", "getFxMax"))
+    got = {t: (m.call(low, r.seq, t, 0) & 0xFFFF, m.call(high, r.seq, t, 0) & 0xFFFF) for t in range(1, 46) if t != BREAK}
+    want = {t: (model.FX_MIN.get(t, 0), model.FX_MAX[t]) for t in model.FX_MAX}
+    check(got == want and len(got) == 44, "(f) CE's value range for each of its 44 FX is the model's",
+          str({t: (got.get(t), want.get(t)) for t in set(got) | set(want) if got.get(t) != want.get(t)}))
+
+
+def test_step_fx(u: Ui, own, to_page, column, delete_key) -> None:
+    r, m = u.r, u.m
+    settings = m.addr("_ZN4mods7arpfill13settingsStoreE")
+    anon = "_ZN4mods7arpfill12_GLOBAL__N_1"
+    flag = {n: next(sy.addr for s, sy in m.elf.symbols.items() if s.startswith(anon + f"{len(n)}{n}E"))
+            for n in ("heldOpen", "heldBy", "fxView", "stepAt", "rewritePending")}
+    view = lambda: m.r8(flag["fxView"])  # noqa: E731
+    fx = lambda st=0: (m.r8(settings + FX_TYPE + st), m.r8(settings + FX_VALUE + st))  # noqa: E731
+    label = lambda c: m.cstr(own["valueTexts"] + 24 * c)  # noqa: E731
+    rhythm = lambda: m.r8(settings + 8)  # noqa: E731  Settings::rhythm
+    plays = lambda: next(buf for buf in (0, 1) if any(r.get(buf, 0, st)[0] >= 0 for st in range(16)))  # noqa: E731
+
+    to_page(RHYTHM)
+    u.button(0)
+    u.jog(-1000)
+    u.jog(1)                                            # Straight: one step
+    u.button(1)
+    u.jog(3)                                            # 4 steps
+    # into the view and out of it
+    u.fx_key(PRESS)
+    in_by_key = view(), column()
+    u.fx_key(RELEASE)
+    check(in_by_key == (1, 3) and (view(), column()) == (1, 3) and label(3) == "None" and label(4) == "--",
+          "(f) a tap on an FX key: the step FX view, the frame on FX, which reads None; Value has nothing to set",
+          f"{in_by_key}, {view()}, {column()}, {label(3)!r}, {label(4)!r}")
+    u.left()
+    back = view(), column()
+    u.right()
+    again = view(), column()
+    u.key(PRESS)
+    u.key(RELEASE)
+    check((back, again, (view(), column())) == ((0, 4), (1, 3), (0, 4)),
+          "(f) Left from FX is Instrument, Right from Instrument is FX, the Instrument key is Level and Instrument",
+          f"{back}, {again}, {view()}, {column()}")
+    u.left()
+    check((view(), column()) == (0, 3), "(f) Left from Instrument is Level, as before", f"{view()}, {column()}")
+    u.button(0)
+    u.jog(-1000)
+    u.jog(1)
+    u.button(1)
+    u.jog(3)
+    u.button(0)
+    u.jog(-1000)                                        # Custom, 4 steps
+
+    # every FX by the jog on FX: CE's list, its short names, each at CE's default value
+    default = m.addr(next(n for n in m.elf.symbols if n.startswith("_ZN9Sequencer12getFxDefault")))
+    u.fx_key(PRESS)
+    u.fx_key(RELEASE)
+    u.jog(-1000)
+    order, names, off = [fx()[0]], [label(3)], []
+    for _ in range(60):
+        u.jog(1)
+        t, v = fx()
+        if t == order[-1]:
+            break
+        order.append(t)
+        names.append(label(3))
+        if v != m.call(default, r.seq, t) & 0xFF:
+            off.append((t, v))
+    check(len(order) == FX_NAMES and sorted(order) == [0] + sorted(model.FX_MAX) and len(set(names)) == FX_NAMES and not off,
+          "(f) the jog on FX goes through CE's list, None and 44 FX, each at CE's first value for it",
+          f"{len(order)}: {order}, {names}, {off}")
+    u.button(3)
+    check(fx() == (0, 0), "(f) the button under FX goes from the last round to None", str(fx()))
+    bad = []
+    for p in range(47, -1, -1):
+        was = fx()[0]
+        u.pad(p)
+        if fx()[0] != (order[p] if p < FX_NAMES else was):
+            bad.append((p, fx()))
+    check(not bad, "(f) a pad picks the FX in its place in CE's list, and nothing past its end", str(bad[:5]))
+
+    # the value: CE's range, by the jog, the button and the pads, and CE's text for it
+    fn = m.addr("_ZN9Sequencer23makeFxValLabelWithAlginEPcihhNS_17enFxValLabelAlignE")
+    sp_text = m.alloc(8, 4)
+
+    def ce_text(t: int, v: int) -> str:
+        m.write(sp_text, bytes(8))
+        m.call(fn, r.seq, sp_text, 4, t, v, 1)
+        return m.cstr(sp_text)
+    bad = []
+    for t in model.FX_MAX:
+        lo, hi = model.FX_MIN.get(t, 0), model.FX_MAX[t]
+        if column() != 3:
+            u.button(3)
+        u.pad(order.index(t)) if order.index(t) < 48 else None
+        u.button(4)
+        u.jog(-1000)
+        first, text = fx(), label(4)
+        u.jog(1000)
+        last, end = fx(), label(4)
+        u.button(4)
+        round_ = fx()
+        if (first, last) != ((t, lo), (t, hi)) or round_ != (t, lo) or (text, end) != (ce_text(t, lo), ce_text(t, hi)):
+            bad.append((t, first, last, round_, text, end))
+        reach = min(47, hi - lo)
+        for p in (47, 0, 1, 23, reach):
+            u.pad(p)
+            want = lo + (int(min(p, reach) * (hi - lo) / reach + 0.5) if reach else 0)
+            if fx() != (t, want):
+                bad.append((t, p, fx(), want))
+    check(not bad, "(f) each FX's value: CE's smallest to its largest, the button round to the first, CE's pads, CE's text",
+          str(bad[:4]))
+
+    # the held list: an FX key and the button under FX
+    u.button(3)
+    u.jog(-1000)
+    for who, press, let_go, frame in (("an FX key", lambda: u.fx_key(PRESS), lambda: u.fx_key(RELEASE), 4),
+                                      ("the button under FX", lambda: u.down(3), lambda: (u.up(3), u.update()), 3)):
+        u.button(1)
+        u.held_list.clear()
+        press()
+        u.wait(100)
+        short = m.r8(flag["heldOpen"])
+        u.wait(100)
+        shown = u.held_list[:1]
+        u.pad(order.index(CHANCE))
+        m.call(u.fn["5arrowEaa"], 0, 0xFFFFFFFF)        # Down: the next row, and Up back
+        u.update()
+        down = fx()[0]
+        m.call(u.fn["5arrowEaa"], 0, 1)
+        u.update()
+        at = [x for x in u.held_list if x[0] == "value"][-1]
+        for other in (1, 5, 6, 7):
+            u.button(other)
+        delete_key()
+        let_go()
+        check(not short and shown == [("show", "Fx")] and down == order[order.index(CHANCE) + 1]
+              and at == ("value", order.index(CHANCE)) and fx()[0] == CHANCE and u.held_list[-1] == ("hide",)
+              and column() == frame and u.is_open(),
+              f"(f) holding {who} opens CE's Fx list; a pad, Up and Down pick; letting go keeps it, the frame on "
+              f"{'Value' if frame == 4 else 'FX'}",
+              f"{shown}, {down}, {at}, {fx()}, {u.held_list[-2:]}, column {column()}")
+    u.button(4)
+    u.jog(50)
+    check(fx() == (CHANCE, 50) and label(4) == "50" and rhythm() == 0, "(f) then the jog sets Chance 50", str(fx()))
+    u.button(2)
+    delete_key()
+    check(fx() == (0, 0) and label(4) == "--", "(f) the Delete key takes the step's FX out, from any column", str(fx()))
+    u.button(4)
+    u.jog(5)
+    u.pad(20)
+    u.button(4)
+    check(fx() == (0, 0), "(f) with None, Value has nothing to change", str(fx()))
+
+    # a ready-made rhythm has none, and an FX makes it Custom
+    u.button(0)
+    u.pad(1)
+    named = rhythm()
+    u.fx_key(PRESS)
+    u.pad(order.index(MACRO_A))                         # before the list is up
+    u.fx_key(RELEASE)
+    made = rhythm(), fx()[0], column()
+    u.button(0)
+    u.pad(1)
+    check(named == 1 and made == (0, MACRO_A, 4) and rhythm() == 1 and fx() == (0, 0),
+          "(f) an FX makes Rhythm read Custom, and a ready-made rhythm clears the FX", f"{named}, {made}, {rhythm()}, {fx()}")
+
+    # what each FX leaves in the pattern: x rest tie x, with the step's own instrument on the tie and at gates
+    # that end the note with q, with an OFF on the rest, and on the tie
+    def put(levels, effects, instruments, gate, velocity=0) -> None:
+        m.write(settings + RHYTHM_LENGTH, bytes([len(levels)]))
+        m.write(settings + LEVEL, bytes(levels))
+        m.write(settings + INSTRUMENT, bytes(0 if i is None else i + 1 for i in instruments))
+        m.write(settings + FX_TYPE, bytes(e[0] if e else 0 for e in effects))
+        m.write(settings + FX_VALUE, bytes(e[1] if e else 0 for e in effects))
+        m.write(settings + 6, bytes([gate, velocity]))
+        m.write(flag["rewritePending"], b"\x01")
+        u.update()
+    # the rest of the settings as they are now, for the model
+    s = model.Settings(root=m.r8(settings), scale=m.r8(settings + 1))
+    n = m.r8(settings + CHORD_COUNT)
+    s.chords = []
+    for i in range(n):
+        d, kind, inv, steps, _, start = (m.r8(settings + CHORD_AT + CHORD_SIZE * i + b) for b in range(6))
+        s.chords.append(model.Chord(d, next(x for x in model.TYPE_NAMES if model.stored_type(x) == kind), inv, steps,
+                                    start=start + 1))
+    s.octaves, s.order = m.r8(settings + 3), model.ORDERS[m.r8(settings + 4)]
+    kept_time = m.r8(settings + 5)
+    m.write(settings + 5, bytes([0]))
+    put([100], [None], [None], 50)
+    buf = plays()
+    instr = r.get(buf, 0, 0)[1]
+    blank = bytes(16 * 8)
+    levels, instruments = [100, 0, model.TIE, 60], [None, None, 9, None]
+    bad, cases = [], 0
+    for gate in (50, 100, 25):
+        for place in ((0, 1, 2, 3), (1,), (2,)):
+            for t in model.FX_MAX:
+                effects = [(t, model.FX_MAX[t]) if i in place else None for i in range(4)]
+                put(levels, effects, instruments, gate)
+                s.gate, s.rhythm, s.instruments, s.fx = gate, levels, instruments, effects
+                w = expect(s, 16)
+                before = bytes([0xFF, 0, 0, 0, 0, 0, 0xFF, 0xFF] * 16)
+                wrong = matches(u, buf, 0, 0, 16, w, instr, before)
+                cases += 1
+                if wrong:
+                    bad.append(f"FX {t} gate {gate} on {place}: {wrong[0]}")
+    check(not bad, f"(f) every FX on notes, rests, ties and OFFs is in the pattern as the model has it ({cases} rhythms)",
+          "; ".join(bad[:4]))
+    del blank
+
+    # Cancel takes it all out again
+    put(levels, [(CHANCE, 50), (MACRO_A, 90), (PANNING, 10), None], instruments, 50)
+    full = r.image(buf)
+    u.button(6)
+    empty = all(r.get(buf, 0, st)[:6] == (-1, r.get(buf, 0, st)[1], 0, 0, 0, 0) for st in range(16))
+    check(r.image(buf) != full and empty, "(f) Cancel puts the steps back, FX and all", str([r.get(buf, 0, st) for st in range(4)]))
+    u.open()
+    check(view() == 0, "(f) Arp Fill opens on Level and Instrument")
+    put([100], [None], [None], 50)
+    m.write(settings + 5, bytes([kept_time]))
+    to_page(KEY)
+
+
+def test_fx_played(axf: Path) -> None:
+    """The model's steps, which (f) above found in the pattern, played by CE's sequencer"""
+    r = Rig(axf)
+    m = r.m
+    sent: list[tuple] = []
+    for name in m.elf.symbols:
+        if name.startswith(("_ZN11audioEngine10seqSynthFx", "_Z6sendCChhhb", "_ZN12playerEngine5seqFx")):
+            kind = "synth" if "seqSynthFx" in name else "cc" if "sendCC" in name else "sample"
+            m.stub_function(m.addr(name), lambda mm, k=kind: (sent.append((k, *[mm.arg(i) & 0xFF for i in range(5 if k == "synth" else 4)])), 0)[1])
+    synth1, synth2, midi3 = 64, 65, MIDI1 + 2
+
+    def play(s: model.Settings, fill_instrument: int) -> tuple[list, list]:
+        r.clear(16)
+        for st, w in model.fill(s, 16).items():
+            r.put(st, note=NOTE_OFF if w.num == -4 else w.num, fx=w.fx or (0, 0),
+                  instrument=fill_instrument if w.instrument is None else w.instrument,
+                  fx2=(FX_GATE, w.q) if w.q is not None else (0, 0), volume=-1 if w.v is None else w.v,
+                  micromove=-1 if w.m is None else w.m)
+        sent.clear()
+        log = r.take(15)
+        return log, list(sent)
+
+    base = dict(rhythm=[100, model.REST, model.REST, model.TIE], gate=100)
+    for who, own, want in (("the fill's synth", None, 0), ("the step's own synth", synth2, 1),
+                           ("the step's own MIDI channel", midi3, 3)):
+        _, got = play(model.Settings(**base, fx=[None, None, (MACRO_A, 99), None], instruments=[None, None, own, None]), synth1)
+        # seqSynthFx(engine, type, value, which FX column, part); sendCC(cc, value, channel, ...)
+        hit = [g for g in got if (g[0] == "synth" and g[2:4] == (MACRO_A, 99) and g[5] == want) or (g[0] == "cc" and g[2:4] == (99, want))]
+        print(f"  macro a on a rest, {who}: {sorted(set(got))}")
+        check(len(hit) == len(got) == 4 and len(set(hit)) == 1, f"(f) a macro on a rest reaches {who}, once each time round", str(got[:6]))
+
+    plain, _ = play(model.Settings(**base), synth1)
+    ends = [(k, n) for _, k, n, _, _ in plain]
+    bad = []
+    for t in model.FX_MAX:
+        for v in {model.FX_MIN.get(t, 0), model.FX_MAX[t]}:
+            # on the rest where the note's OFF falls, and on the one after it
+            log, _ = play(model.Settings(**base, fx=[None, (t, v), None, None]), synth1)
+            got = [(k, n) for _, k, n, _, _ in log]
+            if t == TEMPO:                              # STP stops CE's sequencer; another tempo moves the rest
+                on = [e for e in got if e[0] == "on"]
+                if len(on) > 2 and got[:6] != ends[:6]:
+                    bad.append((t, v, got[:6]))
+                continue
+            if t == 17:                                 # Swing moves the steps, not their order
+                got, want = got[:len(ends) - 4], ends[:len(ends) - 4]
+            else:
+                want = ends
+            if got != want:
+                bad.append((t, v, got[:8]))
+    check(not bad, "(f) no FX on the rest where a note ends changes the order of its notes and OFFs", str(bad[:4]))
+
+
 # ---- (n) the control's display list -------------------------------------------------------------
 CONTROL_LIMIT = 8192                # kFragmentWords * 4
 
@@ -1373,9 +1674,16 @@ def test_display(axf: Path) -> None:
         u.pad(i)
         select(4)
         u.jog(1000)                             # M16: three characters
+    u.fx_key(PRESS)
+    u.fx_key(RELEASE)
+    for i in range(32):
+        select(2)
+        u.pad(i)
+        select(3)
+        u.pad(1 + i)
     steps = drawn()
     worst = max(chords, steps)
-    print(f"  Arp Fill's control: the chord pages {chords} B, Rhythm {steps} B (upper bounds)")
+    print(f"  Arp Fill's control: the chord pages {chords} B, Rhythm with step FX {steps} B (upper bounds)")
     check(worst < CONTROL_LIMIT, f"(n) the control's list is under one control's limit: {worst} of {CONTROL_LIMIT} B")
 
     u.button(6)
@@ -1384,6 +1692,8 @@ def test_display(axf: Path) -> None:
 def main() -> int:
     for a in sys.argv[1:]:
         test_micromove_off(Path(a))
+        test_fx_ranges(Path(a))
+        test_fx_played(Path(a))
         test_ui(Path(a))
         test_library(Path(a))
         test_buttons(Path(a))

@@ -302,6 +302,12 @@ state: the old note's copy is a local. Recorder build on the unit, 16 tracks wit
 `.heap2stackfill` reservation of 20,480 is a linker check, not memory in use. About 1.8 KB
 before `.bss` (0x200068F0–0x20007000) is alignment padding for the buffer `.bss` starts with.
 
+**The 2 KB step (2026-12-17):** `.bss` starts on a 2 KB boundary, right after `.data` and the audio pool
+(`.dmabuffers`). Arp Fill 1.0's image ended those 4 bytes below 0x20006800, so 64 more bytes of initialized
+data moved `.bss` up 2 KB, and the gap fell from 5,584 to 3,528 B, under the floor. `mem_budget.py` caught it.
+Arp Fill's settings now start as zeros, and `.data` ends 248 bytes below the boundary. A mod's global that
+starts as anything but zeros adds to `.data`: keep those small, or start them as zeros and set them in `init()`.
+
 Biggest in DTCM (plain CE): `internalRamReverbBuff` 32,768; audio pool 20,800;
 `instrumentPlayer` 18,048; `engine` 9,792; MSC read and write buffers 4,096 each;
 `interfaceGlobals` 2,980; `sequencer` 2,312; `triangleTab`, `gaussTab`, `squareTab` 2,000 each

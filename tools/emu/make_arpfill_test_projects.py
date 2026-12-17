@@ -15,6 +15,7 @@ From a project (read only), writes into "<out folder>"/Projects:
   pattern 0x01 6 steps long (Trk Len 0x06).
 - "AF3 Chords": AF1 again under a name no card has had, so its settings are the defaults on a card that
   still has AF1 with a fill's settings saved in it. For the pages of 2026-12-16.
+- "AF4 Step FX": the same again, for 1.1's FX per rhythm step.
 
 Each part's six macro values are the Init patch's (ACD: all 0, read on the rig through
 Synth::initSynthPartMacrosValues). The source project's would stay otherwise: CE resets them only when a
@@ -109,7 +110,8 @@ def main() -> int:
         print(__doc__)
         return 2
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
-    for folder in make_all(source, out) + [make(source, out, "AF3 Chords", 0x40, [(0, 1, switches(MOD_ARPFILL))])]:
+    fresh = [make(source, out, name, 0x40, [(0, 1, switches(MOD_ARPFILL))]) for name in ("AF3 Chords", "AF4 Step FX")]
+    for folder in make_all(source, out) + fresh:
         print(f"wrote {folder}")
     return 0
 

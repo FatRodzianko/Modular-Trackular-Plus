@@ -80,6 +80,11 @@ void testVectors()
         {
             s.instrument[i] = static_cast<uint8_t>(*p++);
         }
+        for (uint8_t i = 0; i < s.rhythmLength; i++)
+        {
+            s.fx[i] = static_cast<uint8_t>(*p++);
+            s.fxValue[i] = static_cast<uint8_t>(*p++);
+        }
         Written want[kMaxSteps];
         int16_t count = *p++;
         for (int16_t i = 0; i < count; i++)
@@ -90,6 +95,8 @@ void testVectors()
             want[step].volume = static_cast<int8_t>(*p++);
             want[step].gate = static_cast<int8_t>(*p++);
             want[step].instrument = *p++;
+            want[step].fx = static_cast<uint8_t>(*p++);
+            want[step].fxValue = static_cast<uint8_t>(*p++);
         }
         Written got[kMaxSteps];
         fill(s, length, bar, got);
@@ -98,13 +105,14 @@ void testVectors()
             const Written& a = got[i];
             const Written& b = want[i];
             if (a.note != b.note || a.micromove != b.micromove || a.volume != b.volume || a.gate != b.gate ||
-                a.instrument != b.instrument)
+                a.instrument != b.instrument || a.fx != b.fx || a.fxValue != b.fxValue)
             {
                 if (bad < 5)
                 {
-                    printf("  vector %d step %d: got note %d m %d V %d q %d i %d, model note %d m %d V %d q %d i %d\n",
-                           n, i, a.note, a.micromove, a.volume, a.gate, a.instrument, b.note, b.micromove,
-                           b.volume, b.gate, b.instrument);
+                    printf("  vector %d step %d: got note %d m %d V %d q %d i %d FX %d %d, "
+                           "model note %d m %d V %d q %d i %d FX %d %d\n",
+                           n, i, a.note, a.micromove, a.volume, a.gate, a.instrument, a.fx, a.fxValue, b.note,
+                           b.micromove, b.volume, b.gate, b.instrument, b.fx, b.fxValue);
                 }
                 bad++;
                 break;
@@ -112,7 +120,7 @@ void testVectors()
         }
         n++;
     }
-    check(n == 300, "300 vectors read");
+    check(n == 600, "600 vectors read: 300 without FX, 300 with");
     check(bad == 0, "every vector writes what the model writes (" + std::to_string(bad) + " differ)");
 }
 
@@ -286,15 +294,38 @@ void testRecord()
     strcpy(s.chordsName, "A verse of thirty-two characters");
     strcpy(s.rhythmName, "Funk 1");
     uint8_t buffer[kRecordSize];
-    check(encode(s, buffer) == kRecordSize, "the record's size");
+    check(encode(s, buffer) == kRecordSizeV4, "with no FX, the record Arp Fill 1.0 reads");
     Settings d;
+    s.fx[0] = kFxGate;
+    s.fxValue[0] = 52;
+    s.fx[31] = 4; // Chance
+    s.fxValue[31] = 174;
+    check(encode(s, buffer) == kRecordSize, "the record's size");
     check(decode(buffer, kRecordSize, d), "the record decodes");
     uint8_t again[kRecordSize];
     encode(d, again);
     check(memcmp(buffer, again, kRecordSize) == 0, "the record round trip");
     check(d.rests == restsMove, "Rests and ties round trip");
-    check(kRecordSize == 241 && kRecordSizeV3 == 193 && kRecordSizeV2 == 161 && kRecordSizeV1 == 160,
-          "the four records' sizes");
+    check(kRecordSize == 305 && kRecordSizeV4 == 241 && kRecordSizeV3 == 193 && kRecordSizeV2 == 161 &&
+            kRecordSizeV1 == 160,
+          "the five records' sizes");
+    check(d.fx[0] == kFxGate && d.fxValue[0] == 52 && d.fx[31] == 4 && d.fxValue[31] == 174, "the steps' FX round trip");
+    Settings before;
+    check(decode(buffer, kRecordSizeV4, before) && !hasFx(before) && before.chord[1].own[0] == -12 &&
+            before.instrument[2] == 5,
+          "Arp Fill 1.0's record: the rest read, no FX");
+    uint8_t damaged[kRecordSize];
+    memcpy(damaged, buffer, sizeof(damaged));
+    damaged[kRecordSizeV4 + 1] = 13;                  // Break pattern
+    damaged[kRecordSizeV4 + 2] = 200;                 // no such FX
+    damaged[kRecordSizeV4 + 3] = 14;                  // MIDI Chord 200: CE has 0-67
+    damaged[kRecordSizeV4 + kMaxRhythm + 3] = 200;
+    damaged[kRecordSizeV4 + 4] = 17;                  // Swing 0: CE has 25-75
+    damaged[kRecordSizeV4 + kMaxRhythm + 5] = 9;      // a value with no FX
+    check(decode(damaged, kRecordSize, before) && before.fx[1] == kFxNone && before.fx[2] == kFxNone &&
+            before.fx[3] == 14 && before.fxValue[3] == 67 && before.fxValue[4] == 25 && before.fxValue[5] == 0 &&
+            before.fx[0] == kFxGate && before.fxValue[0] == 52,
+          "a damaged record's FX: none that CE's list doesn't have, and values in CE's range");
     check(d.chord[1].type == kOwnType && d.chord[1].own[0] == -12 && d.chord[1].own[1] == 0 &&
             d.chord[1].own[2] == kNoOwn,
           "a chord's own notes round trip");
@@ -364,6 +395,15 @@ void testRecord()
     encode(settings, again);
     encode(s, buffer);
     check(memcmp(buffer, again, kRecordSize) == 0, "load gives back what was stored");
+    settings.fx[0] = settings.fx[31] = kFxNone;
+    settings.fxValue[0] = settings.fxValue[31] = 0;
+    uint16_t length = 0;
+    uint8_t version = 0;
+    check(storeIfEdited(store) && store.find(kRecord, &version, &length) != nullptr && length == kRecordSizeV4,
+          "taking out the last FX is an edit, and leaves Arp Fill 1.0's record");
+    check(!storeIfEdited(store), "and is stored once");
+    load(store);
+    check(!hasFx(settings), "and the FX are gone when it's read again");
 }
 
 // The user page's example: C E G up, 16 steps at 1/16, rhythm x - x x x _ - x x - x _ _ - x x
@@ -425,11 +465,25 @@ void testFiles()
     loadRhythm(s, 9);
     s.instrument[0] = 3;
     uint8_t rfile[kRhythmFileSize];
-    check(encodeRhythm(s, rfile) == kRhythmFileSize, "a rhythm file's size");
-    check(decodeRhythm(rfile, kRhythmFileSize, d) && d.rhythmLength == 16 && d.instrument[0] == 3,
-          "a rhythm file round trip");
+    d.fx[4] = 4;
+    check(encodeRhythm(s, rfile) == kRhythmFileSizeV1 && rfile[4] == 1, "with no FX, the rhythm file Arp Fill 1.0 reads");
+    check(decodeRhythm(rfile, kRhythmFileSizeV1, d) && d.rhythmLength == 16 && d.instrument[0] == 3 && !hasFx(d),
+          "a rhythm file round trip, and the rhythm before it leaves no FX");
+    s.fx[15] = 8; // CC/Macro a
+    s.fxValue[15] = 127;
+    check(encodeRhythm(s, rfile) == kRhythmFileSize && rfile[4] == 2 && kRhythmFileSize == 135 &&
+            kRhythmFileSizeV1 == 71,
+          "with FX, a version 2 rhythm file");
+    check(decodeRhythm(rfile, kRhythmFileSize, d) && d.rhythmLength == 16 && d.instrument[0] == 3 && d.fx[15] == 8 &&
+            d.fxValue[15] == 127,
+          "a rhythm file with FX round trip");
+    check(!decodeRhythm(rfile, kRhythmFileSizeV1, d), "a version 2 file cut to the old size is refused");
+    rfile[4] = 1;
+    check(!decodeRhythm(rfile, kRhythmFileSize, d), "and one that says version 1");
     rfile[4] = 9;
     check(!decodeRhythm(rfile, kRhythmFileSize, d), "an unknown version is refused");
+    loadRhythm(d, 1);
+    check(!hasFx(d), "a ready-made rhythm has no FX");
 
     check(validName("Verse") && validName("Chorus A") && validName("a-b_c 1") && validName("A.B") &&
             validName("me@home") && validName("1+1") && validName(" lead") &&
@@ -488,6 +542,69 @@ void testCases()
     fill(s, 4, 16, w);
     check(w[0].note == 48 && w[1].note == kNoteOff && w[2].note == kNoteEmpty && w[3].note == 48,
           "rests and ties use up their note: the 4th slot plays the 4th note of the cycle");
+}
+
+// A rhythm step's FX (docs/mt/ARPFILL_STEPFX_PLAN.md, section 3): x rest tie x at Gate 100
+void testStepFx()
+{
+    Settings s;
+    s.rhythmLength = 4;
+    s.level[1] = kRest;
+    s.level[2] = kTie;
+    s.level[3] = 60;
+    s.gate = 50;
+    s.instrument[2] = 9;
+    Written plain[8];
+    fill(s, 8, 16, plain);
+    Written w[8];
+    bool notes = true, rests = true, offs = true, whole = true;
+    for (uint8_t type = 1; type <= 45; type++)
+    {
+        uint8_t min = 0, max = 0;
+        if (!fxRange(type, min, max))
+        {
+            whole = whole && type == 13; // Break pattern, the only gap
+            continue;
+        }
+        for (uint8_t i = 0; i < 4; i++)
+        {
+            s.fx[i] = type;
+            s.fxValue[i] = max;
+        }
+        fill(s, 8, 16, w); // gate 50: q on both notes, no OFF
+        const Written& a = w[3];
+        notes = notes && a.note == plain[3].note && a.fx == type && a.fxValue == max &&
+                a.gate == (type == kFxGate ? -1 : plain[3].gate) && a.volume == (type == kFxVolume ? -1 : 60);
+        rests = rests && w[1].note == kNoteEmpty && w[1].fx == type && w[1].instrument == -1 && w[1].gate == -1 &&
+                w[2].note == kNoteEmpty && w[2].fx == type && w[2].fxValue == max && w[2].instrument == 8;
+        s.gate = 100;
+        s.fx[0] = kFxNone; // the first note plain, its OFF on the rest after it
+        fill(s, 8, 16, w);
+        const bool safe = fxWithOff(type);
+        offs = offs && w[1].note == kNoteOff && w[1].fx == (safe ? type : kFxNone) &&
+               w[1].fxValue == (safe ? max : 0);
+        s.gate = 50;
+    }
+    check(whole, "44 FX, all but Break pattern");
+    check(notes, "each FX on a note: in FX 2 beside Gate Length; Gate Length and Volume replace Arp Fill's own");
+    check(rests, "each FX on a rest and a tie: on a step with no note, with the step's instrument");
+    check(offs, "each FX where an OFF falls: only those that can't change the OFF");
+    s.rhythmLength = 1;
+    s.level[0] = 100;
+    s.time = kDivisions + 4; // 5/bar: m on most notes
+    s.fx[0] = kFxMicromove;
+    s.fxValue[0] = 10;
+    fill(s, 8, 16, w);
+    check(w[3].note >= 0 && w[3].micromove == -1 && w[3].fx == kFxMicromove, "Micro-move replaces the step's timing");
+    s.fx[0] = kFxGate;
+    s.gate = 75; // past a step: an OFF, but for the step's own Gate Length
+    fill(s, 8, 16, w);
+    bool off = false;
+    for (const Written& x : w)
+    {
+        off = off || x.note == kNoteOff;
+    }
+    check(!off, "a step's own Gate Length has no OFF after it");
 }
 
 // Edit Chord's Notes: the user's example, C E G without the E, and the rest of the rules
@@ -595,6 +712,7 @@ int main()
     testRests();
     testFiles();
     testCases();
+    testStepFx();
     testOwnNotes();
     testNames();
     printf("%d checks, %d failed\n", checks, failures);

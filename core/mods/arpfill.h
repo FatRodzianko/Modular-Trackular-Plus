@@ -45,6 +45,12 @@ constexpr uint8_t kTie = 101;
 // Gate: 5-100 (%), kHold
 constexpr uint8_t kHold = 101;
 
+// CE's FX numbers the rules know (Sequencer::strFxConsts, checked in arpfillCe.cpp)
+constexpr uint8_t kFxNone = 0;
+constexpr uint8_t kFxMicromove = 2;
+constexpr uint8_t kFxVolume = 18;
+constexpr uint8_t kFxGate = 20;
+
 enum Order : uint8_t
 {
     orderUp,
@@ -130,6 +136,8 @@ struct Settings
     char chordsName[kNameSize] = {};  // the saved progression's, with chords kSavedProgression
     char rhythmName[kNameSize] = {};  // the saved rhythm's, with rhythm kSavedRhythm
     uint8_t rests = restsMute;  // Project Settings' Rests and ties
+    uint8_t fx[kMaxRhythm] = {};      // each rhythm step's FX, CE's number: kFxNone = none
+    uint8_t fxValue[kMaxRhythm] = {}; // and its value, as CE stores it
 };
 
 // ---- the rules ---------------------------------------------------------------------------------
@@ -165,7 +173,19 @@ int8_t micromoveFor(uint8_t want);
 // mapClamped(v, 0, 100, 0, 47): the smallest that reaches it.
 uint8_t gateFxFor(uint8_t want);
 
-// What one step gets. -1 in micromove, volume or gate: nothing.
+// The values CE gives an FX. False for one its list doesn't have (Break pattern among them). On the unit it
+// asks CE's sequencer (arpfillCe.cpp), in the host tests a copy of its figures.
+bool fxRange(uint8_t type, uint8_t& min, uint8_t& max);
+
+// An FX that can go on an OFF step without changing the OFF: Off, Tempo, Swing, Panning, Micro-tune, the
+// sends and CC/Macro a-f. Chance could skip the OFF, Random Note makes a note of it.
+bool fxWithOff(uint8_t type);
+
+// Whether a rhythm step has an FX.
+bool hasFx(const Settings& s);
+
+// What one step gets. -1 in micromove, volume or gate: nothing. A rest's or a tie's FX is on a step with no
+// note, or on an OFF.
 constexpr int8_t kNoteEmpty = -1;
 constexpr int8_t kNoteOff = -4; // CE's STEP_NOTE_OFF_DEFAULT
 struct Written
@@ -175,6 +195,8 @@ struct Written
     int8_t volume = -1;
     int8_t gate = -1;
     int16_t instrument = -1; // the rhythm step's own instrument, or -1: the fill's
+    uint8_t fx = kFxNone;    // the rhythm step's FX, for FX 2
+    uint8_t fxValue = 0;
 };
 
 // The arp of s in a region of `length` steps (1-kMaxSteps), with a bar of barSteps steps (CE's
@@ -228,26 +250,30 @@ void clamp(Settings& s);
 
 // ---- the record and the library files ----------------------------------------------------------
 
-// The two names are followed by Rests and ties, then the chords' own notes. The size tells the older records
-// apart: kRecordSizeV3 has no own notes, kRecordSizeV2 names of 16 characters, and kRecordSizeV1 those and no
-// Rests and ties (Mute note).
+// The two names are followed by Rests and ties, the chords' own notes, then the rhythm steps' FX and their
+// values. The size tells the older records apart: kRecordSizeV4 has no FX, kRecordSizeV3 no own notes,
+// kRecordSizeV2 names of 16 characters, and kRecordSizeV1 those and no Rests and ties (Mute note). Settings
+// with no FX are still written as kRecordSizeV4, which Arp Fill 1.0 reads.
 constexpr size_t kOldNameLength = 16;
 constexpr size_t kRecordNamesAt = 15 + kMaxChords * 6 + 1 + 2 * kMaxRhythm;
 constexpr size_t kRecordSizeV1 = kRecordNamesAt + 2 * kOldNameLength;
 constexpr size_t kRecordSizeV2 = kRecordSizeV1 + 1;
 constexpr size_t kRecordSizeV3 = kRecordNamesAt + 2 * (kNameSize - 1) + 1;
-constexpr size_t kRecordSize = kRecordSizeV3 + kMaxChords * kMaxNotes;
-size_t encode(const Settings& s, uint8_t* out); // kRecordSize bytes
-bool decode(const uint8_t* data, size_t length, Settings& s); // one of the four sizes
+constexpr size_t kRecordSizeV4 = kRecordSizeV3 + kMaxChords * kMaxNotes;
+constexpr size_t kRecordSize = kRecordSizeV4 + 2 * kMaxRhythm;
+size_t encode(const Settings& s, uint8_t* out); // out: kRecordSize bytes. Returns how many are used
+bool decode(const uint8_t* data, size_t length, Settings& s); // one of the five sizes
 
 // A library file: magic, version, a spare byte, then the progression (count, chords, their own notes) or the
-// rhythm (length, levels and instruments). A version 1 progression has no own notes.
+// rhythm (length, levels, instruments, FX and their values). A version 1 progression has no own notes, and a
+// version 1 rhythm no FX: one without any is still written so, for Arp Fill 1.0.
 constexpr size_t kChordsFileSizeV1 = 4 + 1 + 1 + 1 + kMaxChords * 6;
 constexpr size_t kChordsFileSize = kChordsFileSizeV1 + kMaxChords * kMaxNotes;
-constexpr size_t kRhythmFileSize = 4 + 1 + 1 + 1 + 2 * kMaxRhythm;
+constexpr size_t kRhythmFileSizeV1 = 4 + 1 + 1 + 1 + 2 * kMaxRhythm;
+constexpr size_t kRhythmFileSize = kRhythmFileSizeV1 + 2 * kMaxRhythm;
 size_t encodeChords(const Settings& s, uint8_t* out);
 bool decodeChords(const uint8_t* data, size_t length, Settings& s);
-size_t encodeRhythm(const Settings& s, uint8_t* out);
+size_t encodeRhythm(const Settings& s, uint8_t* out); // out: kRhythmFileSize bytes
 bool decodeRhythm(const uint8_t* data, size_t length, Settings& s);
 
 // A name the card can take as a file name, 1-32 characters: everything CE's name keyboard types (letters,
@@ -273,7 +299,18 @@ extern const char* const kPlaceTexts[2];                      // "Exact", "Snap"
 
 // ---- the project's settings --------------------------------------------------------------------
 
-extern Settings settings; // the open project's
+// The open project's. A union so that it starts as zeros, in .bss: its defaults would put all of it in
+// .data, whose end is a few bytes under the 2 KB boundary .bss starts on, and passing that costs 2 KB of
+// DTCM. init() sets the defaults. Config's constant menu takes the members' addresses.
+union SettingsStore
+{
+    uint8_t zero[sizeof(Settings)];
+    Settings settings;
+    constexpr SettingsStore() : zero{} {}
+};
+extern SettingsStore settingsStore;
+static constexpr Settings& settings = settingsStore.settings;
+void init(); // at boot, before any project is loaded
 
 // The project's record into settings: the defaults if it has none or a damaged one, with root and
 // scale from the project's (projectRoot in octave 4).
@@ -297,6 +334,7 @@ void beforePatternLoad();     // another pattern is about to come: as Cancel, an
 void cardChanged();           // a project was opened, maybe from another card: the Library is read again
 void* patternToSave(void* pattern); // a save while open: the pattern as it was, without the preview
 void instrumentKey(uint8_t state); // the Instrument key: the Rhythm page's instrument list while it's held
+void fxKey(uint8_t state);    // the FX1 or FX2 key: the Rhythm page's step FX, and CE's Fx list while it's held
 void update(bool cardLent);   // mods::update
 void timeNamesChanged();      // Config: mods.cpp saves mods.cfg
 #endif

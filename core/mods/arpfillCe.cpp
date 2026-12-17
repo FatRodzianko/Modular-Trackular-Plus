@@ -75,6 +75,7 @@ enum Page : uint8_t
 const char* const kPageTitles[kPages] = { " Arp Fill: Key & Timing", " Arp Fill: Chords", " Arp Fill: Edit Chord",
                                           " Arp Fill: Note Order",   " Arp Fill: Rhythm", " Arp Fill: Library",
                                           " Arp Fill: Pattern" };
+constexpr char kStepFxTitle[] = " Arp Fill: Rhythm, step FX";
 
 enum Item : uint8_t
 {
@@ -103,6 +104,8 @@ enum Item : uint8_t
     itStep,
     itLevel,
     itInstr,
+    itFx,      // the Rhythm page's step FX view has these two in place of Level and Instrument
+    itFxValue,
     itShow,
     itName,
     itLoad,
@@ -117,7 +120,7 @@ constexpr Item kItems[kPages][kColumns] = {
     { itChords, itChord, itSteps, itAdd, itDelete },
     { itChord, itDegree, itType, itInversion, itNotes },
     { itOrderChord, itChordOrder, itStart, itOctaves, itNone }, // itemAt(): what All and one chord show
-    { itRhythm, itLength, itStep, itLevel, itInstr },
+    { itRhythm, itLength, itStep, itLevel, itInstr }, // itemAt(): FX and Value in the step FX view
     { itShow, itName, itLoad, itSave, itLibDelete },
     { itRoot, itChords, itTime, itGate, itOrder },
 };
@@ -189,6 +192,7 @@ uint8_t chordAt = 0;       // the chord the Chords, Edit Chord and Note Order pa
 bool orderAll = true;      // Note Order's Chord is All: the order and octaves of every chord
 uint8_t noteAt = 0;        // Edit Chord's note
 uint8_t stepAt = 0;        // the Rhythm page's step
+bool fxView = false;       // and its step FX view: the columns FX and Value in place of Level and Instrument
 bool libraryRhythms = false; // the Library shows the rhythms
 uint8_t libraryChord = 0;  // the Library page's picks
 uint8_t libraryRhythm = 0;
@@ -199,9 +203,13 @@ MT_SDRAM(Region) regions[kAllTracks]; // set by findRegions()
 hControl rowControl = -1;
 
 // A list while a button is held, on the Rhythm page: the rhythms for the button under Rhythm, the instruments
-// for the one under Instrument or the Instrument key. It opens after CE's delay for a step popup.
+// for the one under Instrument or the Instrument key, CE's FX for the one under FX or an FX key. It opens after
+// CE's delay for a step popup.
 constexpr uint8_t kNotHeld = 255;
 constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
+constexpr uint8_t kFxKey = 9;         // FX1 or FX2
+constexpr uint8_t kFxColumn = 3;      // the step FX view's columns
+constexpr uint8_t kFxValueColumn = 4;
 uint8_t heldBy = kNotHeld;
 bool heldOpen = false;
 bool heldWasOn = false; // the frame was there already: a tap is one value on
@@ -376,7 +384,26 @@ Item itemAt(uint8_t c)
             default: break;
         }
     }
+    if (page == pageRhythm && fxView)
+    {
+        return item == itLevel ? itFx : item == itInstr ? itFxValue : item;
+    }
     return item;
+}
+
+// CE's Fx list: None, then its FX in CE's order, without the hidden one (Break pattern), as showFxesPopup has it
+constexpr uint8_t kFxRows = FX_COUNT - FX_COUNT_HIDDEN_FXes;
+
+uint8_t fxRow(uint8_t type)
+{
+    return interfaceGlobals.fxIdToName(type);
+}
+
+// The value as the pattern shows it, up to 3 characters; aligned as there, or for a column's label
+void fxValueText(char* out, uint8_t type, uint8_t value, bool aligned)
+{
+    sequencer.makeFxValLabelWithAlgin(out, 4, type, value,
+                                      aligned ? Sequencer::fxValLabelAlign_right : Sequencer::fxValLabelAlign_center);
 }
 
 // An instrument's row in the list, which is in the Instrument popup's order (listInstruments: the synths, the
@@ -537,11 +564,12 @@ bool removedFx(uint8_t type)
            type == sequencer.fx.FX_TYPE_VOLUME;
 }
 
-// One step from the copy and what Arp Fill writes there (6.6). A step it writes a note or an OFF on
-// is replaced whole, both FX included: the gate in FX 1, FX 2 empty (CE stores FX 1 as fx[1] and FX 2 as
-// fx[0]: cPatternEditor::cancelPopups, refreshPattern). A step it leaves empty keeps its
-// FX but q, m and V. The fields go in the order instrument, m, V, FX, note, so the interrupt never
-// plays a new note on an old instrument.
+// One step from the copy and what Arp Fill writes there (6.6). A step it writes a note, an OFF or a rhythm
+// step's FX on is replaced whole, both FX included: the gate in FX 1, the rhythm step's FX in FX 2 (CE stores
+// FX 1 as fx[1] and FX 2 as fx[0]: cPatternEditor::cancelPopups, refreshPattern). A step it leaves empty keeps
+// its FX but q, m and V. An FX with no note has an instrument too: CE sends a CC or a macro to the step's own
+// (play_microStep). The fields go in the order instrument, m, V, FX, note, so the interrupt never plays a new
+// note on an old instrument.
 void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint8_t fillInstr)
 {
     Step out = from;
@@ -556,7 +584,7 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
             out.fx[f].value = 0;
         }
     }
-    if (w.note >= 0)
+    if (w.note >= 0 || w.fx != kFxNone)
     {
         uint8_t instr = fillInstr;
         if (w.instrument >= 0 && w.instrument < kTotalInstrumentsCount &&
@@ -565,20 +593,26 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
             instr = static_cast<uint8_t>(w.instrument);
         }
         out.instrument = instr;
+    }
+    if (w.note >= 0)
+    {
         out.note = w.note;
         out.micromove = w.micromove;
         out.volume = w.volume;
         out.fx[1].type = w.gate >= 0 ? sequencer.fx.FX_TYPE_GATE_LENGTH : 0;
         out.fx[1].value = w.gate >= 0 ? static_cast<uint8_t>(w.gate) : 0;
-        out.fx[0].type = 0;
-        out.fx[0].value = 0;
+        out.fx[0].type = w.fx;
+        out.fx[0].value = w.fxValue;
     }
     else if (w.note == kNoteOff)
     {
         out.note = Sequencer::STEP_NOTE_OFF_DEFAULT;
         out.micromove = w.micromove;
-        out.fx[0].type = 0;
-        out.fx[0].value = 0;
+    }
+    if (w.note == kNoteOff || (w.note == kNoteEmpty && w.fx != kFxNone))
+    {
+        out.fx[0].type = w.fx;
+        out.fx[0].value = w.fxValue;
         out.fx[1].type = 0;
         out.fx[1].value = 0;
     }
@@ -1160,6 +1194,21 @@ void describe(Item item, uint8_t c, Column& col)
             }
             break;
         }
+        case itFx:
+            col.title = "FX";
+            col.value = interfaceGlobals.ptrAllFxNamesShort[1 + fxRow(settings.fx[stepAt])]; // after its Random Fx
+            break;
+        case itFxValue:
+            col.title = "Value";
+            if (settings.fx[stepAt] == kFxNone)
+            {
+                col.value = "--";
+            }
+            else
+            {
+                fxValueText(text, settings.fx[stepAt], settings.fxValue[stepAt], false);
+            }
+            break;
         case itShow:
             col.title = "Show";
             col.value = kShowRows[libraryRhythms ? 1 : 0];
@@ -1238,6 +1287,11 @@ bool editsChords(Item item)
 {
     return item == itDegree || item == itType || item == itInversion || item == itSteps || item == itChordOrder ||
            item == itStart || item == itAdd || item == itDelete;
+}
+
+bool editsRhythm(Item item)
+{
+    return item == itLength || item == itLevel || item == itInstr || item == itFx || item == itFxValue;
 }
 
 // The jog or Up/Down on a column. True if the arp changes.
@@ -1372,6 +1426,28 @@ bool change(Item item, int16_t delta)
             settings.instrument[stepAt] = instrumentAt(
               static_cast<uint8_t>(clampTo(instrumentRow(settings.instrument[stepAt]) + delta, 0, kTotalInstrumentsCount)));
             break;
+        case itFx:
+        {
+            const uint8_t type = static_cast<uint8_t>(interfaceGlobals.fxNameToId(
+              static_cast<int16_t>(clampTo(fxRow(settings.fx[stepAt]) + delta, 0, kFxRows - 1))));
+            if (type != settings.fx[stepAt]) // another FX starts at CE's value for it, as in the pattern
+            {
+                settings.fx[stepAt] = type;
+                settings.fxValue[stepAt] = static_cast<uint8_t>(type == kFxNone ? 0 : sequencer.getFxDefault(type));
+            }
+            break;
+        }
+        case itFxValue:
+        {
+            uint8_t min = 0;
+            uint8_t max = 0;
+            if (!fxRange(settings.fx[stepAt], min, max))
+            {
+                return false;
+            }
+            settings.fxValue[stepAt] = static_cast<uint8_t>(clampTo(settings.fxValue[stepAt] + delta, min, max));
+            break;
+        }
         case itShow: libraryRhythms = delta > 0; return false;
         case itName:
         {
@@ -1394,7 +1470,7 @@ bool change(Item item, int16_t delta)
     {
         settings.chords = kCustom;
     }
-    if (item == itLength || item == itLevel || item == itInstr)
+    if (editsRhythm(item))
     {
         settings.rhythm = kCustom;
     }
@@ -1475,6 +1551,25 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
             at = instrumentRow(settings.instrument[stepAt]);
             count = 1 + kTotalInstrumentsCount;
             break;
+        case itFx:
+            at = fxRow(settings.fx[stepAt]);
+            count = kFxRows;
+            break;
+        case itFxValue: // as CE's pads on an FX's value: one a pad, or its values spread over the 48 pads
+        {
+            uint8_t min = 0;
+            uint8_t max = 0;
+            if (!fxRange(settings.fx[stepAt], min, max) || max == min)
+            {
+                return false;
+            }
+            const int range = max - min;
+            const int last = range < kPads - 1 ? range : kPads - 1;
+            at = settings.fxValue[stepAt] - min;
+            to = padIndex >= last ? range : (2 * padIndex * range + last) / (2 * last);
+            count = range + 1;
+            break;
+        }
         default: break;
     }
     return to < count && to != at && change(item, static_cast<int16_t>(to - at));
@@ -1492,6 +1587,13 @@ bool atLast(Item item, uint8_t c)
         case itStep: return stepAt + 1 >= settings.rhythmLength;
         case itLevel: return settings.level[stepAt] == kTie;
         case itInstr: return instrumentRow(settings.instrument[stepAt]) >= kTotalInstrumentsCount;
+        case itFx: return fxRow(settings.fx[stepAt]) + 1 >= kFxRows;
+        case itFxValue:
+        {
+            uint8_t min = 0;
+            uint8_t max = 0;
+            return !fxRange(settings.fx[stepAt], min, max) || settings.fxValue[stepAt] >= max;
+        }
         case itTime:
             for (int t = settings.time + 1; t < kTimes; t++)
             {
@@ -1650,6 +1752,11 @@ class cArpFillRow : public cDisplayControl
         else if (page == pageRhythm)
         {
             stepRow();
+            if (!heldOpen) // the list is over it
+            {
+                drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY,
+                         fxView ? "Instrument: Level and Instrument" : "FX1 or FX2: step FX", kGrey77);
+            }
         }
         else if (page == pagePattern)
         {
@@ -1768,7 +1875,8 @@ class cArpFillRow : public cDisplayControl
     }
 
     static constexpr int16_t kCellW = 49;
-    static constexpr int16_t kCellH = 140;
+    static constexpr int16_t kCellH = 124;
+    static constexpr int16_t kCellGap = 52; // for three lines: the number, the instrument, the FX
 
     static int16_t cellX(uint8_t n)
     {
@@ -1777,7 +1885,7 @@ class cArpFillRow : public cDisplayControl
 
     static int16_t cellY(uint8_t n)
     {
-        return static_cast<int16_t>(kListY + 8 + (n / 16) * (kCellH + 36));
+        return static_cast<int16_t>(kListY + 8 + (n / 16) * (kCellH + kCellGap));
     }
 
     // Under the held list: not drawn, as its bytes count against the frame's
@@ -1833,6 +1941,7 @@ class cArpFillRow : public cDisplayControl
         API_END();
 
         // the texts, by colour: the numbers inside, those past it, the steps' own instruments
+        // and their FX
         char t[8];
         for (uint8_t pass = 0; pass < 2; pass++)
         {
@@ -1869,6 +1978,16 @@ class cArpFillRow : public cDisplayControl
             }
             drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 26, kFont12, OPT_CENTERX | OPT_CENTERY, t,
                      kWhite);
+        }
+        for (uint8_t n = 0; n < length; n++)
+        {
+            if (settings.fx[n] != kFxNone && !hidden(n))
+            {
+                t[0] = interfaceGlobals.fxNames[fxRow(settings.fx[n])][0]; // "C - Chance": C
+                fxValueText(t + 1, settings.fx[n], settings.fxValue[n], true);
+                drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 41, kFont12, OPT_CENTERX | OPT_CENTERY, t,
+                         kWhite);
+            }
         }
     }
 };
@@ -2076,7 +2195,8 @@ void showPage()
         {
             e.showActualParamOnBar(true); // CE's own right label on the other pages
         }
-        display.setControlText(e.patternPopupTitleLabel, kPageTitles[page]);
+        display.setControlText(e.patternPopupTitleLabel,
+                               page == pageRhythm && fxView ? kStepFxTitle : kPageTitles[page]);
         display.setControlShow(e.patternPopupLabel);
         display.setControlShow(e.patternPopupTitleLabel);
         e.trackerPattern.popupMode |= 1;
@@ -2349,29 +2469,44 @@ void dropHeld()
     redrawPending = true;
 }
 
-bool heldOnRhythms()
-{
-    return itemAt(column) == itRhythm;
-}
-
 int16_t heldRow()
 {
-    return static_cast<int16_t>(heldOnRhythms() ? rhythmAt() : instrumentRow(settings.instrument[stepAt]));
+    switch (itemAt(column))
+    {
+        case itRhythm: return rhythmAt();
+        case itFx: return fxRow(settings.fx[stepAt]);
+        default: return instrumentRow(settings.instrument[stepAt]);
+    }
 }
 
 void openHeld()
 {
     heldOpen = true;
-    const bool rhythms = heldOnRhythms();
-    heldList->length = static_cast<uint16_t>(rhythms ? 1 + kRhythms + savedRhythmsCount : 1 + kTotalInstrumentsCount);
-    heldList->linesCount = rhythms ? 15 : 14; // as CE's Fx and Instrument popups
+    const Item item = itemAt(column);
+    const char* title = "  Instruments";
+    heldList->length = 1 + kTotalInstrumentsCount;
+    heldList->linesCount = 14; // as CE's Instrument popup; its Fx one has 15
+    heldList->data = const_cast<char**>(instrumentRows);
+    if (item == itRhythm)
+    {
+        title = "  Rhythm";
+        heldList->length = static_cast<uint16_t>(1 + kRhythms + savedRhythmsCount);
+        heldList->linesCount = 15;
+        heldList->data = const_cast<char**>(rhythmRows);
+    }
+    else if (item == itFx)
+    {
+        title = "  Fx";
+        heldList->length = kFxRows;
+        heldList->linesCount = 15;
+        heldList->data = (char**)interfaceGlobals.ptrFxNames; // as showFxesPopup
+    }
     heldList->start = heldRow();
-    heldList->data = const_cast<char**>(rhythms ? rhythmRows : instrumentRows);
     heldList->lineWidthMax = 800 / 4 - 30;
     heldList->lineTextLenMax = 21;
     songTimer.hide();
     editor().hideActualParamOnBar();
-    mtPopups.showHeldList(rhythms ? "  Rhythm" : "  Instruments", heldList);
+    mtPopups.showHeldList(title, heldList);
     redrawPending = true; // without the steps under it
 }
 
@@ -2396,6 +2531,10 @@ void releaseHeld(uint8_t by)
     if (tapped && changeByButton(itemAt(column), column)) // a tap: one value on
     {
         rewritePending = true;
+    }
+    if (by == kFxKey && settings.fx[stepAt] != kFxNone) // with None there's no value to set: it stays on FX
+    {
+        pickColumn(kFxValueColumn);
     }
     redrawPending = true;
 }
@@ -2445,7 +2584,7 @@ void buttonPressed(uint8_t button)
                 rewritePending = true;
             }
         }
-        else if (page == pageRhythm && (item == itRhythm || item == itInstr))
+        else if (page == pageRhythm && (item == itRhythm || item == itInstr || item == itFx))
         {
             pressHeld(button, button, column == button);
         }
@@ -2561,6 +2700,28 @@ void finish(bool keep, bool restartScreen)
 
 // ---- the API -------------------------------------------------------------------------------------
 
+using FxType = Sequencer::strFxConsts;
+static_assert(kFxNone == FxType::FX_TYPE_NONE && kFxMicromove == FxType::FX_TYPE_MICROMOVE &&
+                kFxVolume == FxType::FX_TYPE_VOLUME && kFxGate == FxType::FX_TYPE_GATE_LENGTH,
+              "arpfill.h's FX numbers are CE's");
+static_assert(FxType::FX_TYPE_OFF == 1 && FxType::FX_TYPE_SEND_CC_A == 8 && FxType::FX_TYPE_SEND_CC_E == 12 &&
+                FxType::FX_TYPE_TEMPO == 15 && FxType::FX_TYPE_SWING == 17 && FxType::FX_TYPE_DELAY_SEND == 30 &&
+                FxType::FX_TYPE_PANNING == 31 && FxType::FX_TYPE_REVERB_SEND == 32 &&
+                FxType::FX_TYPE_MICROTUNING == 34 && FxType::FX_TYPE_SEND_CC_F == 37,
+              "fxWithOff()'s FX numbers are CE's");
+
+bool fxRange(uint8_t type, uint8_t& min, uint8_t& max)
+{
+    const uint8_t row = fxRow(type);
+    if (row == 0 || row >= kFxRows) // None, one that isn't in CE's list, or the hidden one
+    {
+        return false;
+    }
+    min = static_cast<uint8_t>(sequencer.getFxMin(type));
+    max = static_cast<uint8_t>(sequencer.getFxMax(type));
+    return true;
+}
+
 bool isOpen()
 {
     return opened;
@@ -2625,6 +2786,7 @@ void open()
     libraryRhythms = false;
     loadAsked = false;
     stepAt = 0;
+    fxView = false;
     libraryChord = 0;
     libraryRhythm = 0;
     pendingChords = -1;
@@ -2697,6 +2859,13 @@ void arrow(int8_t x, int8_t y)
             return;
         }
         heldBy = kNotHeld; // a held button's list is its own column's
+        if (page == pageRhythm && x == (fxView ? -1 : 1) && column == (fxView ? kFxColumn : kColumns - 1))
+        {
+            fxView = !fxView; // Right from Instrument to FX, and Left from it back
+            pickColumn(fxView ? kFxColumn : kColumns - 1);
+            redrawPending = true;
+            return;
+        }
         int to = column + x;
         while (to >= 0 && to < kColumns && !isSetting(itemAt(static_cast<uint8_t>(to)))) // past the buttons
         {
@@ -2735,6 +2904,14 @@ void deleteKey()
     if (item == itDelete || item == itLibDelete)
     {
         buttonPressed(last);
+    }
+    else if (item == itFxValue) // the step's FX, on any of the step FX view's columns
+    {
+        if (change(itFx, -kFxRows))
+        {
+            rewritePending = true;
+        }
+        redrawPending = true;
     }
     else if (item == itNotes && column == last) // the note the list is on
     {
@@ -2780,7 +2957,29 @@ void instrumentKey(uint8_t state)
     {
         return;
     }
+    fxView = false;
     pressHeld(kInstrumentKey, c, false); // a tap only goes to the column
+}
+
+void fxKey(uint8_t state)
+{
+    if (!opened)
+    {
+        return;
+    }
+    if (state == buttonRelease)
+    {
+        releaseHeld(kFxKey);
+        return;
+    }
+    static_assert(kItems[pageRhythm][kFxColumn] == itLevel && kItems[pageRhythm][kFxValueColumn] == itInstr,
+                  "FX and Value are where Level and Instrument are");
+    if (state != buttonPress || dialog != dialogNone || heldOpen || page != pageRhythm)
+    {
+        return;
+    }
+    fxView = true;
+    pressHeld(kFxKey, kFxColumn, false); // a tap only goes to the view
 }
 
 void close()

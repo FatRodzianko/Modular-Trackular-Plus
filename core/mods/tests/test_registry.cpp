@@ -176,7 +176,7 @@ const std::vector<Expected> kExpected = {
       pnemqol::storeIfEdited, nullptr },
 #endif
 #if MT_HAS_ARPFILL
-    { Mod::arpfill, arpfill::kRecord, arpfill::kRecordVersion, nullptr, arpfill::load, nullptr, nullptr,
+    { Mod::arpfill, arpfill::kRecord, arpfill::kRecordVersion, arpfill::init, arpfill::load, nullptr, nullptr,
       arpfill::storeIfEdited, nullptr },
 #endif
 };
