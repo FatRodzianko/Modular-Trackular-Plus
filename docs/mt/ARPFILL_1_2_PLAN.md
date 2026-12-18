@@ -1,6 +1,6 @@
 # Arp Fill 1.2: voicing, more orders, Repeat and a seed for Random
 
-Status (2026-12-18): being built. The user approved the draft mockups with one
+Status (2026-12-18): built and tested in the emulator, not yet on the unit, not merged (section 7.1). The user approved the draft mockups with one
 change: Edit Chord's Inversion column is titled **Voicing**, since Near root and Smooth aren't inversions (D7). They are now the user page's (`docs/mods/img/arpfill-*.svg`, drawn by `tools/docs/mockups_arpfill.py`). The main plan is [ARPFILL_PLAN.md](ARPFILL_PLAN.md),
 1.1's is [ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md), and where the ideas came from is
 [ARPFILL_CAKEARP_COMPARISON.md](ARPFILL_CAKEARP_COMPARISON.md).
@@ -248,6 +248,26 @@ Read [PAST_FAILURES.md](PAST_FAILURES.md) for this plan; the rows that apply are
 
 What the emulator can't show: whether the voicings sound right (the unit run, by ear), how the new columns feel,
 and the real card's save speed (unchanged code).
+
+### 7.1 What ran, 2026-12-18
+
+On the images of 7e35734's firmware (mods, plain CE, recorder):
+
+- Host tests: 157 checks, 900 vectors, 0 failed.
+- `run_tests.py --tier release`: 85 jobs. 84 passed in the run. `synthfx plugins` failed on an out-of-date plugin pack
+  copied into `build/`, and passed (92 checks) with the pack this firmware embeds. Arp Fill's button jobs: 749 and 856
+  presses stopped, 540 playing, 0 failures.
+- The device steps below, up to Fill, walked on the recorder image with AF5 Voicing: every box and label as written.
+
+Not checked: the sound, real timing and the power-off (the device run below); a rest with Repeat on the unit (the
+emulator checks it with both Rests and ties); 1.1's own image reading a project saved by 1.2 (the sizes are tested).
+
+### 7.2 The device run
+
+Image: `build/emu/af12_diag.ptf`. Project: `build/device/arpfill12/Projects/AF5 Voicing`. 1.2 changes nothing in the
+card's System folder. It covers 1-5-6-7 in A minor on Root, Near root and Smooth while playing, one chord on 2nd, Lo
+pedal, Up-Dn-Up, Repeat 2, Random with Seeds 1 and 2 (rows 0x06 and 0x07: E4 E4, then A3 A3), Fill, Undo, Redo, a save
+and a power-off, then `/mfx_log.txt`.
 
 ## 8. Build order
 
