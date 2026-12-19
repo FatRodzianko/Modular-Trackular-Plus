@@ -260,8 +260,8 @@ On the images of 7e35734's firmware (mods, plain CE, recorder):
 - The device steps below, up to Fill, walked on the recorder image with AF5 Voicing: every box and label as written.
 
 Left to the device run below: the sound, real timing and the power-off. A rest with
-Repeat: the user checked it on the unit on 2026-12-19, and it works. Not checked: 1.1's own image reading a project
-saved by 1.2 (the sizes are tested); Dn-Up-Dn, Skip and Hi pedal on the unit (the emulator checks their notes).
+Repeat, and Dn-Up-Dn, Skip and Hi pedal: the user checked them on the unit on 2026-12-19, and they work. Not checked:
+1.1's own image reading a project saved by 1.2 (the sizes are tested).
 
 ### 7.2 The device run
 
