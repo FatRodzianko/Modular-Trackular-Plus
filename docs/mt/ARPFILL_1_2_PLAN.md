@@ -38,7 +38,7 @@ The user's progression, 1-5-6-7 in A minor with Root A3, Triads, every chord set
 | Near root | A3 C4 E4 | E3 G3 B3 | F3 A3 C4 | G3 B3 D4 | A, then E F G back up to A: what the user did by hand |
 | Smooth | A3 C4 E4 | G3 B3 E4 | A3 C4 F4 | G3 B3 D4 | A G A G: each note moves at most 2 semitones |
 
-(Worked out by hand from `chordTones()` and the rules below; the model will check them.) The choices mix: the
+(Worked out by hand from `chordTones()` and the rules below; the host tests and the device run gave the same notes.) The choices mix: the
 first chord on Root and the rest on Smooth, or one chord on 2nd among Smooth ones, which the next chord then
 leads from.
 
@@ -313,13 +313,13 @@ Changed by the user's question on 2026-12-18:
 
 ## 10. Other mods and sessions
 
-- Arp Fill writes ordinary steps, as in 1.1, so no new contact with the other mods. The merge checklist runs
-  again before the merge.
+- Arp Fill writes ordinary steps, as in 1.1, so no new contact with the other mods. The merge checklist ran before
+  the merge and found none (the merge commit `b98f94f` has it mod by mod).
 - **TR T0T** (another session, not built) plans its own copy of the Fill popup for now and a bigger `mods.bin`
   buffer. Neither changes this plan; whichever merges second checks the other.
 
 ## 11. Not checked
 
-- The voicing tables were worked out by hand from the code, not run.
-- The display and memory figures in section 6 are estimates.
+- 1.1's own image reading a project saved by 1.2 (section 7.1).
+- The release's own image on a unit: the device run used the recorder build of the same code.
 - Whether the unit's jog makes a 1-999 Seed easy to move through (the pads give 1 to 48 directly).

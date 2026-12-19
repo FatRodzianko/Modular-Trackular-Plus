@@ -1,8 +1,9 @@
 # Arp Fill and the Midicake ARP: what's missing, and what belongs
 
-Status (2026-12-18): research only. Nothing is built, and no firmware or saved format changes. The user chose
-items 1 to 4 of section 8, with the seed last, and put 5 and 6 out of scope: the build plan is
-[ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md). It works voicing out at fill time, so the chords' Inversion
+Status (2026-12-19): the research behind Arp Fill 1.2, written 2026-12-18 against 1.1 and not changed since, so
+"Arp Fill" below means 1.1. The user chose items 1 to 4 of section 8 and put 5 and 6 out of scope. Those four are
+released as `arpfill-1.2`, and section 9's questions are answered in its plan,
+[ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md). 1.2 works voicing out at fill time, so the chords' Inversion
 doesn't need the positions below Root that 5.4 below assumed. Arp Fill is
 compared as released in `arpfill-1.1` (the merge `a9db0fd` on `modular`).
 
