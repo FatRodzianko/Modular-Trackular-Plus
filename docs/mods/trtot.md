@@ -1,7 +1,7 @@
 # TR T0T
 
-> **Draft (2026-12-18).** TR T0T is planned, not built. The pictures show the plan; labels and layout can
-> change when it's built and checked on the unit.
+> **Draft (2026-12-18).** TR T0T is built but not yet tried on the unit. The pictures match what the
+> emulator draws; labels and layout can still change after the test on the unit.
 
 **TR T0T** is a drum machine inside the Tracker. Build a kit from your instruments, start from a
 ready-made beat or your own, edit each drum's steps on a grid, then press **Fill** to write the beat into
@@ -80,8 +80,8 @@ kick's tail if they're samples. Use **Own tracks** when that matters.
 
 ![TR T0T's Steps page: rows KD, SN, CP and RS, steps 1-16, the cursor on SN step 13, an accent](img/trtot-steps.svg)
 
-*The Steps page, showing rows 1-4 and steps 1-16. Each bar is a hit; its height is its velocity. A yellow cap
-on a bar is an accent: KD step 1 and SN step 13. The cursor (red frame) is on SN step 13, and Velocity is
+*The Steps page, showing rows 1-4 and steps 1-16. Each bar is a hit; its height is its velocity. A yellow
+bar is an accent: KD step 1 and SN step 13. The cursor (red frame) is on SN step 13, and Velocity is
 selected: **Acc 100**. RS is 12 steps long, so steps 13-16 show its first steps again, in grey. Marked: the
 page.*
 

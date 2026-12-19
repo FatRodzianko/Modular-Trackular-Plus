@@ -250,6 +250,21 @@ def jobs_for(args, projects):
                         "--states", "stopped", inputs=[mods, Path(args.project)]))
         jobs.append(Job("arpfill keys playing", e / "test_arpfill_keys.py", mods, args.project, "--states", "playing",
                         "--how", "hold", inputs=[mods, Path(args.project)]))
+        # TR T0T's pages as CE's display code draws them, after the Pattern screen was left once, the 4th page of
+        # buttons, the Library on the card and the fullest Steps page against the frame's limit
+        jobs.append(Job("trtot screen", e / "test_trtot_screen.py", mods, args.project,
+                        inputs=[mods, Path(args.project)]))
+        # the beat in the pattern against the model on every kind of instrument, what CE then plays, and
+        # mods.bin through Save, Save As, Save as Template and at 16,384 bytes
+        jobs.append(Job("trtot", e / "test_trtot.py", mods, args.project, inputs=[mods, Path(args.project)]))
+        # every button and three pads on each of TR T0T's pages and states, tapped, held and with Shift, stopped
+        # and playing: it shares CE's hooks with Arp Fill
+        for places in ("0,1,2", "3,4,5", "6,7", "8,9"):
+            jobs.append(Job(f"trtot keys {places}", e / "test_trtot_keys.py", mods, args.project, "--places", places,
+                            inputs=[mods, Path(args.project)]))
+        # MIDI, pattern switches, saves, a file error, the card, USB storage and the power button with it open
+        jobs.append(Job("trtot events", e / "test_trtot_keys.py", mods, args.project, "--events", "only",
+                        inputs=[mods, Path(args.project)]))
         # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
         # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
         # The same for every generator that puts parts on an engine's Init patch without patch files:
@@ -303,6 +318,9 @@ def jobs_for(args, projects):
 # engine of make_masterfx_test_project's ladders (OXIDE is in none); "dco6": E1-E3, the DCO6 set's
 # projects without patch files (E4 and E5 ship patches, made on the rig); "slicethru": SL1-SL4, whose
 # instruments 11 and 12 once named the template's sample, not their own, and played silence there
+# Not TR T0T's projects: their patterns are empty, as its device steps start by filling them, so there is nothing
+# to play. Their stored macros are the Init patch's, the part of this test that matters for them (checked by hand
+# with test_power_on_sound.py, 2026-12-18).
 POWER_ON_SOUND = ("arpfill", "pnemqol", "songloop", "engines", "dco6", "slicethru")
 
 

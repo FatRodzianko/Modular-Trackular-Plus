@@ -10,6 +10,7 @@
 #include "mtSequencer.h"
 #include "mtStructs.h"
 #include "arpfill.h" // MT:
+#include "trtot.h"   // MT:
 #include "legato.h" // MT:
 #include "songloop.h" // MT:
 #include "swing.h" // MT:
@@ -3305,6 +3306,9 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
 #if MT_HAS_ARPFILL // MT: the note sounds, but isn't written into the pattern under Arp Fill
                     !mods::arpfill::isOpen() &&
 #endif
+#if MT_HAS_TRTOT // MT: nor under TR T0T
+                    !mods::trtot::isOpen() &&
+#endif
                     mtPopups.getStepPopupState() == stepPopupNone)
                 {
                     strPattern::strTrack::strStep* step =
@@ -4255,8 +4259,8 @@ bool Sequencer::copyBufferToBufferPattern(uint8_t* srcBuff)
 
 bool Sequencer::copyCurrentPatternToBuff(uint8_t* destBuff)
 {
-#if MT_HAS_ARPFILL // MT: an autosave with Arp Fill open saves the pattern without its preview
-    uint8_t* srcPattern = (uint8_t*)mods::arpfill::patternToSave(currentPattern);
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: an autosave with Arp Fill or TR T0T open saves the pattern without its preview
+    uint8_t* srcPattern = (uint8_t*)mods::fillPatternToSave(currentPattern);
 #else
     uint8_t* srcPattern = (uint8_t*)currentPattern;
 #endif

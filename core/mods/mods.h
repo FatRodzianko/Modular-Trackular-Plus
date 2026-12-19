@@ -42,6 +42,7 @@ enum class Mod : uint8_t
     templates = 16, // device-wide: only its Config -> Mods switch counts
     pnemqol = 17,   // device-wide, as templates: PNEM QoL
     arpfill = 18,
+    trtot = 19,
     kCount
 };
 
@@ -95,6 +96,9 @@ constexpr size_t kBuiltModCount = 0
                                   + 1
 #endif
 #if MT_HAS_ARPFILL
+                                  + 1
+#endif
+#if MT_HAS_TRTOT
                                   + 1
 #endif
   ;
@@ -220,6 +224,12 @@ void slicethruChanged();
 // After any Config menu edit: mods' settings the menu edits directly are stored if they
 // changed, which marks the project changed.
 void projectSettingEdited();
+
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT
+// The pattern a save writes: with Arp Fill's or TR T0T's popup open on it, the copy taken at open,
+// without the preview. Main loop and the autosave's copy.
+void* fillPatternToSave(void* pattern);
+#endif
 
 // Project file hooks, called from CE's file manager.
 void onProjectOpenCopy();  // ProjectOpen, after the Workspace is filled from the project

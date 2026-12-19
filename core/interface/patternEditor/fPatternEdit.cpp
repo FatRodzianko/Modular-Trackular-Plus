@@ -28,6 +28,7 @@
 #include "modsPatternButtons.h" // MT:
 #include "pnemqol.h"            // MT:
 #include "tracklen.h"           // MT:
+#include "trtot.h"              // MT:
 #include "visualizer.h"         // MT:
 
 strTrackerPattern cPatternEditor::trackerPattern;
@@ -269,6 +270,12 @@ void cPatternEditor::update()
             break;
         }
 #endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+        if (fillState == 3)
+        {
+            break;
+        }
+#endif
         if (mtPopups.getStepPopupState() == stepPopupNone && PTE->stepButtonsState[i] == 1 &&
             (i == 0 ? stepButtonsTimer[i] > kStepNotePopupShowDelay
                     : stepButtonsTimer[i] > kStepPopupShowDelay))
@@ -367,6 +374,9 @@ void cPatternEditor::start(uint32_t options)
 #if MT_HAS_ARPFILL // MT: CE restarts the screen after some of its file jobs and on their errors: as Cancel
     mods::arpfill::close();
 #endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+    mods::trtot::close();
+#endif
     if (fillState)
     {
         fillState = 0;
@@ -434,6 +444,9 @@ void cPatternEditor::stop()
 
 #if MT_HAS_ARPFILL // MT: leaving the screen with Arp Fill open is Cancel
     mods::arpfill::close();
+#endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+    mods::trtot::close();
 #endif
     if (fillState)
     {
@@ -1127,6 +1140,12 @@ void cPatternEditor::moveCursorByStepParallel()
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+    if (fillState == 3)
+    {
+        return;
+    }
+#endif
     if (!isMultiSelectionOnOneLine())
     {
         moveCursorByStep();
@@ -1356,6 +1375,9 @@ void cPatternEditor::changeActualPattern(int16_t value)
 #if MT_HAS_ARPFILL // MT: another pattern comes: Arp Fill closes as Cancel first
     mods::arpfill::beforePatternLoad();
 #endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+    mods::trtot::beforePatternLoad();
+#endif
     sequencer.sequencialSwitch_Reset();
     sequencer.setOnGlobalStep(nullCallback);
 
@@ -1388,6 +1410,9 @@ void cPatternEditor::setActualPattern(int16_t value)
 {
 #if MT_HAS_ARPFILL // MT: the same, a MIDI Program Change among others (processPendingMidiProgramChange)
     mods::arpfill::beforePatternLoad();
+#endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+    mods::trtot::beforePatternLoad();
 #endif
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
@@ -2149,6 +2174,13 @@ void functEncoder(int16_t value)
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: TR T0T's popup takes the jog
+    if (PTE->fillState == 3)
+    {
+        mods::trtot::jog(value);
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         bool invertValForList = false;
@@ -2322,6 +2354,13 @@ static void functLeft()
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: TR T0T's cursor, columns or values; Shift + Left/Right a page of steps
+    if (PTE->fillState == 3)
+    {
+        mods::trtot::arrow(-1, 0, PTE->buttons->isButtonPressed(interfaceButtonShift));
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         PTE->changeFillPlace(-1);
@@ -2376,6 +2415,13 @@ static void functRight()
     if (PTE->fillState == 2)
     {
         mods::arpfill::arrow(1, 0);
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT: TR T0T's cursor, columns or values; Shift + Left/Right a page of steps
+    if (PTE->fillState == 3)
+    {
+        mods::trtot::arrow(1, 0, PTE->buttons->isButtonPressed(interfaceButtonShift));
         return;
     }
 #endif
@@ -2436,6 +2482,13 @@ static void functUp()
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: TR T0T's cursor, columns or values; Shift + Left/Right a page of steps
+    if (PTE->fillState == 3)
+    {
+        mods::trtot::arrow(0, 1, PTE->buttons->isButtonPressed(interfaceButtonShift));
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         bool isList = (PTE->fillPlace == 0 || PTE->fillPlace == 2 || PTE->fillPlace == 3) ||
@@ -2473,6 +2526,13 @@ static void functDown()
     if (PTE->fillState == 2)
     {
         mods::arpfill::arrow(0, -1);
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT: TR T0T's cursor, columns or values; Shift + Left/Right a page of steps
+    if (PTE->fillState == 3)
+    {
+        mods::trtot::arrow(0, -1, PTE->buttons->isButtonPressed(interfaceButtonShift));
         return;
     }
 #endif
@@ -2852,10 +2912,49 @@ static bool arpfillTakesStepKey(uint8_t button, uint8_t state)
 }
 #endif
 
+#if MT_HAS_TRTOT // MT: the step part keys in TR T0T, as in Arp Fill: none reach CE. Note and Shift + Note are the
+// Steps page's hit, accent and mute, and the Kit page's accent sound; Instrument holds the Kit page's list, FX1
+// and FX2 the Steps page's.
+static bool trtotTakesStepKey(uint8_t button, uint8_t state)
+{
+    if (PTE->fillState != 3)
+    {
+        return false;
+    }
+    if (button == 0)
+    {
+        if (state == buttonPress)
+        {
+            mods::trtot::noteKey(PTE->buttons->isButtonPressed(interfaceButtonShift));
+        }
+    }
+    else if (button == 1)
+    {
+        mods::trtot::instrumentKey(state);
+    }
+    else
+    {
+        mods::trtot::fxKey(static_cast<uint8_t>(button - 2), state);
+    }
+    if (state == buttonRelease)
+    {
+        PTE->setStepButtonState(button, 0);
+        PTE->dontShowPopupsUntilButtonRelease = 0;
+    }
+    return true;
+}
+#endif
+
 static void functNote(uint8_t state)
 {
 #if MT_HAS_ARPFILL // MT:
     if (arpfillTakesStepKey(0, state))
+    {
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT:
+    if (trtotTakesStepKey(0, state))
     {
         return;
     }
@@ -2948,6 +3047,12 @@ static void functInstrument(uint8_t state)
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT:
+    if (trtotTakesStepKey(1, state))
+    {
+        return;
+    }
+#endif
     if (mtPopups.isNoteKeyboardPopupActive())
     {
         mtPopups.toggleNoteKeyboardPopup();
@@ -3028,6 +3133,12 @@ static void functFx1(uint8_t state)
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT:
+    if (trtotTakesStepKey(2, state))
+    {
+        return;
+    }
+#endif
     if (state == buttonPress)
     {
         PTE->setStepButtonState(2, 1);
@@ -3086,6 +3197,12 @@ static void functFx2(uint8_t state)
 {
 #if MT_HAS_ARPFILL // MT:
     if (arpfillTakesStepKey(3, state))
+    {
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT:
+    if (trtotTakesStepKey(3, state))
     {
         return;
     }
@@ -3264,6 +3381,12 @@ static void functRecAction(uint8_t state)
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: nor in TR T0T
+    if (PTE->fillState == 3)
+    {
+        return;
+    }
+#endif
     if (state == buttonPress)
     {
         if (PTE->fillState == 1)
@@ -3309,6 +3432,16 @@ static void functRecAction(uint8_t state)
 
 static void functInsertHome(uint8_t state)
 {
+#if MT_HAS_TRTOT // MT: Insert enters a key on TR T0T's name keyboard, as on CE's
+    if (PTE->fillState == 3 && PTE->keyboardManager.getState())
+    {
+        if (state == buttonPress)
+        {
+            PTE->keyboardManager.confirmKey();
+        }
+        return;
+    }
+#endif
 #if MT_HAS_ARPFILL // MT: Insert enters a key on Arp Fill's name keyboard, as on CE's
     if (PTE->fillState == 2 && PTE->keyboardManager.getState())
     {
@@ -3442,6 +3575,16 @@ static void functDeleteBackspace(uint8_t state)
         if (state == buttonPress)
         {
             mods::arpfill::deleteKey();
+        }
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT: in TR T0T, the step's or the Library's Delete, or backspace on its name keyboard
+    if (PTE->fillState == 3)
+    {
+        if (state == buttonPress)
+        {
+            mods::trtot::deleteKey();
         }
         return;
     }
@@ -4418,6 +4561,13 @@ static void functArpFill()
 }
 #endif
 
+#if MT_HAS_TRTOT // MT: TR T0T opens on Fill's popup, fillState 3 (trtotCe.cpp)
+static void functTrTot()
+{
+    mods::trtot::open();
+}
+#endif
+
 #if MT_HAS_HUMANIZE // MT: without a selection, the cursor's whole track
 static void functHumanize()
 {
@@ -4685,6 +4835,12 @@ void cPatternEditor::lightUpPadBoard()
 {
 #if MT_HAS_ARPFILL // MT: Arp Fill lights the pads itself (its lightPads)
     if (fillState == 2)
+    {
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT: and TR T0T
+    if (fillState == 3)
     {
         return;
     }
@@ -5188,6 +5344,16 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: a pad picks a value of TR T0T's column
+    if (PTE->fillState == 3)
+    {
+        if (state == buttonPress)
+        {
+            mods::trtot::pad(pad);
+        }
+        return;
+    }
+#endif
     if (PTE->fillState > 0)
     {
         if (state == buttonPress)
@@ -5511,6 +5677,12 @@ void cPatternEditor::focusOnPattern()
         return;
     }
 #endif
+#if MT_HAS_TRTOT // MT: and TR T0T's
+    if (fillState == 3)
+    {
+        return;
+    }
+#endif
     PTE->selectedPlace = -1;
     PTE->activateLabelsBorder();
 
@@ -5714,6 +5886,9 @@ static const mods::PatternButton modPatternButtons[] = {
 #if MT_HAS_ARPFILL
     { mods::Mod::arpfill, "Arp Fill", functArpFill },
 #endif
+#if MT_HAS_TRTOT
+    { mods::Mod::trtot, "TR T0T", functTrTot },
+#endif
     { mods::Mod::kCount, nullptr, nullptr },
 };
 
@@ -5722,6 +5897,81 @@ const mods::PatternButton* mods::patternEditorButton(size_t n)
     return nthPatternButton(modPatternButtons,
                             sizeof(modPatternButtons) / sizeof(modPatternButtons[0]),
                             n);
+}
+
+// Page 4: only while the buttons of the mods that are on are more than page 3's free ones. Then More goes
+// round four pages, and page 4 has the rest from button 0 (modsPatternButtons.h).
+static uint8_t actionButtonPages()
+{
+    return mods::patternEditorButton(mods::kPatternButtonSlots) != nullptr ? 4 : PTE->actionButtonsPagesCount;
+}
+
+static void setActionButtonPage4Funct()
+{
+    PTE->ip->clearButtonsRange(interfaceButton0, interfaceButton6);
+    for (uint8_t i = 0; i < mods::kPatternPage4Slots; i++)
+    {
+        const mods::PatternButton* button = mods::patternEditorButton(mods::kPatternButtonSlots + i);
+        if (button == nullptr)
+        {
+            break;
+        }
+        if (button->hold != nullptr)
+        {
+            PTE->ip->setButtonObj(interfaceButton0 + i, button->hold);
+        }
+        else if (PTE->editMode)
+        {
+            PTE->ip->setButtonObj(interfaceButton0 + i, buttonPress, button->press);
+        }
+    }
+    PTE->ip->setButtonObj(interfaceButton7, buttonPress, functNextActionButtonPage);
+}
+
+// As page 3's labels (showActionButtonPage3Labels), with the mods' buttons from button 0
+static void showActionButtonPage4Labels()
+{
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlText(PTE->label[i], i == 7 ? "More" : "");
+        display.setControlText2(PTE->label[i], "");
+        display.setControlValue(PTE->label[i], 1);
+        display.setControlColors(PTE->label[i], i == 7 ? display.getTheme().moreButtonColors
+                                                       : display.getTheme().activeButtonLabelsColors);
+        display.setControlData(PTE->label[i], i == 7 ? &PTE->labelDataMore : &PTE->labelDataRed);
+        display.setControlStyle(PTE->label[i],
+                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow |
+                                  (i == 7 ? controlStyleSpecialFx2 : 0));
+        display.setControlStyle2(PTE->label[i], controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
+    }
+    for (uint8_t i = 0; i < mods::kPatternPage4Slots; i++)
+    {
+        const mods::PatternButton* button = mods::patternEditorButton(mods::kPatternButtonSlots + i);
+        if (button == nullptr)
+        {
+            break;
+        }
+        display.setControlText(PTE->label[i], button->text);
+        display.setControlColors(PTE->label[i],
+                                 PTE->editMode || button->hold != nullptr
+                                   ? display.getTheme().activeButtonLabelsColors
+                                   : display.getTheme().inactiveButtonLabelsColors);
+        display.setControlData(PTE->label[i], button->hold != nullptr ? &PTE->labelDataGreen : &PTE->labelDataRed);
+        display.setControlValue(PTE->label[i], button->text2 != nullptr ? 1 : 0);
+        if (button->text2 != nullptr)
+        {
+            display.setControlText2(PTE->label[i], button->text2());
+        }
+        display.setControlStyle(PTE->label[i],
+                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow |
+                                  (display.getTheme().patternEditorBottomButtonsLines ? controlStyleSpecialFx : 0));
+    }
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.refreshControl(PTE->label[i]);
+    }
+    PTE->labelDataMore.dotIndicator.current = 3;
+    display.synchronizeRefresh();
 }
 #endif
 
@@ -5760,6 +6010,13 @@ void cPatternEditor::refreshActualActionButtonPage()
 {
     ip->clearButtonsRange(interfaceButton0, interfaceButton7);
 
+#if MT_MODS // MT: page 4 comes and goes with the mods' buttons; More's dots count the pages there are
+    if (actualActionButtonsPage >= actionButtonPages())
+    {
+        actualActionButtonsPage = 0;
+    }
+    labelDataMore.dotIndicator.count = actionButtonPages();
+#endif
     switch (actualActionButtonsPage)
     {
         case 0:
@@ -5780,6 +6037,14 @@ void cPatternEditor::refreshActualActionButtonPage()
             showActionButtonPage3Labels();
             break;
         }
+#if MT_MODS // MT:
+        case 3:
+        {
+            setActionButtonPage4Funct();
+            showActionButtonPage4Labels();
+            break;
+        }
+#endif
         default: break;
     }
 }
@@ -5821,7 +6086,11 @@ static void functNextActionButtonPage()
     }
 
     PTE->actualActionButtonsPage++;
+#if MT_MODS // MT: four pages while the mods' buttons need it
+    if (PTE->actualActionButtonsPage > actionButtonPages() - 1)
+#else
     if (PTE->actualActionButtonsPage > PTE->actionButtonsPagesCount - 1)
+#endif
     {
         PTE->actualActionButtonsPage = 0;
     }

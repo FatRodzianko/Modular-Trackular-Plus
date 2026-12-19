@@ -3,6 +3,8 @@
 (2026-12-18; the URLs are in the plan). Steps: X 100, x 70, g 40, - none; lane names are the Kit page's.
 The firmware's flash table and the model are generated from this file."""
 
+from pathlib import Path
+
 P = {
 'House 1':(16,{'KD':'X---X---X---X---','CP':'----X-------X---','OH':'--x---x---x---x-'}),
 'House 2':(16,{'KD':'X---X---X---X---','CP':'----X-------X---','CH':'x-x-x-xxx-x-x-x-','OH':'--x---x---x---x-','SN':'---------------x'}),
@@ -79,8 +81,25 @@ SOURCES = {
     'Rumba': 'Wikipedia, Clave (rhythm)',
 }
 
+NAMES = ["KD", "SN", "CP", "RS", "CH", "OH", "LT", "MT", "HT", "CY", "RD", "CB", "SH", "PC"]  # trtot.h's Name
+INC = Path(__file__).resolve().parents[2] / "core" / "mods" / "trtot_beats.inc"
+
+
+def write_inc() -> None:
+    """core/mods/trtot_beats.inc: the firmware's flash table (trtot.cpp's kBeatTable)."""
+    lines = ["// Modular-Trackular mods. SPDX-License-Identifier: MIT",
+             "// Written by tools/docs/trtot_beats.py: TR T0T's ready-made beats. Don't edit by hand.", "",
+             "const Beat kBeatTable[] = {"]
+    for name, (length, lanes) in P.items():
+        cells = ", ".join(f'{{ {NAMES.index(k)}, "{v}" }}' for k, v in lanes.items())
+        lines.append(f'    {{ "{name}", {length}, {len(lanes)}, {{ {cells} }} }},')
+    lines.append("};")
+    INC.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+
 if __name__ == "__main__":
     for name, (length, lanes) in P.items():
         assert len(name) <= 9 and all(len(v) == length and not set(v) - set("Xxg-") for v in lanes.values()), name
-        assert len(lanes) <= 8, name
-    print(len(P), "beats ok")
+        assert len(lanes) <= 6 and set(lanes) <= set(NAMES), name
+    write_inc()
+    print(len(P), "beats ok, written to", INC.name)

@@ -29,6 +29,7 @@
 #include "synthfx/synthfxPlugins.h"
 #include "templates.h"
 #include "tracklen.h"
+#include "trtot.h"
 #include "visualizer.h"
 
 #include "Platform.h"
@@ -168,8 +169,10 @@ MT_SDRAM(char) CeFileIo::listNames[CeFileIo::kListMax * (CeFileIo::kListNameMax 
 MT_SDRAM(char*) CeFileIo::listEntries[CeFileIo::kListMax];
 
 constexpr size_t kConfigBufferSize = 512;
-// Color Song's record is the largest, up to 5,124, then Variable Track Length's, up to 4,335.
-constexpr size_t kProjectBufferSize = 10496;
+// TR T0T's record is the largest, up to 5,510, then Color Song's, up to 5,124, and Variable Track Length's,
+// up to 4,335: every mod's largest is 15,589 with the headers (docs/mt/TRTOT_PLAN.md 9.2). A firmware from
+// before TR T0T reads 10,496 and takes the defaults for a longer mods.bin.
+constexpr size_t kProjectBufferSize = 16384;
 
 MT_SDRAM(uint8_t) configBuffer[kConfigBufferSize];
 MT_SDRAM(uint8_t) projectBuffer[kProjectBufferSize];
@@ -252,6 +255,9 @@ void update()
 #endif
 #if MT_HAS_ARPFILL
     arpfill::update(lentNow); // the preview's rewrite; the library waits for the card
+#endif
+#if MT_HAS_TRTOT
+    trtot::update(lentNow); // the same for TR T0T
 #endif
     if (lentNow)
     {
@@ -466,6 +472,9 @@ void onWorkspaceLoaded()
     arpfill::setProjectKey(mtProject.values.padBoardRootNote, mtProject.values.padBoardScale);
     arpfill::cardChanged();
 #endif
+#if MT_HAS_TRTOT
+    trtot::cardChanged();
+#endif
     registry::workspaceLoaded(projectStore);
 }
 
@@ -494,6 +503,26 @@ void arpfill::timeNamesChanged()
 {
     writeTimeNames(configStore, timeNames);
     config::save(fileIo, configStore, defaults.data(), kModCount);
+}
+#endif
+
+#if MT_HAS_TRTOT
+FileIo& trtotFiles()
+{
+    return fileIo;
+}
+#endif
+
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT
+void* fillPatternToSave(void* pattern)
+{
+#if MT_HAS_ARPFILL
+    pattern = arpfill::patternToSave(pattern);
+#endif
+#if MT_HAS_TRTOT
+    pattern = trtot::patternToSave(pattern);
+#endif
+    return pattern;
 }
 #endif
 

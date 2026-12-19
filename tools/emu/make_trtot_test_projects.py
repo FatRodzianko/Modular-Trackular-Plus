@@ -1,0 +1,106 @@
+# Modular-Trackular mods. SPDX-License-Identifier: MIT
+"""The TR T0T device test's projects (docs/mt/TRTOT_PLAN.md 13.1), and the rigs' (test_trtot_screen.py).
+
+    python tools/emu/make_trtot_test_projects.py "<project>" "<out folder>"
+
+From a project (read only) whose instruments 1-8 are one-shot samples, writes into "<out folder>"/Projects:
+
+- "TT1 PERC": the three synth parts on PERC (1 voice each, PERC's limit) with its Init patch, every pattern
+  0x40 steps and empty. Opens on pattern 0x01.
+- "TT2 Samples": the source's instruments, with instrument 12 made a Beat Slice sample of 4 slices if it
+  isn't one already (a tone each, 220 to 550 Hz, as Slice Loop's test). Patterns as TT1. ACD on the parts.
+- "TT3 Steps": TT1 with every pattern 0x80 steps, so a row of 128 steps fills a whole pattern.
+- "TT4 Buttons": TT1 with Humanize, Copy to New, Variable Track Length, Visualizer and Arp Fill on too: six
+  mod buttons, so the Pattern screen's buttons have a 4th page with TR T0T on it.
+
+TR T0T On in each project's mods.bin, with no TR T0T record, so its settings are the defaults. The other
+mods' switches are Off unless named. Pads, Scale and Root at CE's defaults; each part's macros its engine's
+Init patch's. Side files (*.bin) and Workspace patches (*.patch) of the source are removed.
+"""
+from __future__ import annotations
+
+import shutil
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import make_arpfill_test_projects as af  # noqa: E402
+import make_masterfx_test_project as mfx  # noqa: E402
+import make_slicethru_test_projects as sl  # noqa: E402
+from make_masterfx_test_project import ce  # noqa: E402
+
+MOD_COUNT = 20                          # Mod::kCount
+MOD_HUMANIZE, MOD_VISUALIZER, MOD_COPYPATTERN, MOD_TRACKLEN, MOD_ARPFILL, MOD_TRTOT = 1, 5, 9, 12, 18, 19
+SLICE_SAMPLE = 11                       # instrument 12's slot (0-based)
+SLOT_MACROS, MACROS = af.SLOT_MACROS, af.MACROS
+
+
+def switches(*mods: int) -> bytes:
+    on = bytearray(MOD_COUNT)
+    for mod in mods:
+        on[mod] = 1
+    return bytes(on)
+
+
+def pattern(steps: int) -> bytes:
+    data = bytearray(mfx.pattern((0, 0, 0)))
+    for track in range(ce.TRACKS):
+        data[ce.PATTERN_HEADER + track * (1 + ce.STEPS * ce.STEP_V6)] = steps - 1
+    return bytes(data)
+
+
+def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slice_sample: bool = False) -> Path:
+    folder = out / "Projects" / name
+    if folder.exists():
+        shutil.rmtree(folder)
+    shutil.copytree(source, folder)
+    for f in list(folder.glob("*.bin")) + list(folder.glob("*.patch")):
+        f.unlink()
+    voices = (1, 1, 1)
+    mt = bytearray(mfx.project_file((folder / "project.mt").read_bytes(), name, voices=voices, engine=engine))
+    mt[af.SCALE], mt[af.OFFSET], mt[af.ROOT] = af.CHROMATIC, af.NOTE_OFFSET, af.C3
+    mt[af.ACTUAL_PATTERN] = 1
+    for part in range(3):
+        at = ce.SLOT_RECORDS + part * ce.SLOT_RECORD_SIZE + SLOT_MACROS
+        mt[at:at + MACROS] = bytes(mfx.INIT_MACROS[engine])
+    (folder / "project.mt").write_bytes(bytes(mt))
+    (folder / "patterns").mkdir(exist_ok=True)
+    data = pattern(steps)
+    for f in list((folder / "patterns").glob("pattern_*.mtp")) + [folder / "patterns" / "pattern_01.mtp"]:
+        f.write_bytes(data)
+    (folder / "mods.bin").write_bytes(af.mods_file([(0, 1, switches(*mods))]))
+    if slice_sample:
+        instruments = folder / "instruments"
+        own = [f for f in instruments.glob("*.pti") if int(f.name.split()[0]) - 1 == SLICE_SAMPLE]
+        if not own or own[0].read_bytes()[sl.PTI_HEADER + sl.PLAY_MODE] != sl.PLAY_MODE_BEAT_SLICE:
+            template = next((f for f in sorted(instruments.glob("*.pti"))
+                             if f.read_bytes()[sl.PTI_HEADER + sl.PLAY_MODE] == sl.PLAY_MODE_BEAT_SLICE), None)
+            if template is None:
+                raise SystemExit(f"{source}: no Beat Slice instrument to copy for instrument 12")
+            for f in own:
+                f.unlink()
+            file = "12 TT break.pti"
+            (instruments / file).write_bytes(sl.pti(template.read_bytes(), "TT break", 2 * sl.RATE, False))
+    return folder
+
+
+def make_all(source: Path, out: Path) -> list[Path]:
+    return [make(source, out, "TT1 PERC", 0x40, "PERC", (MOD_TRTOT,)),
+            make(source, out, "TT2 Samples", 0x40, "ACD", (MOD_TRTOT,), slice_sample=True),
+            make(source, out, "TT3 Steps", 0x80, "PERC", (MOD_TRTOT,)),
+            make(source, out, "TT4 Buttons", 0x40, "PERC",
+                 (MOD_HUMANIZE, MOD_COPYPATTERN, MOD_TRACKLEN, MOD_VISUALIZER, MOD_ARPFILL, MOD_TRTOT))]
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(__doc__)
+        return 2
+    for folder in make_all(Path(sys.argv[1]), Path(sys.argv[2])):
+        print(f"wrote {folder}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

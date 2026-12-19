@@ -136,7 +136,7 @@ strings in them (Cancel, Fill, More, Instruments, Fx, Pattern, Length...) are CE
 | `trtot-beat.svg` | Beat page: Beat list on House 1, its preview |
 | `trtot-speed.svg` | Beat page, Speed on Half: "16 steps, filled over 32" |
 | `trtot-layout.svg` | Beat page, Layout on Fewest |
-| `trtot-steps.svg` | Steps page: rows 1-4 (KD SN CP RS), steps 1-16; accents (the yellow caps) on KD 1 and SN 13; cursor on SN step 13, Velocity framed ("Acc 100"); RS (12 steps) shows ghost steps 13-16 |
+| `trtot-steps.svg` | Steps page: rows 1-4 (KD SN CP RS), steps 1-16; accents (yellow bars) on KD 1 and SN 13; cursor on SN step 13, Velocity framed ("Acc 100"); RS (12 steps) shows ghost steps 13-16 |
 | `trtot-steps2.svg` | Steps page scrolled: rows 5-8, steps 17-32; CH and OH (16 steps) all ghost; a muted step on RD; FX 1 framed on SH's Roll |
 | `trtot-fxlist.svg` | Steps page with FX1 held: CE's Fx list |
 | `trtot-kit.svg` | Kit page: the default kit's 8 rows on S1 (PERC), each on its own track, with their accent sounds |
@@ -191,7 +191,9 @@ The drum machine. One control of the mod's draws, from the top:
   reference picture. A hit is a white bar from the bottom, its height its velocity. Past the row's length the
   cell shows the row's own step that plays there, grey (ghost). A muted hit is an outline. A step with an FX
   shows its FX letters at the top of the cell (C, R...); its values are on the labels. An accent has a
-  yellow cap (CE's instrument yellow) on top of its bar.
+  yellow bar (CE's instrument yellow) instead of a white one. (Planned as a yellow cap on the white bar; the
+  rig's count with a list held came within 250 bytes of the frame's limit, so the fallback in 10.1 was
+  taken, 2026-12-18.)
 - A thin scroll bar at the right edge shows which 4 of the kit's rows are shown.
 - The cursor is CE's red frame round one cell.
 
@@ -533,7 +535,7 @@ to be counted on `screen_rig.py` at build as Arp Fill's were:
 
 | Page | The control draws | Bound | With labels, title, lists |
 |---|---|---|---|
-| Steps | strip, 16 numbers, 4 names × 3 lines, 64 cells, 64 bars and caps, FX letters (2 a cell at most) | about 4.3 KB | about 5.9 KB; with the Fx list held about 7.2 KB of 8,172 |
+| Steps | strip, 16 numbers, 4 names × 3 lines, 64 cells, 64 bars, FX letters (one text a cell) | about 4.3 KB | about 5.9 KB; with the Fx list held about 7.2 KB of 8,172 |
 | Kit | 9 lines × 7 texts, the lit row, the warning | about 3.9 KB | about 5.3 KB; with a list held about 6.6 KB |
 | Beat | 8 preview rows × 16 cells, names, the header | about 2.6 KB | with three of Fill's lists about 5.6 KB |
 | Library | nothing but the dots | 0.1 KB | as Arp Fill's Library, about 2 KB |
@@ -545,6 +547,12 @@ with a held list goes past 8,172 in the rig, the step numbers go first, then the
 control's list is at most about 4.5 KB of the 56 KB; Arp Fill's control draws nothing while closed. No
 coprocessor commands without an MCU expansion; no `controlStyle` bits.
 
+**Measured** on `screen_rig.py` (`test_trtot_screen.py`, 2026-12-18), whole frames with CE's labels and title,
+at the fullest (8 rows of 128 steps, every step a hit with an accent and two FX): Steps 6,640 B, with the Fx list
+held 7,484 B (688 under the limit); Beat 5,552 B; Kit 4,740 B, with a list held 4,740 B; Library 1,600 B. No
+control left out. Two changes got there: a cell's FX letters are one text ("d x"), not one each (-930 B on the
+full page), and an accent's bar is drawn yellow whole instead of a cap on a white bar (-390 B with a list held).
+
 ### 10.2 Totals (planned)
 
 Flash +35 to 45 KB (Arp Fill 1.1 was +37 KB; TR T0T copies its popup code, D1). SDRAM about +41 KB: the
@@ -552,6 +560,21 @@ pattern copy 16.4, settings 5.5, names 4.7, rows 3, the bigger project buffers 1
 gives back 16.4. Of the 1 MiB, mods use about 68.5 KB today, about 110 KB with TR T0T. All of it is set when
 the firmware is built, so it's the same with TR T0T on, off or never opened. DTCM about +100 B. ITCM, OCRAM, heap 0.
 Card: 62 B a kit, up to 5.4 KB a beat. Measured with `tools/mem_budget.py` at build.
+
+**Measured** (the MT build of 2026-12-18, TR T0T's own symbols by `nm`, and `mem_budget.py`):
+
+- Flash 30.6 KB of its own, plus its hooks in CE's files.
+- SDRAM 42.6 KB of its own, more than planned:
+  - the pattern copy 16.4 KB
+  - the settings 5.4 KB, with a scratch copy of 5.5 KB
+  - the file buffer 5.4 KB
+  - the Library's name lists 4.7 KB
+  - the Sound list's texts 2.5 KB
+  - the rest
+  
+  With the bigger project buffers (11.8 KB) that's 54.4 KB. SDRAM free in the image: 524,532 B, floor 262,144.
+- DTCM 174 B (menu items and one-byte state); 5,096 B free, floor 4,096.
+- ITCM, OCRAM and heap: 0.
 
 ## 11. Off = CE
 
@@ -672,9 +695,30 @@ it per step); a Pattern page.
 
 ## 17. Not checked
 
-- Everything here: nothing is built. The display bounds and memory figures are estimates.
+What has run (2026-12-18, the MT build of this branch on a9db0fd; the figures are in 10.1 and 10.2):
+
+- Host tests: test_trtot (87, against `trtot_model.py`'s vectors), the registry with 17 mods, test_arpfill, all
+  the rest.
+- Builds: MT, MT without Arp Fill (`-DMT_HAS_ARPFILL=0`), plain CE (`MT_NO_MODS`, no mods symbol), the lockup
+  recorder build. `mem_budget.py` ok on MT and the recorder build; `test_static_init.py` PASS.
+- `test_trtot.py`: the fill against the model on a sample, a Beat Slice and a Slice sample, MIDI (Middle C 0, 2,
+  3), a synth, PERC read as PERC; every Speed, Own and Fewest, the cursor's track, a selection; Cancel byte for
+  byte; what CE's sequencer plays after Fill; `mods.bin` at its fullest through Save, Save As, Save as Template
+  and a power-on, and at 16,384 bytes.
+- `test_trtot_screen.py`: every page as CE's display code draws it, after the Pattern screen was left once; the
+  4th page; Library save, load, delete; the fullest Steps page under the frame's limit; Fill, Undo, Redo.
+- `test_trtot_keys.py`: every button and three pads in ten places, tapped, held and with Shift, stopped and
+  playing (2,140 presses); MIDI notes, pattern switches, saves, a file error, the card pulled, USB storage and
+  the power button while open; CE's Fill or Arp Fill taking fillState; performance mode.
+- The release tier on the final MT and recorder images: 92 jobs, 0 failed, Arp Fill's own among them.
+- `test_power_on_sound.py` on TT1-TT4: the stored macros are the Init patch's; nothing to play (empty patterns).
+
+Not checked:
+
+- Anything on the unit: none of it has run there yet (13.1).
 - Which PERC notes sound which drum beyond the engine's section names and CE's pad pairs, and which note of
   each pair is the harder hit (D5).
 - How CE's Sample Loader imports a `.pti`, for kits that carry their samples (4.6): not read.
 - Whether the ready-made beats sound like their genre on PERC and on samples, by ear.
-- The 4th page with another mod's button on it (only TR T0T is planned there).
+- The 4th page with another mod's button on it (only TR T0T is there).
+- Copy to New with a TR T0T record: it copies `mods.bin` whole (`test_copypattern.py`), not run with one.

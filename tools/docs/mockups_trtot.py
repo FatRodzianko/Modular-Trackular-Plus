@@ -226,10 +226,10 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
                 h = (ch - 22) * v // 100
                 if muted:
                     s.outline(x + 4.5, y + ch - h - 3.5, CELL_W - 12, h, GREY_77)
+                elif accent(row, n):             # an accent: its bar yellow (grey 57 past the row's length)
+                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, GREY_57 if past else YELLOW)
                 else:
                     s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, GREY_33 if past else WHITE)
-                    if accent(row, n):           # an accent: a cap on its bar
-                        s.rect(x + 4, y + ch - h - 10, CELL_W - 11, 4, GREY_57 if past else YELLOW)
             for j, (t, _) in enumerate(fxs):
                 letter = FX_LONG[FX_SHORT.index(FX_ROW[t])][0]
                 s.text(x + 5 + 12 * j, y + 9, letter, 5, GREY_57 if past else GREY_90, kind="val")
@@ -299,9 +299,9 @@ def kit_page(title: str, kit: list[tuple], tracks: list[str], plays: list[tuple[
     common_buttons(s, "Kit")
     s.frame(column_x(framed), 423, COL - 1, 55)
     if held == "instrument":
-        rows = [f"Synth {n} (PERC)" if n == 1 else f"Synth {n} (ACD)" for n in (1, 2, 3)] \
+        rows = ["--"] + [f"Synth {n} (PERC)" if n == 1 else f"Synth {n} (ACD)" for n in (1, 2, 3)] \
             + [f"{n}. {t}" for n, t in [(12, "Breaks")] + SAMPLES] + [f"{48 + n}. MIDI Channel {n}" for n in range(1, 17)]
-        held_list(s, "Instruments", rows, 0)
+        held_list(s, "Instruments", rows, 1)
         return s
     if held == "sound":
         notes = ["C5", "C#5", "D5", "D#5", "E5", "F5", "F#5", "G5", "G#5", "A5", "A#5", "B5", "C6"]

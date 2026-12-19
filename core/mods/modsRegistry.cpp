@@ -10,6 +10,7 @@
 #include "modsRegistry.h"
 
 #include "arpfill.h"
+#include "trtot.h"
 #include "colorsong.h"
 #include "copypattern.h"
 #include "humanize.h"
@@ -254,6 +255,20 @@ constexpr std::array<ModDescriptor, kBuiltModCount> kMods{ {
     .apply = nullptr,
     .reset = nullptr,
     .storeIfEdited = arpfill::storeIfEdited,
+    .stored = nullptr,
+  },
+#endif
+#if MT_HAS_TRTOT
+  {
+    .id = Mod::trtot,
+    .name = "TR T0T",
+    .record = trtot::kRecord,
+    .recordVersion = trtot::kRecordVersion,
+    .init = trtot::init,
+    .load = trtot::load,
+    .apply = nullptr,
+    .reset = nullptr,
+    .storeIfEdited = trtot::storeIfEdited,
     .stored = nullptr,
   },
 #endif
