@@ -264,7 +264,7 @@ emulator checks it with both Rests and ties); 1.1's own image reading a project 
 
 ### 7.2 The device run
 
-Image: `build/emu/af12_diag.ptf`. Project: `build/device/arpfill12/Projects/AF5 Voicing`. 1.2 changes nothing in the
+Image: `build/emu/TrackerPlus_af12_diag.ptf`. Project: `build/device/arpfill12/Projects/AF5 Voicing`. 1.2 changes nothing in the
 card's System folder. It covers 1-5-6-7 in A minor on Root, Near root and Smooth while playing, one chord on 2nd, Lo
 pedal, Up-Dn-Up, Repeat 2, Random with Seeds 1 and 2 (rows 0x06 and 0x07: E4 E4, then A3 A3), Fill, Undo, Redo, a save
 and a power-off, then `/mfx_log.txt`.
