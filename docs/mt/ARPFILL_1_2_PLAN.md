@@ -1,6 +1,6 @@
 # Arp Fill 1.2: voicing, more orders, Repeat and a seed for Random
 
-Status (2026-12-19): built, tested in the emulator (section 7.1) and passed on the unit (section 7.2); not merged. The user approved the draft mockups with one
+Status (2026-12-19): built, tested in the emulator (section 7.1) and passed on the unit (section 7.2); merged as `arpfill-1.2`. The user approved the draft mockups with one
 change: Edit Chord's Inversion column is titled **Voicing**, since Near root and Smooth aren't inversions (D7). They are now the user page's (`docs/mods/img/arpfill-*.svg`, drawn by `tools/docs/mockups_arpfill.py`). The main plan is [ARPFILL_PLAN.md](ARPFILL_PLAN.md),
 1.1's is [ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md), and where the ideas came from is
 [ARPFILL_CAKEARP_COMPARISON.md](ARPFILL_CAKEARP_COMPARISON.md).
