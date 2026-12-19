@@ -1,6 +1,6 @@
 # Arp Fill 1.2: voicing, more orders, Repeat and a seed for Random
 
-Status (2026-12-18): built and tested in the emulator, not yet on the unit, not merged (section 7.1). The user approved the draft mockups with one
+Status (2026-12-19): built, tested in the emulator (section 7.1) and passed on the unit (section 7.2); not merged. The user approved the draft mockups with one
 change: Edit Chord's Inversion column is titled **Voicing**, since Near root and Smooth aren't inversions (D7). They are now the user page's (`docs/mods/img/arpfill-*.svg`, drawn by `tools/docs/mockups_arpfill.py`). The main plan is [ARPFILL_PLAN.md](ARPFILL_PLAN.md),
 1.1's is [ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md), and where the ideas came from is
 [ARPFILL_CAKEARP_COMPARISON.md](ARPFILL_CAKEARP_COMPARISON.md).
@@ -259,7 +259,7 @@ On the images of 7e35734's firmware (mods, plain CE, recorder):
   presses stopped, 540 playing, 0 failures.
 - The device steps below, up to Fill, walked on the recorder image with AF5 Voicing: every box and label as written.
 
-Not checked: the sound, real timing and the power-off (the device run below); a rest with Repeat on the unit (the
+Left to the device run below: the sound, real timing and the power-off. Not checked: a rest with Repeat on the unit (the
 emulator checks it with both Rests and ties); 1.1's own image reading a project saved by 1.2 (the sizes are tested).
 
 ### 7.2 The device run
@@ -268,6 +268,12 @@ Image: `build/emu/TrackerPlus_af12_diag.ptf`. Project: `build/device/arpfill12/P
 card's System folder. It covers 1-5-6-7 in A minor on Root, Near root and Smooth while playing, one chord on 2nd, Lo
 pedal, Up-Dn-Up, Repeat 2, Random with Seeds 1 and 2 (rows 0x06 and 0x07: E4 E4, then A3 A3), Fill, Undo, Redo, a save
 and a power-off, then `/mfx_log.txt`.
+
+Run by the user on 2026-12-19: every step passed. The log (firmware build 20261218) has 24 plays of AF5 Voicing over
+two starts, the longest 238 s. No audio block over time in any of them, the synth never over its limit. Audio interrupt
+average 2 to 17 %, slowest block 27 %. Pool peak 16 of 80, longest main loop gap 32 ms, lowest free heap 72,576 B, max
+stack 7,121 B of 20,480. That's in line with 1.1's run. The one FIFO error per start is the recorder's own forced stall
+test; the log holds its PASS for the second start.
 
 ## 8. Build order
 
