@@ -97,13 +97,11 @@ Differences, all small:
 
 The user's answers, 2026-12-22:
 
-1. **The border on the Pattern page (D2): it stays**, as it's needed to show that this isn't the real pattern view;
-   the name in the corner isn't enough. The user asked whether its color would follow the theme. It should: this
-   audit first recommended keeping the fixed blue, which contradicts D1. Recommended now: the theme's cyan
-   (`display.getTheme().cyan`, `accents.cyan` in a theme file), never a fixed color. All 13 themes on CE's card set
-   it, each to suit itself: amber on Bernstein Amber, light green on TerminalGreen. Against the pattern's background
-   it stands out more than the blue on Original and 11 of the 13, and about the same on Darcula, SolarizedDark,
-   Monochrome and Anniversary. Red is CE's selection and green is Performance mode's frame, so neither fits.
+1. **The border on the Pattern page (D2): it stays, in the theme's cyan.** It's needed to show that this isn't the real
+   pattern view; the name in the corner isn't enough. Its color is looked up in the theme when it's drawn
+   (`display.getTheme().cyan`, `accents.cyan` in a theme file), never fixed. How readable that is, is up to the theme:
+   the border has to match the theme as designed. Red is CE's selection and green is Performance mode's frame, so
+   neither fits.
 2. **The hints (D4): keep them.** Theme colors, and "Fx".
 3. **Sound from Root and Notes pads (P4): yes, while the pattern is stopped**, as CE does when a pad sets a note in the
    Note column (`setSelectionNote` ends in `playSelection` when stopped). While it plays, the arp itself is heard.
@@ -141,7 +139,6 @@ rules, so a user doesn't meet two behaviors in one place:
 ## 8. Not checked
 
 - Nothing was run on the unit; section 6 lists the checks.
-- The 13 theme files on CE's card (`sd-card/System/Themes`): only the three built-in themes were drawn. For the
-  border, the files' colors were compared by calculation.
+- The 13 theme files on CE's card (`sd-card/System/Themes`): only the three built-in themes were drawn.
 - The display bytes the fixes would add (D1, D3, D8): to be measured with `test_arpfill_screen.py` if they're built.
 - TR T0T beyond its colors and its 4.10 table: its own screen wasn't audited.
