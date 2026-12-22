@@ -9,13 +9,15 @@ labels' second lines (the values) weren't drawn, as cLabel draws one only with a
 and Arp Fill's own control (page dots, chord boxes, step boxes) was gone after the Pattern screen had
 been left once, as CE deletes its controls then and Arp Fill kept the old handle.
 
-    python tools/emu/test_arpfill_screen.py <axf> <source project> [<out folder>]
+    python tools/emu/test_arpfill_screen.py <axf> <source project> [<out folder>] [--parts pages,names,...]
 
+Without --parts it runs all of PARTS, one after the other; each also runs alone, so they can go side by side.
 The source project is read only (make_arpfill_test_projects.py copies it). Pictures go to
 <out folder>/<axf name>/, build/test_out/arpfill_screens by default.
 """
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -24,9 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
 import arpfill_model as model  # noqa: E402
 import make_arpfill_test_projects as projects  # noqa: E402
+import mockups_arpfill_ui as ui  # noqa: E402
 from screen_rig import ScreenRig  # noqa: E402
 
 REC, SHIFT, PATTERN, SONG = 28, 29, 22, 17       # interfaceButtonRec, Shift, Pattern, Song
+PLAY, LEFT, RIGHT = 23, 30, 32                   # interfaceButtonPlay, Left, Right
 DELETE = 27                                      # interfaceButtonDelete
 LIB = "Mods/Arp Fill"                            # the Library's folder on the card
 LONG_NAME = "arp-fill-save-very long WWWW.+@x"   # 32 characters; 15 ran over their column on the unit (diag11)
@@ -35,23 +39,27 @@ VALUE_WIDTH = 94                                 # a value's most pixels under i
 BUTTON = list(range(8))                          # interfaceButton0-7, under the screen
 LABELS = (0, 420, 800, 480)                      # the bottom row of labels
 DOTS = (500, 455, 600, 471)                      # Arp Fill's page dots, under More (kColumnWidth * 5 ...)
+MORE_DOTS = (504, 455, 597, 471)                 # the same, without the lines between the labels
 LISTS = (0, 60, 800, 420)                        # the page between the title and the labels
 CHORD_ROW = (0, 60, 800, 192)                    # the chord boxes above the lists (kListY, kRowH)
 INSTRUMENT, FX1, FX2 = 19, 20, 21                # the Instrument, FX1 and FX2 keys
 TITLES = ("Key & Timing", "Chords", "Edit Chord", "Note Order", "Rhythm", "Library", "Pattern")
 KEY, CHORDS, EDIT, ORDER, RHYTHM, LIBRARY, PATTERN_PAGE = range(7)
 FRAME_BYTES = 8172                               # kFrameControlBytes: a control past it isn't drawn
-GRAY = 0x0A0A0A                                  # an empty column's panel, as CE's Fill covers one
+GRAY = 0x0A0A0A                                  # an empty column's panel on the theme Original, as CE's Fill covers one
 SCREEN = (0, 0, 800, 480)
-BORDER_BLUE = 0x2F9BFF                            # the Pattern page's border (kBorderBlue)
+BORDER = 0x3FFFFF                                 # the Pattern page's border: Original's cyan (Themes.cpp)
 BORDER_EDGES = ((0, 29, 800, 32), (0, 477, 800, 480), (0, 32, 3, 477), (797, 32, 800, 477))  # under the title bar
 BORDER_PIXELS = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in BORDER_EDGES)
-TIE_GRAY = 0x575757                               # a tie's bar (kGrey57); rests' dots and numbers too
+TIE_GRAY = 0x777777                               # a tie's bar on Original (bottomButtonsBgColors[0]); rests' dots too
 TIE_BOX = (57, 66, 100, 190)                      # step 2's box (cellX(1), cellY(1), kCellW - 6, kCellH)
 TIE_GAP = (51, 66, 57, 190)                       # the gap between steps 1 and 2
 TIE_PIXELS = 35 * 10                              # kCellW - 14 by 10
 SETTINGS = "_ZN4mods7arpfill13settingsStoreE"
 CHORDS_AT, ORDER_AT, CHORD_AT, CHORD_SIZE = 2, 4, 16, 12   # offsetof(Settings, ...), sizeof(Chord)
+STEP_INSTRUMENT = 145                            # offsetof(Settings, instrument)
+NUMBERING = 210                                  # offsetof(strMtConfig, general.numberingMode)
+ACTUAL_TRACK = 4560                              # offsetof(strTrackerPattern, actualTrack)
 VOICINGS = ["Root", "1st", "2nd", "3rd", "Near root", "Smooth"]   # Edit Chord's Voicing on All
 
 failures = 0
@@ -78,13 +86,37 @@ class Ui:
                     return lambda name: name.lower().endswith(suffix) and len(name) > len(suffix)
                 return dict.get(self, folder, default)
         r.sd.list_filters = BySuffix(r.sd.list_filters)
-        # the pads' back light, layer 1, which Arp Fill sets: the pads lit since it was last cleared
+        # the pads' lights: the back one, which shows a value, and the front one, on the pads held down
         self.lit: set[int] = set()
+        self.front: set[int] = set()
+        # notes sent to MIDI or a synth: (on, note, channel, to a synth); samples started: (instrument, note);
+        # and what a pad asks for: (track, instrument, note). previewNote plays it only while stopped
+        self.notes: list[tuple] = []
+        self.samples: list[tuple] = []
+        self.previews: list[tuple] = []
+
+        def light(pads: set[int]):
+            return lambda mm: (pads.add if mm.arg(1) & 0xFF else pads.discard)(mm.arg(3) & 0xFF)
+
+        def note(on: bool):
+            return lambda mm: self.notes.append((on, mm.arg(0) & 0xFF, mm.arg(2) & 0xFF, bool(mm.arg(3) & 0xFF)))
+
+        r.watch(m.addr("_Z14sendMidiNoteOnhhhb"), note(True))
+        r.watch(m.addr("_Z15sendMidiNoteOffhhhb"), note(False))
         for n, sy in r.syms.items():
-            if n.startswith("_ZN16cMtPadsBacklight12setBackLayer") and sy.is_func:
-                r.watch(sy.addr, lambda mm: self.lit.add(mm.arg(3) & 0xFF) if mm.arg(1) & 0xFF == 1 else None)
-            elif n.startswith("_ZN16cMtPadsBacklight15clearGlobalPads") and sy.is_func:
-                r.watch(sy.addr, lambda mm: self.lit.clear())
+            if not sy.is_func:
+                continue
+            if n.startswith("_ZN16cMtPadsBacklight12setBackLayer"):
+                r.watch(sy.addr, light(self.lit))
+            elif n.startswith("_ZN16cMtPadsBacklight13setFrontLayer"):
+                r.watch(sy.addr, light(self.front))
+            elif n.startswith("_ZN16cMtPadsBacklight15clearGlobalPads"):
+                r.watch(sy.addr, lambda mm: (self.front.clear() if mm.arg(1) & 0xFF else None,
+                                             self.lit.clear() if mm.arg(2) & 0xFF else None))
+            elif n.startswith("_ZN12playerEngine6noteOnE"):
+                r.watch(sy.addr, lambda mm: self.samples.append((mm.arg(1) & 0xFF, mm.arg(2) & 0xFF)))
+            elif n.startswith("_ZN9Sequencer11previewNoteE"):
+                r.watch(sy.addr, lambda mm: self.previews.append((mm.arg(1) & 0xFF, mm.arg(2) & 0xFF, mm.arg(3) & 0xFF)))
 
     def loops(self, n: int = 4) -> None:
         for _ in range(n):
@@ -122,9 +154,21 @@ class Ui:
         self.m.call(self.m.addr("_Z12onPadReleaseh"), pad, max_insns=300_000_000)
         self.loops(3)
 
+    def pad_down(self, pad: int) -> None:
+        self.m.call(self.m.addr("_Z9onPadPushh"), pad, max_insns=300_000_000)
+        self.loops(4)
+
+    def pad_up(self, pad: int) -> None:
+        self.m.call(self.m.addr("_Z12onPadReleaseh"), pad, max_insns=300_000_000)
+        self.loops(3)
+
     def overflows(self) -> int:
         """Controls CE's display code left out or threw away for size since power-on"""
         return self.m.r32(self.m.addr("_ZN11displayList9overflowsE"))
+
+    def instrument(self, step: int = 0) -> int:
+        """A rhythm step's instrument as Arp Fill keeps it: 0 Default, else 1 + the instrument"""
+        return self.m.r8(self.m.addr(SETTINGS) + STEP_INSTRUMENT + step)
 
     def page(self) -> int:
         return self.m.r8(next(sy.addr for n, sy in self.r.syms.items() if n.endswith("arpfill12_GLOBAL__N_14pageE")))
@@ -177,7 +221,7 @@ def right_title(frame) -> list[str]:
     return [t for x, y, _, t, _ in frame.texts if y < 28 and x >= 500]
 
 
-def run(axf: Path, source: Path, out: Path) -> None:
+def run(axf: Path, source: Path, out: Path, parts: list[str]) -> None:
     print(f"-- {axf.name} --")
     with tempfile.TemporaryDirectory() as tmp:
         folder = projects.make(source, Path(tmp), "AF1 Arp", 0x40,
@@ -203,6 +247,16 @@ def run(axf: Path, source: Path, out: Path) -> None:
     u.press(BUTTON[7])
     page3 = shot("0_pattern_page3")
     check("Arp Fill" in labels(page3), "the Pattern screen's page 3 has Arp Fill", str(labels(page3)))
+    if "pages" in parts:
+        pages(u, shot, page3)
+    for part in parts:
+        if part != "pages":
+            PARTS[part](u, shot)
+    print(f"  pictures in {shots}")
+
+
+def pages(u: Ui, shot, page3) -> None:
+    """Every page, walked through as the user page does"""
     at = next((i for i in range(8) if any(abs(x - (100 * i + 50)) < 50 for x, y, _, t, _ in page3.texts
                                           if t == "Arp Fill" and y >= LABELS[1])), 2)
     u.press(BUTTON[at])
@@ -216,7 +270,7 @@ def run(axf: Path, source: Path, out: Path) -> None:
         missing = [t for c in columns for t in c if t not in texts]
         check(not missing and {"More", "Cancel", "Fill"} <= set(texts), f"{TITLES[number]}: {columns}",
               f"missing {missing} in {texts}")
-        check(f.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(f),
+        check(f.count_color(BORDER, SCREEN) == 0 and "Arp Fill" not in right_title(f),
               f"{TITLES[number]}: no border, and CE's own right label", str(right_title(f)))
         check(f.count_color(0x777777, DOTS) > 0 and f.count_color(0x222222, DOTS) > 0,
               f"{TITLES[number]}: the page dots under More are drawn")
@@ -227,7 +281,7 @@ def run(axf: Path, source: Path, out: Path) -> None:
         bad = [c for c in columns if {f.pixel(100 * c + x, y) for x in (4, 50, 94) for y in (top, 410)} != {GRAY}]
         check(not bad, f"{name}: the columns with nothing in them are covered", f"not {bad}")
 
-    f = page(KEY, "1_key_timing", (("Root", "C4"), ("Scale", "Chromatic"), ("Time", "1/16"), ("Gate", "50%"),
+    f = page(KEY, "1_key_timing", (("Root", "C4"), ("Scale", "Chromatic"), ("Time", "1/16"), ("Gate", "50 %"),
                                    ("Velocity", "Inst")))
     covered(f, "Key & Timing", (5, 6, 7), 70)
 
@@ -309,7 +363,7 @@ def run(axf: Path, source: Path, out: Path) -> None:
     u.jog(-1)
 
     u.press(BUTTON[5])
-    f = page(RHYTHM, "5_rhythm", (("Rhythm", "Straight"), ("Length", "1"), ("Step", "1"), ("Level", "100%"),
+    f = page(RHYTHM, "5_rhythm", (("Rhythm", "Straight"), ("Length", "1"), ("Step", "1"), ("Level", "100 %"),
                                   ("Instrument", "Default")))
     cells = f.count_color(0x080808, LISTS) + f.count_color(0xFFFFFF, LISTS)
     check(cells > 2000, "the step boxes are drawn (Arp Fill's own control)", f"{cells} pixels")
@@ -340,23 +394,20 @@ def run(axf: Path, source: Path, out: Path) -> None:
           "the Pattern page's labels show their values", str(labels(pattern)))
     check("Arp Fill" in right_title(pattern), "the Pattern page's title bar reads Arp Fill at the right",
           str(right_title(pattern)))
-    blue = pattern.count_color(BORDER_BLUE, SCREEN)
-    edges = sum(pattern.count_color(BORDER_BLUE, r) for r in BORDER_EDGES)
-    check(edges == BORDER_PIXELS and blue == edges, "the Pattern page has the blue border, whole, under the title bar",
+    blue = pattern.count_color(BORDER, SCREEN)
+    edges = sum(pattern.count_color(BORDER, r) for r in BORDER_EDGES)
+    check(edges == BORDER_PIXELS and blue == edges, "the Pattern page has the cyan border, whole, under the title bar",
           f"{edges} of {BORDER_PIXELS} edge pixels, {blue} in all")
 
     u.press(BUTTON[5])
     back = shot("8_key_again")
-    check(u.page() == KEY and back.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(back),
+    check(u.page() == KEY and back.count_color(BORDER, SCREEN) == 0 and "Arp Fill" not in right_title(back),
           "More from the last page: back to Key & Timing, the border and the title gone", str(right_title(back)))
     u.to_page(PATTERN_PAGE)
     u.press(BUTTON[6])                       # Cancel, from the Pattern page
     after = shot("9_after_cancel")
-    check(after.count_color(BORDER_BLUE, SCREEN) == 0 and "Arp Fill" not in right_title(after),
+    check(after.count_color(BORDER, SCREEN) == 0 and "Arp Fill" not in right_title(after),
           "Cancel from the Pattern page takes the border and the title away", str(right_title(after)))
-    buttons_and_names(u, shot)
-    fullest(u, shot)
-    print(f"  pictures in {shots}")
 
 
 def held_lists(u: Ui, shot) -> None:
@@ -375,9 +426,15 @@ def held_lists(u: Ui, shot) -> None:
         row = labels(u.r.shoot())
         u.press(26)                          # Up: one row back
         up = labels(u.r.shoot())
-        u.pad(0)                             # the first row: Default
+        u.pad(0)                             # the first synth, as in CE's Instrument popup; Default has no pad
         first = labels(u.r.shoot())
-        check(row != up and "Default" in first, "the jog, Up and a pad pick in it", f"{row}, {up}, {first}")
+        check(row != up and u.instrument(1) == 65, "the jog, Up and a pad pick in it, the first pad Synth 1",
+              f"{row}, {up}, {first}, instrument {u.instrument(1)}")
+        u.press(RIGHT)                       # 12 rows down, as there: sample 10
+        down = u.instrument(1)
+        u.press(LEFT)
+        check((down, u.instrument(1)) == (10, 65), "Right and Left go 12 rows down and up", f"{down}, {u.instrument(1)}")
+        u.jog(-5)                            # Default
         u.let_go(key)
         f = u.r.shoot()
         check("  Instruments" not in f.strings() and "Cancel" in labels(f) and "Default" in labels(f),
@@ -401,7 +458,7 @@ def held_lists(u: Ui, shot) -> None:
           f"{right_title(before)}, {right_title(u.r.shoot())}")
 
 
-LEVEL_HINT, FX_HINT = "FX1 or FX2: step FX", "Instrument: Level and Instrument"
+LEVEL_HINT, FX_HINT = "Fx 1 or Fx 2: step Fx", "Instrument: Level and Instrument"
 FX_ROWS = 45                                     # None and the 44 FX in CE's list
 CHANCE_ROW = 10
 
@@ -423,9 +480,9 @@ def step_fx(u: Ui, shot) -> None:
     u.jog(2)                                     # step 3
     u.press(FX1)
     f = shot("5e_step_fx_none")
-    check(any(t.strip() == "Arp Fill: Rhythm, step FX" for t in f.strings()) and FX_HINT in f.strings()
-          and {"FX", "None", "Value", "--"} <= set(labels(f)) and not {"Level", "Instrument"} & set(labels(f)),
-          "FX1 shows the step FX: the title, the reminder, FX and Value", f"{f.strings()[:14]}, {labels(f)}")
+    check(any(t.strip() == "Arp Fill: Rhythm, step Fx" for t in f.strings()) and FX_HINT in f.strings()
+          and {"Fx", "None", "Fx Value", "--"} <= set(labels(f)) and not {"Level", "Instrument"} & set(labels(f)),
+          "FX1 shows the step FX: the title, the reminder, Fx and Fx Value", f"{f.strings()[:14]}, {labels(f)}")
     check(not too_wide(u, f), "its labels fit their columns", str(too_wide(u, f)))
     for key, name in ((FX1, "FX1"), (FX2, "FX2"), (BUTTON[3], "the button under FX")):
         u.press(BUTTON[2])
@@ -777,23 +834,284 @@ def buttons_and_names(u: Ui, shot) -> None:
     u.jog(-5)
     u.press(DELETE)
     asked = shot("17_library_delete_key")
-    check("Do you want to delete file:" in asked.strings() and LONG_NAME in asked.strings(),
-          "the Delete key on Library asks first, with the whole name", str(asked.strings()[-12:]))
-    u.press(BUTTON[7])                       # Yes
+    check("Do you want to delete file:" in asked.strings() and f'"{LONG_NAME}"?' in asked.strings()
+          and {"Cancel", "Delete"} <= set(labels(asked)) and not {"No", "Yes"} & set(labels(asked)),
+          "the Delete key on Library asks first as CE does: the whole name in quotes, Cancel and Delete",
+          str(asked.strings()[-12:]))
+    check(asked.count_color(0x222222, (604, 426, 696, 476)) > 3000 and asked.count_color(0x777777, MORE_DOTS) == 0,
+          "  both lit as CE lights them, and More's dots gone",
+          f"{asked.count_color(0x222222, (604, 426, 696, 476))}, {asked.count_color(0x777777, MORE_DOTS)}")
+    u.press(BUTTON[7])                       # Delete
     u.loops(30)
     gone = shot("18_library_deleted")
     check([p for p in u.r.sd.files if p.startswith(LIB)] == [f"{LIB}/Chords/{OTHER_NAME}.afc"] and frame_on(gone) == {1},
-          "Yes deletes it, and the frame stays on the names",
+          "Delete deletes it, and the frame stays on the names",
           f"{[p for p in u.r.sd.files if p.startswith(LIB)]}, frame on {frame_on(gone)}")
     u.press(BUTTON[6])
 
 
+def open_page(u: Ui, page: int, column: int) -> None:
+    open_arp(u)
+    u.to_page(page)
+    u.select(column)
+
+
+def pads(u: Ui, shot) -> None:
+    """The pads as CE's: lit while held, showing the value they set, and heard while the pattern is stopped"""
+    notes = u.note_pads()
+    open_page(u, KEY, 0)
+    p, q = notes.index(50), notes.index(55)
+    u.jog(48 - 127)
+    u.jog(-127)
+    u.jog(48)
+    u.notes.clear()
+    u.pad_down(p)                            # D4, held through the redraw it causes
+    check(p in u.front and "D4" in labels(u.r.shoot()), "a pad held on Root stays lit", f"{u.front}, {labels(u.r.shoot())}")
+    check([n[:2] + n[3:] for n in u.notes] == [(True, 50, True)], "and its note plays on the track's Synth 1", str(u.notes))
+    u.pad_down(q)
+    check(u.front == {p, q} and u.notes[1:] and [n[:2] for n in u.notes[1:]] == [(False, 50), (True, 55)],
+          "a second one too, in the first one's place", f"{u.front}, {u.notes}")
+    u.pad_up(p)
+    check(u.front == {q} and len(u.notes) == 3, "letting the first go leaves the second", f"{u.front}, {u.notes}")
+    u.pad_up(q)
+    check(not u.front and u.notes[3:] == [(False,) + u.notes[2][1:]] and {notes[x] for x in u.lit} == {55},
+          "letting it go ends its note, and Root's pads are lit", f"{u.front}, {u.notes}, lit {u.lit}")
+
+    u.r.press(SHIFT)
+    u.loops(1)
+    u.jog(1)
+    up = labels(u.r.shoot())
+    u.jog(-1)                                # one click at a time: CE counts more in one go as faster (encoderBoost)
+    u.jog(-1)
+    down = labels(u.r.shoot())
+    u.r.release(SHIFT)
+    u.loops(2)
+    u.jog(1)
+    check("G5" in up and "G3" in down and "G#3" in labels(u.r.shoot()), "Shift and the jog move Root by octaves, the jog "
+          "alone by a semitone", f"{up}, {down}, {labels(u.r.shoot())}")
+    u.jog(48 - 44)
+
+    u.notes.clear()
+    u.select(3)                              # Gate
+    u.pad(21)
+    gate = labels(u.r.shoot())
+    check("50 %" in gate and u.lit_pads() == [21], "Gate's pad is lit: 50 % on the 22nd", f"{gate}, {u.lit}")
+    u.pad(47)
+    check("Hold" in labels(u.r.shoot()) and u.lit_pads() == [47], "  and Hold on the last", str(u.lit))
+    u.pad(21)
+    u.select(4)                              # Velocity
+    wrong = []
+    for x in (0, 1, 13, 23, 24, 46, 47):
+        u.pad(x)
+        wrong += [] if u.lit_pads() == [x] else [(x, u.lit_pads())]
+    check(not wrong, "Velocity's pad is lit, where CE lights a Volume", str(wrong))
+    u.pad(0)
+    check(not u.notes, "neither plays", str(u.notes))
+
+    u.to_page(RHYTHM)
+    u.press(INSTRUMENT)
+    u.notes.clear()
+    u.samples.clear()
+    u.pad_down(1)
+    check(u.instrument() == 66 and u.lit == {1} and u.front == {1} and [n[0] for n in u.notes] == [True] and u.notes[0][3],
+          "Instrument: the second pad is Synth 2, lit, and plays it", f"{u.instrument()}, lit {u.lit}, {u.notes}")
+    u.pad_up(1)
+    check([n[0] for n in u.notes] == [True, False], "  until it's let go", str(u.notes))
+    u.notes.clear()
+    u.pad(3)                                 # after three synths, the first sample
+    check(u.instrument() == 1 and u.samples == [(0, 48)] and not u.notes, "  the fourth is sample 1, on Root's note",
+          f"{u.instrument()}, {u.samples}, {u.notes}")
+    u.jog(-100)
+    check(u.instrument() == 0 and u.lit_pads() == [], "Default, by the jog, lights none", f"{u.instrument()}, {u.lit}")
+
+    u.select(1)                              # Length
+    u.pad(15)
+    length = u.lit_pads()
+    u.select(2)
+    u.pad(4)
+    step = u.lit_pads()
+    u.select(3)
+    u.pad(5)
+    level = u.lit_pads()
+    check((length, step, level) == ([15], [4], [5]), "Length, Step and Level light theirs", f"{length}, {step}, {level}")
+    u.pad(10)
+    u.press(FX1)
+    u.pad(CHANCE_ROW)
+    fx = u.lit_pads()
+    u.select(4)
+    u.pad(20)
+    check(fx == [CHANCE_ROW] and u.lit_pads() == [20], "Fx lights the FX's pad and Fx Value the value's", f"{fx}, {u.lit}")
+    u.press(DELETE)
+    u.press(INSTRUMENT)
+
+    u.to_page(KEY)                           # a pad still down when something else takes the pads
+    u.select(0)
+    u.notes.clear()
+    u.pad_down(p)
+    u.to_page(LIBRARY)
+    u.press(BUTTON[3])                       # Save: CE's name keyboard
+    check([n[0] for n in u.notes] == [True, False], "the name keyboard ends a held pad's note", str(u.notes))
+    u.pad_up(p)
+    u.press(BUTTON[6])
+    u.to_page(KEY)
+    check(not u.front, "  and it isn't lit afterwards", str(u.front))
+    u.pad_down(p)
+    u.press(BUTTON[6])                       # Cancel
+    check([n[0] for n in u.notes] == [True, False] * 2, "so does Cancel", str(u.notes))
+    u.pad_up(p)
+    check(len(u.notes) == 4, "  and letting go does nothing more", str(u.notes))
+
+    dots = u.r.shoot()                       # CE's own three pages of buttons have their three dots again
+    at = [x for x in range(704, 797) if dots.pixel(x, 463) in (0x777777, 0x222222) and dots.pixel(x - 1, 463) == GRAY]
+    check(len(at) == 3, "CE's More has its three dots back", str(at))
+
+    open_page(u, KEY, 0)
+    u.press(PLAY)
+    u.previews.clear()
+    u.notes.clear()                          # the press alone, before the pattern plays on
+    u.m.call(u.m.addr("_Z9onPadPushh"), p, max_insns=300_000_000)
+    own = list(u.notes)
+    u.loops(4)
+    check(u.previews and not own and p in u.front and "D4" in labels(u.r.shoot()),
+          "while it plays the pad sets Root and is lit, and plays nothing itself", f"{u.previews}, {own}, {u.front}")
+    u.pad_up(p)
+    u.press(PLAY)
+    u.loops(4)
+    u.press(BUTTON[6])
+
+
+def numbers(u: Ui, shot) -> None:
+    """Config's Numbering mode: lengths and steps as the pattern counts them"""
+    mode = u.m.addr("mtConfig") + NUMBERING
+    was = u.m.r8(mode)
+    for value, name, length, step, chord, boxes in (
+            (2, "Hexadecimal", "10", "04", "10", ["00", "04", "0F", "10", "1F"]),
+            (0, "Decimal, steps from 0", "16", "4", "16", ["0", "4", "15", "16", "31"]),
+            (1, "Decimal, steps from 1", "16", "5", "16", ["1", "5", "16", "17", "32"])):
+        u.m.write(mode, bytes((value,)))
+        open_page(u, RHYTHM, 1)
+        u.jog(-100)
+        u.jog(15)
+        u.select(2)
+        u.jog(-100)
+        u.jog(4)
+        f = shot(f"19_numbers_{value}_rhythm")
+        row = [t for x, y, _, t, _ in sorted(f.texts, key=lambda t: t[0]) if abs(y - 201) <= 8 and t]
+        row2 = [t for x, y, _, t, _ in sorted(f.texts, key=lambda t: t[0]) if abs(y - 377) <= 8 and t]
+        got = [row[0], row[4], row[15], row2[0], row2[15]] if len(row) == len(row2) == 16 else [row, row2]
+        by_label = {round((x - 50) / 100): t for x, y, _, t, _ in f.texts if y >= 445 and t}
+        check((by_label.get(1), by_label.get(2)) == (length, step) and got == boxes,
+              f"{name}: Length {length}, Step {step}, and the steps' own numbers", f"{by_label}, {got}")
+        u.to_page(CHORDS)
+        u.select(2)
+        f = shot(f"19_numbers_{value}_chords")
+        by_label = {round((x - 50) / 100): t for x, y, _, t, _ in f.texts if y >= 445 and t}
+        check(by_label.get(2) == chord and any(t == chord and y < 100 for _, y, _, t, _ in f.texts), f"  Steps {chord}, in the box too",
+              f"{by_label}")
+        check(not too_wide(u, f), "  and it fits")
+        u.press(BUTTON[6])
+    u.m.write(mode, bytes((was,)))
+
+
+def midi_track(u: Ui, shot) -> None:
+    """On a MIDI track the instrument list is CE's for one: Default, the synths and MIDI"""
+    track = u.m.addr("_ZN14cPatternEditor14trackerPatternE") + ACTUAL_TRACK
+    was = u.m.r8(track)
+    open_page(u, RHYTHM, 0)
+    u.press(INSTRUMENT)
+    u.jog(-100)
+    u.pad(4)                                 # sample 2, set on a sample track
+    check(u.instrument() == 2 and any(t.startswith("2.") for t in labels(u.r.shoot())), "a sample on a step",
+          f"{u.instrument()}, {labels(u.r.shoot())}")
+    u.press(BUTTON[7])                       # Fill keeps it in the settings
+    u.m.write(track, bytes((8,)))
+    open_page(u, RHYTHM, 0)
+    u.press(INSTRUMENT)
+    f = shot("19_midi_default")
+    check("Default" in labels(f), "on a MIDI track that step reads Default, as it's written", str(labels(f)))
+    u.jog(-1)
+    check(u.instrument() == 2, "  and keeps its own while it isn't changed", str(u.instrument()))
+    u.hold(INSTRUMENT)
+    f = shot("19_midi_list")
+    rows = [t for x, y, _, t, _ in f.texts if x >= 605 and 30 <= y < 425 and t]
+    check(rows[0] == "Default" and sum("MIDI Channel" in t for t in rows) == 10 and not any(
+          re.match(r"\d+\. (?!MIDI)", t) for t in rows), "its list has no samples", str(rows))
+    u.pad(3)
+    check(u.instrument() == 49 and u.lit_pads() == [3], "the fourth pad is MIDI 1", f"{u.instrument()}, {u.lit}")
+    u.pad(40)
+    check(u.instrument() == 49, "a pad past the list does nothing", str(u.instrument()))
+    u.jog(100)
+    last = u.instrument()
+    u.let_go(INSTRUMENT)
+    check(last == 64 and "MIDI 16" in labels(u.r.shoot()), "the last is MIDI 16", f"{last}, {labels(u.r.shoot())}")
+    u.press(INSTRUMENT)
+    u.press(BUTTON[4])                       # again: from the last to the first
+    check(u.instrument() == 0, "and its button goes round to Default", str(u.instrument()))
+    u.press(BUTTON[6])
+    u.m.write(track, bytes((was,)))
+
+
+def themes(u: Ui, shot) -> None:
+    """Every color Arp Fill draws with is the theme's: CE's three built-in ones, read from Themes.cpp"""
+    apply = u.m.addr("_ZN12ThemeManager10applyThemeEh")
+    for index, name in ((1, "themeWhiteout"), (2, "themeAnniversary"), (0, "themeDefault")):
+        t = {k: [int(c[1:], 16) if c.startswith("#") else 0 for c in v] if isinstance(v, list) else
+             int(v[1:], 16) if v.startswith("#") else 0 for k, v in ui.read_theme(name).items()}
+        u.m.call(apply, index, max_insns=300_000_000)
+        u.press(SONG)                        # CE's lists take their colors when their screen is made
+        u.loops(6)
+        u.press(PATTERN)
+        u.loops(6)
+        open_page(u, CHORDS, 0)
+        u.pad(2)                             # four chords
+        f = shot(f"19_{name}_chords")
+        panel, list_bg, gap = t["activeBarColors"][4], t["activeListColors"][3], t["patternFillBgLabelColors"][1]
+        got = {f.pixel(740, 300), f.pixel(450, 300), f.pixel(740, 100)}
+        check(got == {panel} and f.pixel(250, 330) == list_bg, f"{name}: the chord boxes and empty columns are a bar's color, "
+              "beside CE's lists", f"{[hex(c) for c in got]} want {panel:06X}, list {f.pixel(250, 330):06X}")
+        gaps = {f.pixel(x, y) for x in (499, 599, 699) for y in (100, 300, 418)}
+        check(gaps == {gap}, "  the gaps between them are the page's own", f"{[hex(c) for c in gaps]} want {gap:06X}")
+        colors = {text: color for x, y, _, text, color in f.texts if 60 <= y < 90 and x < 100}
+        check(colors.get("1") == t["patternTrackerColors"][16], "  the boxes' numbers are the pattern's row numbers'", str(colors))
+        dots = {f.pixel(x, 463) for x in range(505, 596)}
+        check({t["moreButtonColors"][2], t["moreButtonColors"][3]} <= dots, "  the dots are More's")
+        u.to_page(RHYTHM)
+        f = shot(f"19_{name}_rhythm")
+        hint = next(color for _, _, _, text, color in f.texts if text == LEVEL_HINT)
+        past = f.pixel(cell_x(31) + 20, cell_y(31) + 60)
+        check(hint == t["topBarLabelColors"][0] and past == gap and f.pixel(4, 418 - 10) == panel,
+              "  Rhythm: the hint is the title's color, the panel a bar's, steps past the length the gaps'",
+              f"{hint:06X}, {past:06X}, {f.pixel(4, 408):06X}")
+        u.to_page(PATTERN_PAGE)
+        f = shot(f"19_{name}_pattern")
+        edges = sum(f.count_color(t["cyan"], e) for e in BORDER_EDGES)
+        check(edges == BORDER_PIXELS, "  the border is its cyan, whole", f"{edges} of {BORDER_PIXELS}")
+        u.press(BUTTON[6])
+
+
+def cell_x(n: int) -> int:
+    return 8 + n % 16 * 49
+
+
+def cell_y(n: int) -> int:
+    return 66 + n // 16 * 176
+
+
+PARTS = {"pages": pages, "names": buttons_and_names, "pads": pads, "numbers": numbers, "midi": midi_track,
+         "themes": themes, "fullest": fullest}
+
+
 def main() -> int:
-    if len(sys.argv) < 3:
+    parts = list(PARTS)
+    if "--parts" in sys.argv:
+        at = sys.argv.index("--parts")
+        parts = sys.argv[at + 1].split(",")
+        del sys.argv[at:at + 2]
+    if len(sys.argv) < 3 or not set(parts) <= set(PARTS):
         print(__doc__)
         return 2
     out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).resolve().parents[2] / "build" / "test_out" / "arpfill_screens"
-    run(Path(sys.argv[1]), Path(sys.argv[2]), out)
+    run(Path(sys.argv[1]), Path(sys.argv[2]), out, parts)
     print(f"{failures} failures")
     return 1 if failures else 0
 

@@ -769,6 +769,10 @@ class Sequencer
     void playPattern();
     void playPattern(uint8_t fromPos);
     void playSelection(bool looped = false);
+#if MT_HAS_ARPFILL // MT: a pad's note in Arp Fill
+    void previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note);
+    void previewNoteOff();
+#endif
     float getPlaySelectionProgress(void);
     void playSong(void);
     void playSongFromPosition(uint8_t songPos);

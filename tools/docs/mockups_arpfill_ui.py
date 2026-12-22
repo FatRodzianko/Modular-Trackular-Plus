@@ -1,8 +1,8 @@
 # Modular-Trackular mods. SPDX-License-Identifier: MIT
-"""Proposed screens for the fixes in docs/mt/ARPFILL_UI_AUDIT.md. Nothing here is built yet, so these are kept
-apart from the released mockups (docs/mods/img), in docs/mt/arpfill-ui/.
+"""The screens proposed, and approved, for the fixes in docs/mt/ARPFILL_UI_AUDIT.md, in docs/mt/arpfill-ui/. The
+fixes are built since; the user page's mockups (docs/mods/img) are mockups_arpfill.py's.
 
-Every color is read from core/source/Themes.cpp by the theme role it would use, so a mockup can't show a color
+Every color is read from core/source/Themes.cpp by the theme role it takes, so a mockup can't show a color
 the theme doesn't have. The screens are in Config's Hexadecimal numbering, where the changed numbers show.
 
     python tools/docs/mockups_arpfill_ui.py

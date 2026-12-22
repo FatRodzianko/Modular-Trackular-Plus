@@ -1,7 +1,8 @@
 # Arp Fill's screen against CE's: an audit
 
-Status (2026-12-22): audit only; section 5 has the user's answers, section 9 mockups of the fixes. Nothing in Arp Fill was changed. It covers Arp Fill 1.2 as released (`arpfill-1.2`,
-`modular` at 85892f7). The question asked: does everything Arp Fill shares with CE's own screens follow CE's rules,
+Status (2026-12-22): the fixes are built, as section 9's mockups show them, for Arp Fill 1.3. They passed Arp Fill's
+emulator tests and haven't run on the unit (section 10). Sections 1 to 6 describe Arp Fill 1.2 as released
+(`arpfill-1.2`, `modular` at 85892f7), and their line numbers are 1.2's. The question asked: does everything Arp Fill shares with CE's own screens follow CE's rules,
 so that it looks and works as if it came with CE?
 
 ## How it was checked
@@ -136,7 +137,7 @@ rules, so a user doesn't meet two behaviors in one place:
   and red. A theme fix is best made once, for both: for example a small set of theme-role colors in
   `core/mods/` that both mods draw with.
 
-## 8. Not checked
+## 8. Not checked in the audit
 
 - Nothing was run on the unit; section 6 lists the checks.
 - The 13 theme files on CE's card (`sd-card/System/Themes`): only the three built-in themes were drawn.
@@ -145,7 +146,7 @@ rules, so a user doesn't meet two behaviors in one place:
 
 ## 9. Mockups of the fixes
 
-Proposed, 2026-12-22: nothing here is built, and none of it is approved yet. `tools/docs/mockups_arpfill_ui.py` draws
+Approved and built, 2026-12-22. `tools/docs/mockups_arpfill_ui.py` draws
 them, with every color read from `Themes.cpp`. They're in Config's Hexadecimal numbering; in the decimal modes the
 numbers stay decimal. Dashed blue marks what changes; it isn't part of the screen. On the Monochrome mockups the
 colors change too, everywhere Arp Fill draws.
@@ -185,3 +186,32 @@ The theme role each part takes:
 Not drawn, because the screen doesn't change: the pad fixes (P1 to P5) and Left and Right in a held list (P7). Left
 out, as they're optional or low: Level by pad over all 48 (P8), one red mark on Rhythm (D10), the Fx list's
 description (M3) and titles without a colon (M4).
+
+## 10. What was built
+
+All of sections 1 to 3 except P8, D10, M3 and M4 (above). Two details the tables don't say:
+
+- **P4.** The pad's note plays on the first filled track, or the next free one, through `Sequencer::previewNote`, a
+  new function in `mtSequencer.cpp`, in mods builds only. It works as CE's `handleNoteOn` does, but on the instrument
+  the arp writes, not the one used last. It plays nothing while the pattern plays or records. Letting the pad go,
+  Play, a question, the name keyboard and closing Arp Fill all end it.
+- **P5.** With Shift held CE speeds the jog up by itself (`encoderBoost`): 2 clicks at once count as 4. Root then
+  moves 4 octaves, as a note on the Pattern screen does.
+
+**Size**, against 1.2: flash +2,924 bytes, SDRAM +32, DTCM +8, ITCM and OCRAM 0. Nothing new runs in the audio
+interrupt. The fullest frame is Edit Chord with the Notes column selected, 7,812 of 8,172 bytes (7,572 in 1.2). A
+fade takes 112 bytes, so there's one for each run of panels, not one for each panel, and the step cells' shading is
+4 strips instead of CE's gradient.
+
+**Emulator:** `test_arpfill.py`, `test_arpfill_screen.py` (now in parts that can run side by side: `--parts`) and
+`test_arpfill_keys.py` pass, with new checks for the pads' lights and notes, the numbering modes, a MIDI track's list,
+the delete question and the three built-in themes. The rest of the release tier wasn't run on this image.
+
+**Not checked:**
+
+- The unit: how the fades and colors look on its screen, how the pads' lights look, and how the notes sound.
+- The 13 theme files on CE's card. Every color is read from the theme by its role, but none of them was drawn.
+- "Save failed" and "Load failed" as drawn: `test_arpfill.py` checks their words and when they come, not the picture.
+
+**For the merge with TR T0T.** It has a `previewNote` of its own (859a283) with two more arguments, the Fx type and
+value. The two have to become one: TR T0T's, with Arp Fill passing no Fx.

@@ -1728,6 +1728,64 @@ void Sequencer::stopOpenNoteOnTrack(int track, bool leaveStepOpen)
     }
 }
 
+#if MT_HAS_ARPFILL // MT: a pad's note in Arp Fill, played as handleNoteOn plays a live one but on a given instrument, so
+// play() and stop() end it with the other open notes (stopAllOpenNotes). Main loop, as CE's pads; only while stopped.
+constexpr int16_t kPreviewSource = -2; // no pad or MIDI note has it
+
+void Sequencer::previewNoteOff()
+{
+    for (int track = 0; track < kAllTracks; track++)
+    {
+        if (player.track[track].recOpen && player.track[track].noteSource == kPreviewSource)
+        {
+            stopOpenNoteOnTrack(track);
+            player.track[track].noteSource = -1;
+        }
+    }
+}
+
+void Sequencer::previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note)
+{
+    previewNoteOff();
+    if (isPlay() || isRec() || player.preRecMetronomeActive)
+    {
+        return;
+    }
+    engine.endAllFx(true); // as handleNoteOn: a synth's FX aren't ended by stop()
+    const bool sample = isSampleInstrument(instrument);
+    const int tracks = sample ? kSampleTracks : kAllTracks;
+    for (int i = 0; i < tracks; i++)
+    {
+        const int track = (firstTrack + i) % tracks;
+        if (isTrackEngineMuted(track) || player.track[track].noteOpen)
+        {
+            continue;
+        }
+        auto& t = player.track[track];
+        t.noteOpen = 1;
+        t.noteLength = -1;
+        t.recOpen = 1;
+        t.noteSource = kPreviewSource;
+        t.stepSent.note = note;
+        t.stepSent.instrument = instrument;
+        t.stepSent.fx[0].type = fx.FX_TYPE_NONE; // a chord left there would end as a chord
+        t.stepSent.fx[1].type = fx.FX_TYPE_NONE;
+        const int velocity = getInstrumentVelo(instrument);
+        if (sample)
+        {
+            instrumentPlayer[track].noteOff();
+            instrumentPlayer[track].noteOn(instrument, note, velocityToVolume(velocity), 0, 0, 0, 0);
+            engine.setLastUsedVoice(track);
+        }
+        else
+        {
+            sendMidiNoteOn(note, velocity, instrumentIdxToMidiChannel(instrument), isSynthInstrument(instrument));
+        }
+        return;
+    }
+}
+#endif
+
 AUDIO_CORE_RAM void Sequencer::stopManualNotes(void)
 {
     for (uint8_t tr = 0; tr < kAllTracks; tr++)

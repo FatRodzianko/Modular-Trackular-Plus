@@ -3,7 +3,8 @@
 Status (2026-12-19): Arp Fill 1.0 released 2026-12-16 (`arpfill-1.0`); 1.1, an FX for each rhythm step, passed on the unit
 2026-12-17 and is released as `arpfill-1.1` ([ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md)); 1.2, Voicing, five more orders, Repeat
 and Seed, passed on the unit 2026-12-19 and is released as `arpfill-1.2`
-([ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md)). This plan describes 1.0: where 1.2's plan differs, as in Edit Chord's
+([ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md)); 1.3, the fixes that make its screens and pads follow CE's, is built and
+tested in the emulator only, 2026-12-22 ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)). This plan describes 1.0: where 1.2's plan differs, as in Edit Chord's
 Inversion, now Voicing, that one holds. The user page is
 [docs/mods/arpfill.md](../mods/arpfill.md); its pictures come from `tools/docs/mockups_arpfill.py`, which
 draws what `tools/docs/arpfill_model.py` (the rules of section 6, in Python) writes.

@@ -127,8 +127,8 @@
 <rect x="601" y="412" width="97" height="12" fill="url(#shadow)"/>
 <rect x="701" y="198" width="97" height="224" fill="#0A0A0A"/>
 <rect x="701" y="412" width="97" height="12" fill="url(#shadow)"/>
-<text class="lbl" x="513" y="218" font-size="14" font-weight="300" fill="#909090" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pads: add or remove a note</text>
-<text class="lbl" x="513" y="245" font-size="14" font-weight="300" fill="#909090" text-anchor="start" dominant-baseline="central" xml:space="preserve">Delete: remove this note</text>
+<text class="lbl" x="513" y="218" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pads: add or remove a note</text>
+<text class="lbl" x="513" y="245" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Delete: remove this note</text>
 <text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Chord</text>
 <text class="val" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">2/4</text>
 <text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Degree</text>

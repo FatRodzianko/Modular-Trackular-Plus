@@ -5178,13 +5178,10 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     }
 
     // obluga popupow fill/randomise
-#if MT_HAS_ARPFILL // MT: a pad sets Arp Fill's Root
+#if MT_HAS_ARPFILL // MT: a pad sets a value of Arp Fill's column, and plays while held on some
     if (PTE->fillState == 2)
     {
-        if (state == buttonPress)
-        {
-            mods::arpfill::pad(pad);
-        }
+        mods::arpfill::pad(pad, state);
         return;
     }
 #endif

@@ -238,9 +238,11 @@ def jobs_for(args, projects):
         jobs.append(Job("slicethru", e / "test_slicethru.py", mods, ref, args.project,
                         inputs=[mods, ref, Path(args.project)]))
         # Arp Fill's pages as CE's display code draws them, after the Pattern screen was left once: the
-        # labels' values, its own control, every page saved as a picture (screen_rig.py)
-        jobs.append(Job("arpfill screen", e / "test_arpfill_screen.py", mods, args.project,
-                        inputs=[mods, Path(args.project)]))
+        # labels' values, its own control, every page saved as a picture (screen_rig.py). In parts that each
+        # boot: the walk through the pages; the pads, names, numbers, a MIDI track and the themes; the frames' size
+        for part, which in (("", "pages"), (" pads", "names,pads,numbers,midi,themes"), (" frames", "fullest")):
+            jobs.append(Job(f"arpfill screen{part}", e / "test_arpfill_screen.py", mods, args.project, "--parts", which,
+                            inputs=[mods, Path(args.project)]))
         # every button and three pads on each of Arp Fill's pages, and with a question, the note list or a held
         # list up, tapped, held and with Shift, then MIDI, saves,
         # pattern switches and the card with it open: the diag13 unit run opened CE's Fill over it

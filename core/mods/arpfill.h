@@ -365,7 +365,7 @@ void redraw();                // CE asks for its Fill popup again (a view change
 void jog(int16_t value);      // the encoder
 void arrow(int8_t x, int8_t y); // Left/Right (x), Up/Down (y)
 void deleteKey();             // the Delete key: the page's Delete, or backspace on the name keyboard
-void pad(uint8_t pad);
+void pad(uint8_t pad, uint8_t state); // pressed or released
 void close();                 // the screen stops or starts again: as Cancel
 void beforePatternLoad();     // another pattern is about to come: as Cancel, and CE's screen again
 void cardChanged();           // a project was opened, maybe from another card: the Library is read again

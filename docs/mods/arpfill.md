@@ -40,8 +40,15 @@ Order, Rhythm, Library and Pattern. **More** goes to the next one. On every page
   it. Pressing the same button again also goes one step on, and from the last choice back to the
   first, as in Fill. Left and Right move between columns.
 - The **pads** change the selected column too: the first pad is the top of its list, the next pad the
-  row below, and so on. There are 48 pads, so use the jog wheel for the rows past the 48th. On **Root** a pad is the note it plays. On Gate and Velocity the first pad is
-  the lowest value and the last pad the highest.
+  row below, and so on. There are 48 pads, so use the jog wheel for the rows past the 48th. On **Root** a
+  pad is its note. On Gate and Velocity the first pad is the lowest value and the last pad the highest.
+- A pad stays lit while you hold it. On **Root**, **Gate**, **Velocity**, on Edit Chord's **Notes** and in
+  the Rhythm page's other columns than Rhythm, the pad of the value that's set is lit too.
+- While the pattern is stopped, a pad on **Root** or **Notes** plays its note, on the instrument the arp
+  will use, until you let go. While the pattern plays, the pads only change the setting.
+- With **Root** selected, hold **Shift** and turn the jog wheel to move it by octaves.
+- Steps and lengths are numbered as in the pattern, by CE's **Numbering mode** in Config (see
+  [Hexadecimal numbers](#hexadecimal-numbers)).
 - **Add Chord**, **Delete Chord**, **Load**, **Save** and **Delete** are buttons: they act when you
   press them, and the red frame stays on the column you were on.
 - A name too long for its column is cut off under it. In the lists, a long name scrolls while it's
@@ -49,7 +56,7 @@ Order, Rhythm, Library and Pattern. **More** goes to the next one. On every page
 - **Cancel** closes Arp Fill and puts the steps back as they were.
 - **Fill** closes Arp Fill and keeps the arp.
 - **Play** starts and stops the pattern as usual. **Note** and **Rec** do nothing while Arp Fill is
-  open, and **Instrument**, **FX1** and **FX2** work only on the [Rhythm](#rhythm-your-own-rhythm) page.
+  open, and **Instrument**, **Fx 1** and **Fx 2** work only on the [Rhythm](#rhythm-your-own-rhythm) page.
   **Pattern** does nothing either, unless PNEM QoL's 8-track view is on: then it switches that view on
   and off, as it does in the pattern.
 - The buttons for CE's other screens (**Instrument Parameters**, **Sample Loader**, **Song** and so
@@ -60,7 +67,7 @@ save in the [Library](#library-save-for-every-project) can be used in every proj
 
 ## Key & Timing: the key, the speed and the length of each note
 
-![Arp Fill's Key & Timing page: Root A3, Scale Minor, Time 1/16 selected, Gate 50%, Velocity 80](img/arpfill-key.svg)
+![Arp Fill's Key & Timing page: Root A3, Scale Minor, Time 1/16 selected, Gate 50 %, Velocity 80](img/arpfill-key.svg)
 
 *The Key & Timing page. Marked: the page. Time is selected, on 1/16. The examples on this page are
 made up.*
@@ -75,7 +82,7 @@ made up.*
   The second part is notes per bar: **5/bar** plays 5 evenly spaced notes in each bar, from
   **1/bar** to **16/bar**. In a bar shorter than 16 steps the list stops at one note a step: 12/bar in
   a bar of 12.
-- **Gate**: how long each note sounds, as a share of the time to the next note: **5%** to **100%**,
+- **Gate**: how long each note sounds, as a share of the time to the next note: **5 %** to **100 %**,
   or **Hold**, which keeps each note until the next one plays, through rests.
 - **Velocity**: the notes' velocity (MIDI and synth instruments) or volume (sample instruments), 1
   to 100, written in the `V` column. **Inst** leaves `V` empty, so the instrument's own velocity or
@@ -278,7 +285,7 @@ have that.
 
 ## Rhythm: your own rhythm
 
-![Arp Fill's Rhythm page: a 16-step Custom rhythm of hits, rests and ties; step 5 selected, Level 100%, Instrument MIDI 2, and four steps with an FX](img/arpfill-rhythm.svg)
+![Arp Fill's Rhythm page: a 16-step Custom rhythm of hits, rests and ties; step 5 selected, Level 100 %, Instrument MIDI 2, and four steps with an FX](img/arpfill-rhythm.svg)
 
 *The Rhythm page. Each box is one note of the arp. A bar is a note that plays, as loud as its
 height; a dot at the bottom is a rest; a gray bar at the bottom is a tie. Steps 5 and 9 play instrument M02 (MIDI 2), shown
@@ -291,16 +298,21 @@ line below. Step 5 is picked, and Instrument is selected. Marked: the page.*
 - **Length**: how many notes the rhythm has before it repeats, 1 to 32. A step you add is a
   rest, or has the Level it had before: set it with **Level**.
 - **Step**: which of them to edit.
-- **Level**: **Rest** (no note), **10%** to **100%** of Velocity, or **Tie** (the note before holds on
+- **Level**: **Rest** (no note), **10 %** to **100 %** of Velocity, or **Tie** (the note before holds on
   through this one).
 - **Instrument**: the instrument of this step's note. **Default** uses the fill's instrument (see
   [What Fill writes](#what-fill-writes)); pick any instrument to change it for this step only. A step
   with its own instrument shows the instrument's number under it. On tracks 9 to 16, a sample
-  instrument can't play, so those steps use the fill's instrument there.
+  instrument can't play, so a step set to one shows **Default** there and uses the fill's instrument. The
+  step keeps its sample for the other tracks.
 
 Rhythm and Instrument have long lists. To see one, **hold** its button: the list opens on the right.
-Turn the jog wheel, or press a pad, to pick, then let go. The Tracker's **Instrument** button does the
-same as the button under Instrument.
+Turn the jog wheel, or press a pad, to pick, then let go. **Up** and **Down** move one row, **Left** and
+**Right** 12 rows. The Tracker's **Instrument** button does the same as the button under Instrument.
+
+On Instrument the pads are the ones of CE's own Instrument list: the first pad is **Synth 1**, then come the
+other synths and the samples. While the pattern is stopped, the pad also plays the instrument, on Root's
+note. **Default** has no pad: turn the jog wheel to it.
 
 ![Arp Fill's Rhythm page with the button under Instrument held: the instrument list on the right, on MIDI Channel 2](img/arpfill-instruments.svg)
 
@@ -308,35 +320,50 @@ same as the button under Instrument.
 Instrument list. While it's open, the list covers Cancel and Fill, and the other buttons do nothing.
 Marked: the list and the bottom bar.*
 
+![The same list on a MIDI track: Default, Synth 1 to 3 and the MIDI channels, on MIDI Channel 2](img/arpfill-midilist.svg)
+
+*The same on a MIDI track (9 to 16): the list has no samples there, as CE's own. Marked: the list and the
+bottom bar.*
+
+### Hexadecimal numbers
+
+![Arp Fill's Rhythm page with Numbering mode on Hexadecimal: the steps are 00 to 1F, Length 10, Step 04](img/arpfill-hex.svg)
+
+*The first Rhythm picture again, with Config's **Numbering mode** on Hexadecimal. The 5th step is **04**, and a
+length of 16 is **10**, as in the pattern. **Steps** on the Chords page changes the same way. Marked: the
+page.*
+
+The other pictures here use CE's default, decimal numbers with steps from 1.
+
 ### An FX on a step
 
 Each step of the rhythm can have an FX, such as a Chance on every 4th note. The rhythm repeats, so its
 FX repeat with it.
 
 1. On Rhythm, pick the step with **Step**.
-2. Press **FX1** or **FX2** (they do the same here). **Level** and **Instrument** change to **FX** and
-   **Value**. Right from Instrument does this too.
-3. With **FX** selected, turn the jog wheel or press a pad to pick the FX.
-4. Select **Value** and set it.
-5. Press **Instrument**, or Left from FX, to go back to Level and Instrument.
+2. Press **Fx 1** or **Fx 2** (they do the same here). **Level** and **Instrument** change to **Fx** and
+   **Fx Value**. Right from Instrument does this too.
+3. With **Fx** selected, turn the jog wheel or press a pad to pick the FX.
+4. Select **Fx Value** and set it.
+5. Press **Instrument**, or Left from Fx, to go back to Level and Instrument.
 
-![Arp Fill's Rhythm page in its step FX view: step 3 has Chance at 50, and the columns are Rhythm, Length, Step, FX and Value](img/arpfill-stepfx.svg)
+![Arp Fill's Rhythm page in its step Fx view: step 3 has Chance at 50, and the columns are Rhythm, Length, Step, Fx and Fx Value](img/arpfill-stepfx.svg)
 
-*The step FX view, on step 3: Chance at 50. Under the boxes are each step's number, its instrument if it
+*The step Fx view, on step 3: Chance at 50. Under the boxes are each step's number, its instrument if it
 has its own, and its FX as the pattern shows it: `C 50`. The line at the top right says which key changes
 the view. Marked: the page.*
 
-To see the list of FX, **hold** FX1, FX2 or the button under FX. Pick with the jog wheel, Up and Down or a pad, then
-let go. After FX1 or FX2, the red frame is on Value, ready to set.
+To see the list of FX, **hold** Fx 1, Fx 2 or the button under Fx. Pick with the jog wheel, the arrows or a pad, then
+let go. After Fx 1 or Fx 2, the red frame is on Fx Value, ready to set.
 
-![Arp Fill's Rhythm page with FX1 held: CE's Fx list on the right, on Chance](img/arpfill-fxlist.svg)
+![Arp Fill's Rhythm page with Fx 1 held: CE's Fx list on the right, on Chance](img/arpfill-fxlist.svg)
 
-*FX1 held: CE's own FX list, with the same FX on the same pads as in the pattern. Marked: the list and the
+*Fx 1 held: CE's own FX list, with the same FX on the same pads as in the pattern. Marked: the list and the
 bottom bar.*
 
 - The FX and their values are CE's, 44 of them, with **None** at the top.
 - A newly picked FX starts at CE's first value for it, which is 0 for most. **Chance** at 0 never plays the
-  note, so turn its Value up.
+  note, so turn its Fx Value up.
 - The Tracker's **Delete** button takes the step's FX out.
 - Changing an FX makes Rhythm read **Custom**. Picking a ready-made rhythm clears the FX. A rhythm saved in
   the Library keeps them.
@@ -380,8 +407,12 @@ ones also appear at the end of the Progression list (Chords page) and the Rhythm
   pattern name. A name can have up to 32 characters, as a project's can. To replace a saved one,
   select it first and keep its name: Arp Fill asks before it replaces it. Capitals don't make a name
   different: **verse** replaces **Verse**, after asking.
-- **Delete**: deletes the selected one from the card, after asking. The Tracker's **Delete** button
-  does the same. Projects that used it keep their own copy.
+- **Delete**: deletes the selected one from the card, after asking: **Cancel** keeps it, **Delete** deletes
+  it. The Tracker's **Delete** button asks the same. Projects that used it keep their own copy.
+
+![Arp Fill's Library page asking "Do you want to delete file: Verse", with Cancel and Delete lit on the bottom bar](img/arpfill-delete.svg)
+
+*After Delete, with **Verse** selected. Marked: the question and its two buttons.*
 
 Up to 64 of each are listed. They're kept in the card's `Mods/Arp Fill` folder. The Library can't be
 used while the card is connected to a computer as USB storage.
@@ -392,11 +423,11 @@ used while the card is connected to a computer as USB storage.
 
 *The Pattern page, playing. The arp is in track 1: the Verse progression in A minor, 1/16, Up-Down,
 Gate 50% written as Gate Length (`q 52`) in FX 1. Marked with dashes: the arp's steps, the bottom
-bar and the title. The solid blue line round the page, under the title bar, is Arp Fill's own.*
+bar and the title. The solid cyan line round the page, under the title bar, is Arp Fill's own.*
 
 The Pattern page shows the pattern with the arp in it, and five of the settings: **Root**,
 **Progression**, **Time**, **Gate** and **Order** (the order set on All). Change them here while the
-pattern plays. The blue line round the page and **Arp Fill** at the top right show that Arp Fill is
+pattern plays. The line round the page, in the theme's cyan, and **Arp Fill** at the top right show that Arp Fill is
 still open: **Fill** keeps the arp, **Cancel** puts the track back.
 
 ## What Fill writes
@@ -443,7 +474,7 @@ another example on the same track, press **Undo** first.
 
 1. [Open Arp Fill](#open-arp-fill) on the empty track.
 2. On **Key & Timing**, set **Root** to **A3**, **Scale** to **Minor**, **Time** to **1/16**, **Gate** to
-   **50%** and **Velocity** to **Inst**.
+   **50 %** and **Velocity** to **Inst**.
 3. Press **More**. On **Chords**, set **Progression** to **1**.
 4. Press **More** twice. On **Note Order**, set **Chord** to **All**, **Order** to **Up-Down** and
    **Octaves** to **1**.
@@ -457,7 +488,7 @@ another example on the same track, press **Undo** first.
 ### 2. Four chords, one with an added note
 
 1. Open Arp Fill on the empty track. On **Key & Timing**, set **Root** to **A3**, **Scale** to
-   **Minor**, **Time** to **1/8**, **Gate** to **100%** and **Velocity** to **Inst**.
+   **Minor**, **Time** to **1/8**, **Gate** to **100 %** and **Velocity** to **Inst**.
 2. Press **More**. On **Chords**, set **Progression** to **1-6-3-7**: Am, F, C and G, 16 steps each.
 3. Press **More**. On **Edit Chord**, set **Chord** to **2/4**: F4 A4 C5.
 4. Press the button under **Notes**. The pads of F4, A4 and C5 light up. Press the pad for **E5**: with
@@ -474,7 +505,7 @@ another example on the same track, press **Undo** first.
 ### 3. Two instruments in one arp
 
 1. Open Arp Fill on the empty track. On **Key & Timing**, set **Root** to **A3**, **Scale** to
-   **Minor**, **Time** to **1/16**, **Gate** to **50%** and **Velocity** to **Inst**.
+   **Minor**, **Time** to **1/16**, **Gate** to **50 %** and **Velocity** to **Inst**.
 2. Press **More**. On **Chords**, set **Progression** to **1**.
 3. Press **More** twice. On **Note Order**, set **Chord** to **All**, **Order** to **Up** and **Octaves**
    to **1**.
@@ -494,10 +525,10 @@ time: E4, A3, C4. Marked: the arp.*
 
 1. Follow example 1 up to step 4.
 2. Press **More**. On **Rhythm**, set **Rhythm** to **Accent 4**: a loud note, then three at 60%.
-3. Set **Step** to **2**. Hold **FX1**, turn the jog wheel to **C - Chance**, and let go. Rhythm now reads
+3. Set **Step** to **2**. Hold **Fx 1**, turn the jog wheel to **C - Chance**, and let go. Rhythm now reads
    **Custom**.
-4. The red frame is on **Value**: set it to **50**.
-5. Set **Step** to **4**. Hold **FX1**, turn the jog wheel to **R - Roll**, and let go. Set **Value** to
+4. The red frame is on **Fx Value**: set it to **50**.
+5. Set **Step** to **4**. Hold **Fx 1**, turn the jog wheel to **R - Roll**, and let go. Set **Fx Value** to
    **4**.
 6. Press **Fill**.
 
@@ -542,7 +573,7 @@ progression and rhythm. Time names is the unit's.
 | Key & Timing | Root | C0 to G10 | the project's root note, octave 4 |
 | Key & Timing | Scale | CE's scales | the project's scale |
 | Key & Timing | Time | 1/16 to 1/1, 1/bar to 16/bar (as many as the bar has steps) | 1/16 |
-| Key & Timing | Gate | 5% to 100%, Hold | 50% |
+| Key & Timing | Gate | 5 % to 100 %, Hold | 50 % |
 | Key & Timing | Velocity | Inst, 1 to 100 | Inst |
 | Chords | Progression | Custom, 24 ready-made, saved ones | 1 |
 | Chords | 1 to 8 chords, each chord's Steps | 1 to 128 | one chord, one bar |
@@ -555,8 +586,8 @@ progression and rhythm. Time names is the unit's.
 | Note Order | Repeat | 1 to 8 | 1 |
 | Note Order | each chord's Order, Start | Same and the twelve orders; its notes | Same, the first note |
 | Rhythm | Rhythm | Custom, 12 ready-made, saved ones | Straight |
-| Rhythm | Length, each step's Level and Instrument | 1 to 32; Rest, 10% to 100%, Tie; Default or any instrument | Straight |
-| Rhythm | each step's FX and Value | None or CE's 44 FX; CE's values for each | None |
+| Rhythm | Length, each step's Level and Instrument | 1 to 32; Rest, 10 % to 100 %, Tie; Default or any instrument | Straight |
+| Rhythm | each step's Fx and Fx Value | None or CE's 44 FX; CE's values for each | None |
 | Project Settings | Bar length | Metronome, 1 to 64 steps | Metronome |
 | Project Settings | Rests and ties | Mute note, Move note | Mute note |
 | Project Settings | Note placement | Exact, Snap | Exact |

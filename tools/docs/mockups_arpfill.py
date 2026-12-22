@@ -187,7 +187,7 @@ def key_page(time: str, title: str, alt: bool = False, frame: int = 2) -> Screen
     label(s, 0, "Root", note_name(EXAMPLE.root))
     label(s, 1, "Scale", SCALE_NAMES[EXAMPLE.scale], kind2="lbl")
     label(s, 2, "Time", shown, kind2="lbl")
-    label(s, 3, "Gate", f"{EXAMPLE.gate}%")
+    label(s, 3, "Gate", f"{EXAMPLE.gate} %")
     label(s, 4, "Velocity", str(EXAMPLE.velocity))
     common_buttons(s, "Key & Timing")
     frame_column(s, frame)
@@ -286,8 +286,8 @@ def edit_page(title: str, own: bool) -> Screen:
     for i in (5, 6, 7):
         cover(s, i, LOWER_Y, LOWER_H)
     if own:
-        s.text(column_x(5) + 12, LOWER_Y + 20, "Pads: add or remove a note", 1, "#909090")
-        s.text(column_x(5) + 12, LOWER_Y + 47, "Delete: remove this note", 1, "#909090")
+        s.text(column_x(5) + 12, LOWER_Y + 20, "Pads: add or remove a note", 1, GREY_77)
+        s.text(column_x(5) + 12, LOWER_Y + 47, "Delete: remove this note", 1, GREY_77)
     label(s, 0, "Chord", f"{selected + 1}/{len(chords)}")
     label(s, 1, "Degree", roman(EXAMPLE.root, EXAMPLE.scale, Chord(c.degree)))
     label(s, 2, "Type", c.type, kind2="lbl")
@@ -424,6 +424,23 @@ def library_page() -> Screen:
     return s
 
 
+def delete_page() -> Screen:
+    """The Library's question before it deletes (CE's own words and buttons, mtPopups.showInfoPopup)"""
+    s = library_page()
+    s.title = "Arp Fill: Library, Delete"
+    s.marks = []
+    s.bottom_bar()
+    s.rect(200, 200, 400, 80, GREY_22)
+    s.text(400, 227, "Do you want to delete file:", 1, WHITE, "middle")
+    s.text(400, 253, f'"{EXAMPLE_NAME}"?', 1, WHITE, "middle", kind="val")
+    for i, text in ((6, "Cancel"), (7, "Delete")):
+        s.rect(COL * i + 3, 426, COL - 6, 53, GREY_22)
+        label(s, i, text)
+    s.mark(206, 206, 388, 68)
+    s.mark(COL * 6 + 4, 428, COL * 2 - 8, 49)
+    return s
+
+
 # ---- Config: Project Settings -> Arp Fill, and Config -> Mods -> Arp Fill ---------------------------------
 BASE = ["Project Settings", "General", "MIDI", "USB", "Metronome", "Firmware", "Mods", "Info"]
 
@@ -479,9 +496,12 @@ def fx_text(type_: int, value: int) -> str:
 CUSTOM_FX = {2: (CHANCE, 50), 5: (MACRO_A, 90), 7: (ROLL, 4), 10: (CHANCE, 50)}
 
 
-def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int = 4, fx: str = "") -> Screen:
-    """fx: "view" the step FX view, "list" with CE's Fx list held open over it"""
-    s = popup(title, "Rhythm, step FX" if fx else "Rhythm")
+def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int = 4, fx: str = "", hexed: bool = False,
+                midi: bool = False) -> Screen:
+    """hexed: with Config's Numbering mode on Hexadecimal; midi: the held list as it is on a MIDI track;
+    fx: "view" the step FX view, "list" with CE's Fx list held open over it"""
+    s = popup(title, "Rhythm, step Fx" if fx else "Rhythm")
+    number = (lambda n: f"{n:02X}") if hexed else (lambda n: str(n + 1))        # a step's; a length counts from 1
     # the mod's step row: 16 cells a row, two rows for up to 32 steps, three lines of text under each
     cell_w, top, cell_h, gap = 49, LIST_Y, 124, 52
     s.cover(1, top, 797, LIST_H, GREY_0A)
@@ -498,13 +518,13 @@ def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int
             if inside:
                 v = CUSTOM_RHYTHM[n]
                 if v == TIE:
-                    s.rect(x + 4, y + cell_h - 14, cell_w - 14, 10, GREY_57)  # a bar at the foot of its box
+                    s.rect(x + 4, y + cell_h - 14, cell_w - 14, 10, GREY_77)  # a bar at the foot of its box
                 elif v == REST:
-                    s.parts.append(f'<circle cx="{mid:g}" cy="{y + cell_h - 10:g}" r="3" fill="{GREY_57}"/>')
+                    s.parts.append(f'<circle cx="{mid:g}" cy="{y + cell_h - 10:g}" r="3" fill="{GREY_77}"/>')
                 else:
                     hgt = (cell_h - 8) * v // 100
                     s.rect(x + 4, y + cell_h - hgt - 4, cell_w - 14, hgt, WHITE)
-            s.text(mid, y + cell_h + 11, str(n + 1), 5, GREY_57 if inside else GREY_33, "middle", kind="val")
+            s.text(mid, y + cell_h + 11, number(n), 5, GREY_57 if inside else GREY_33, "middle", kind="val")
             if inside and n in CUSTOM_INSTR:
                 s.text(mid, y + cell_h + 26, CUSTOM_INSTR[n][1], 5, WHITE, "middle", kind="val")
             if inside and n in CUSTOM_FX:
@@ -512,24 +532,25 @@ def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int
             if n == cursor:
                 s.frame(x - 2, y - 2, cell_w - 2, cell_h + 4)
     if not held and fx != "list":                           # over the list's place
-        s.text(792, 41, "Instrument: Level and Instrument" if fx else "FX1 or FX2: step FX", 1, GREY_77, "end")
+        s.text(792, 41, "Instrument: Level and Instrument" if fx else "Fx 1 or Fx 2: step Fx", 1, WHITE, "end")
     label(s, 0, "Rhythm", "Custom", kind2="lbl")
-    label(s, 1, "Length", str(len(CUSTOM_RHYTHM)))
-    label(s, 2, "Step", str(cursor + 1))
+    label(s, 1, "Length", f"{len(CUSTOM_RHYTHM):02X}" if hexed else str(len(CUSTOM_RHYTHM)))
+    label(s, 2, "Step", number(cursor))
     if fx:
         kind, value = CUSTOM_FX[cursor]
-        label(s, 3, "FX", FX_ROW[kind], kind2="lbl")
-        label(s, 4, "Value", str(value))
+        label(s, 3, "Fx", FX_ROW[kind], kind2="lbl")
+        label(s, 4, "Fx Value", str(value))
     else:
-        label(s, 3, "Level", "100%")
+        label(s, 3, "Level", "100 %")
         label(s, 4, "Instrument", CUSTOM_INSTR[cursor][0] if cursor in CUSTOM_INSTR else "Default")
     common_buttons(s, "Rhythm")
     s.frame(column_x(3 if fx == "list" else 4), 423, COL - 1, 55)
     if held or fx == "list":                    # CE's Instrument popup (showInstrumentsPopup), or its Fx one
         if held:
-            rows = ["Default"] + [f"Synth {n} (ACD)" for n in (1, 2, 3)] + [f"{n}. {t}" for n, t in SAMPLES] \
+            rows = ["Default"] + [f"Synth {n} (ACD)" for n in (1, 2, 3)] + [f"{n}. {t}" for n, t in SAMPLES if not midi] \
                 + [f"{50 + n}. MIDI Channel {n}" for n in range(1, 17)]
-            name, lines, at, start, high = "Instruments", 14, len(rows) - 15, len(rows) - 15 - 6, 390
+            at = len(rows) - 15
+            name, lines, start, high = "Instruments", 14, max(0, at - 6), 390
         else:
             rows = [r[:21] for r in FX_LONG]    # lineTextLenMax
             at = FX_SHORT.index(FX_ROW[CUSTOM_FX[cursor][0]])
@@ -572,12 +593,12 @@ def pattern_page() -> Screen:
     label(s, 0, "Root", note_name(EXAMPLE.root))
     label(s, 1, "Progression", EXAMPLE_NAME)
     label(s, 2, "Time", EXAMPLE.time, kind2="lbl")
-    label(s, 3, "Gate", f"{EXAMPLE.gate}%")
+    label(s, 3, "Gate", f"{EXAMPLE.gate} %")
     label(s, 4, "Order", EXAMPLE.order, kind2="lbl")
     common_buttons(s, "Pattern")
     s.frame(column_x(3), 423, COL - 1, 55)
-    # Arp Fill's blue line round the page, under the title bar (arpfillCe.cpp, border())
-    s.parts.append('<rect x="1.5" y="30.5" width="797" height="448" fill="none" stroke="#2F9BFF" stroke-width="3"/>')
+    # Arp Fill's line round the page, under the title bar, in the theme's cyan (arpfillCe.cpp, border())
+    s.parts.append('<rect x="1.5" y="30.5" width="797" height="448" fill="none" stroke="#3FFFFF" stroke-width="3"/>')
     s.mark(OFFSET + 1, POS_Y + 27, TRACK_W - 2, STEP_H * 15 - 28)
     s.mark(2, 427, 796, 50)
     s.mark(560, 3, 236, 22)
@@ -623,7 +644,7 @@ def main() -> None:
     write("arpfill-button.svg", button_screen(),
           "Page 3 of the Pattern screen's bottom bar with Humanize, Copy to New, Trk Len, Visual and Arp Fill")
     write("arpfill-key.svg", key_page("1/16", "Arp Fill: Key & Timing"),
-          "Arp Fill's Key & Timing page: Root A3, Scale Minor, Time 1/16, Gate 50%, Velocity 80")
+          "Arp Fill's Key & Timing page: Root A3, Scale Minor, Time 1/16, Gate 50 %, Velocity 80")
     write("arpfill-perbar.svg", key_page("5/bar", "Arp Fill: Key & Timing, 5/bar"),
           "Arp Fill's Key & Timing page with Time 5/bar, from the list's notes-per-bar part")
     write("arpfill-tnames.svg", key_page("3/16", "Arp Fill: Key & Timing, triplet and dotted names", alt=True),
@@ -652,10 +673,16 @@ def main() -> None:
           "Arp Fill's Rhythm page: a 16-step Custom rhythm with hits, rests and ties, step 5 selected")
     write("arpfill-instruments.svg", rhythm_page("Arp Fill: Rhythm, the instrument list", held=True),
           "Arp Fill's Rhythm page with the Instrument button held: the instrument list, on MIDI channel 2")
-    write("arpfill-stepfx.svg", rhythm_page("Arp Fill: Rhythm, step FX", cursor=2, fx="view"),
-          "Arp Fill's Rhythm page in its step FX view: step 3 has Chance 50, and three other steps have an FX")
+    write("arpfill-stepfx.svg", rhythm_page("Arp Fill: Rhythm, step Fx", cursor=2, fx="view"),
+          "Arp Fill's Rhythm page in its step Fx view: step 3 has Chance 50, and three other steps have an FX")
     write("arpfill-fxlist.svg", rhythm_page("Arp Fill: Rhythm, the Fx list", cursor=2, fx="list"),
-          "Arp Fill's Rhythm page with FX1 held: CE's Fx list, on Chance")
+          "Arp Fill's Rhythm page with Fx 1 held: CE's Fx list, on Chance")
+    write("arpfill-midilist.svg", rhythm_page("Arp Fill: Rhythm, the instrument list on a MIDI track", held=True, midi=True),
+          "The instrument list held open on a MIDI track: Default, the synths and the MIDI channels, no samples")
+    write("arpfill-hex.svg", rhythm_page("Arp Fill: Rhythm, hexadecimal", hexed=True),
+          "Arp Fill's Rhythm page with Numbering mode on Hexadecimal: steps 00 to 1F, Length 10, Step 04")
+    write("arpfill-delete.svg", delete_page(),
+          "Arp Fill's Library page asking before it deletes: Do you want to delete file: Verse, Cancel and Delete")
     write("arpfill-library.svg", library_page(),
           "Arp Fill's Library page: the progressions saved on the card, Verse selected")
     write("arpfill-pattern.svg", pattern_page(),
