@@ -1,6 +1,6 @@
 # Arp Fill's screen against CE's: an audit
 
-Status (2026-12-22): audit only; section 5 has the user's answers. Nothing in Arp Fill was changed. It covers Arp Fill 1.2 as released (`arpfill-1.2`,
+Status (2026-12-22): audit only; section 5 has the user's answers, section 9 mockups of the fixes. Nothing in Arp Fill was changed. It covers Arp Fill 1.2 as released (`arpfill-1.2`,
 `modular` at 85892f7). The question asked: does everything Arp Fill shares with CE's own screens follow CE's rules,
 so that it looks and works as if it came with CE?
 
@@ -142,3 +142,46 @@ rules, so a user doesn't meet two behaviors in one place:
 - The 13 theme files on CE's card (`sd-card/System/Themes`): only the three built-in themes were drawn.
 - The display bytes the fixes would add (D1, D3, D8): to be measured with `test_arpfill_screen.py` if they're built.
 - TR T0T beyond its colors and its 4.10 table: its own screen wasn't audited.
+
+## 9. Mockups of the fixes
+
+Proposed, 2026-12-22: nothing here is built, and none of it is approved yet. `tools/docs/mockups_arpfill_ui.py` draws
+them, with every color read from `Themes.cpp`. They're in Config's Hexadecimal numbering; in the decimal modes the
+numbers stay decimal. Dashed blue marks what changes; it isn't part of the screen. On the Monochrome mockups the
+colors change too, everywhere Arp Fill draws.
+
+| Mockup | What changes |
+|---|---|
+| ![Pattern page](arpfill-ui/pattern.svg) | D2: the border in the theme's cyan. "50 %" (D6) |
+| ![Pattern page, Monochrome](arpfill-ui/mono-pattern.svg) | The same on Monochrome, whose cyan is darker |
+| ![Rhythm](arpfill-ui/rhythm.svg) | D7: steps 00 to 1F, Length 10 (16 steps), Step 04. D6: "100 %". D4, D5: the hint says "Fx" and takes the title's color, white here instead of gray. D8: a CE bar's shading. Ties and rests are a little lighter |
+| ![Rhythm, Monochrome](arpfill-ui/mono-rhythm.svg) | D1: the panel, cells and numbers follow the theme. Steps past the length take the color of the gaps between CE's columns |
+| ![Step Fx view](arpfill-ui/stepfx.svg) | D5: "step Fx", "Fx" and "Fx Value" |
+| ![Instrument list on a MIDI track](arpfill-ui/midilist.svg) | P6: on a MIDI track the held list has only Default, the synths and MIDI |
+| ![Chords](arpfill-ui/chords.svg) | D7: Steps, its list and the boxes in hex. D8, D9: the boxes get CE's fade, and the picked one the list's selection color |
+| ![Chords, Monochrome](arpfill-ui/mono-chords.svg) | D1, D3: the boxes, empty columns and page dots follow the theme |
+| ![Edit Chord, Notes](arpfill-ui/editnotes.svg) | D4: the hints stay, in the color of the labels under the lists, a little darker than now |
+| ![Edit Chord, Monochrome](arpfill-ui/mono-editnotes.svg) | The same on Monochrome, where that color is white |
+| ![Key & Timing](arpfill-ui/key.svg) | D6: "50 %" |
+| ![Delete question](arpfill-ui/delete.svg) | M1: the name in quotes with a question mark, and CE's Cancel and Delete |
+| ![Save failed](arpfill-ui/savefailed.svg) | M2: "Save failed", and "Load failed" the same way |
+
+The theme role each part takes:
+
+| Part | Role in `Theme` |
+|---|---|
+| Chord boxes, empty columns, Rhythm's panel | `activeBarColors[4]` |
+| Step cells and their levels | `activeBarColors[3]` and `[0]` |
+| Cells past the length | `patternFillBgLabelColors[1]` |
+| Ties and rests | `bottomButtonsBgColors[0]` |
+| Step numbers, chord numbers and Steps in the boxes | `patternTrackerColors[16]`, the pattern's row numbers; past the length `inactiveLabelsColors[0]` |
+| Chord names, notes, and a step's instrument and Fx | `activeListColors[4]` |
+| The picked chord's outline | `activeListColors[0]` |
+| Edit Chord's hints, a chord's own order | `activeLabelsColors[0]` |
+| The hint on the title bar | `topBarLabelColors[0]` |
+| Page dots | `moreButtonColors`, by CE's label |
+| The Pattern page's border | `cyan` |
+
+Not drawn, because the screen doesn't change: the pad fixes (P1 to P5) and Left and Right in a held list (P7). Left
+out, as they're optional or low: Level by pad over all 48 (P8), one red mark on Rhythm (D10), the Fx list's
+description (M3) and titles without a colon (M4).
