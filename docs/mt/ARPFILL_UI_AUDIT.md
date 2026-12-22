@@ -52,7 +52,7 @@ lists picked by pad position and left unlit, as in CE's Fill; pads on the name k
 | D4 | **Hint text** | CE's Fill shows no free text. CE's hints are in Config's description box | Edit Chord shows "Pads: add or remove a note" / "Delete: remove this note"; Rhythm shows "FX1 or FX2: step FX" on the title bar (AF:1902, 1914-1922) | Keep them, in theme colors, with "Fx" (section 5) |
 | D5 | **"FX" spelled CE's way** | CE writes "Fx": " Fill Fx 1", "Fx Type", "Fx Value" (gPE:64, 714, 846, 1065). TR T0T changed to "Fx 1" / "Fx 2" | "FX" column, "Value", " Arp Fill: Rhythm, step FX", the hint (AF:78, 1315, 1319) | "Fx", and "Fx Value" |
 | D6 | **"50%" vs "50 %"** | CE's Fill: "%d %%" → "50 %" (gPE:1087) | Gate and Level: "50%" (AF:1123, 1296) | "50 %" |
-| D7 | **Hex numbering** | Lengths follow Config's numbering (`numberingMode`, "%02X" in hex, gPE:420); rows count from 0 in hex | Rhythm's Length, Step and the step numbers are always decimal from 1 (AF:1276, 1280, 2103). So is Steps on Chords, and in the chord boxes | Follow Config's Numbering mode: the step numbers and Step as pattern rows do (from 1, from 0, or hex from 00), the lengths as CE's Length (hex or decimal) |
+| D7 | **Hex numbering** | Lengths follow Config's numbering (`numberingMode`, "%02X" in hex, gPE:420); rows count from 0 in hex | Rhythm's Length, Step and the step numbers are always decimal from 1 (AF:1276, 1280, 2103). So is Steps on Chords, and in the chord boxes | **Withdrawn: they stay decimal** (section 5). First proposed: follow Config's Numbering mode, as the pattern's rows and Length do |
 | D8 | **Flat panels** | On Default CE's lists and bars have a fade at the bottom and the bar a gradient strip (`controlStyleBottomShadow`, bar.cpp:105-139) | Arp Fill's own panels and step cells are flat | The same fade where the theme asks for it; count the bytes (CLAUDE.md's display limit) |
 | D9 | **Frames** | CE's frames are line strips (frame.cpp:163-171); the Fill's frame sits at `100 × c + 1` | The chord box outline is a 2 px white rectangle (AF:1834-1840); on Pattern and Rhythm the frame sits at `100 × c` (AF:2290) | Theme's selection color; `columnX(c)` |
 | D10 | **Two red marks on Rhythm** | CE doesn't show a label frame and a red cursor together | The red frame on the button's label and the red step outline at once | Low; maybe the step outline only |
@@ -111,9 +111,23 @@ The user's answers, 2026-12-22:
    a note only picks a slice, and each slice plays at its own pitch (`playBeatSlice`). C4 E4 G4 is slices 25, 29 and
    32, and C minor's D#4 is slice 28, another piece of the sample. With 25 slices or fewer, every note from C4 up
    plays the last one.
-5. **Step numbers on Rhythm (D7): yes**, from 0 in hex. That is Config's Numbering mode on Hexadecimal; the other two
-   modes count as pattern rows do there. Steps on Chords is a length and was missed at first: the same rule is
-   recommended for it.
+5. **Step numbers and lengths (D7): decimal, as in 1.2.** The answer was first yes to hex, on this audit's claim that
+   it's CE's rule. The audit had looked only at the pattern's rows and Length. The user pointed to Timestretch Beat's
+   Steps, which is always decimal, and a search of CE found the same nearly everywhere a setting counts steps:
+   - Numbering mode is used for pattern numbers (Pattern screen, its name, Performance), rows (Pattern, Song), the
+     pattern's Length and the song position in the top bar (songTimer.cpp:136).
+   - Always decimal: **CE's Fill, Step and Events** (`refreshFillDensity`, gPE:1090-1105), which is the popup Arp Fill
+     is in; Step jump, beside Length (`showStep`, gPE:438); Timestretch Beat's Steps (mtSampleEditorEngine.cpp:89);
+     an instrument's speeds, "16 steps" (gInstrEdit.cpp:94); and our Trk Len.
+
+   Length and Steps are such settings. A rhythm's step isn't a row either: the rhythm repeats, so its step 5 falls on
+   many rows.
+
+The other wording fixes, checked the same way on 2026-12-22: "50 %" is CE's Fill's (gPE:1087), while CE's Sustain and
+its Chance title have no space; "Fx" is the Pattern screen's, while Performance and the sound pages say "FX"; Cancel and
+Delete are both of CE's file screens' answers. "Save failed" has CE's file manager's form ("Rename failed", "Move
+failed"), while its Sample and Instrument Editors say "Error saving ...". Each follows the closest screen, except the
+last, where CE has two forms and neither is closer.
 
 ## 6. On the unit
 
@@ -147,19 +161,19 @@ rules, so a user doesn't meet two behaviors in one place:
 ## 9. Mockups of the fixes
 
 Approved and built, 2026-12-22. `tools/docs/mockups_arpfill_ui.py` draws
-them, with every color read from `Themes.cpp`. They're in Config's Hexadecimal numbering; in the decimal modes the
-numbers stay decimal. Dashed blue marks what changes; it isn't part of the screen. On the Monochrome mockups the
+them, with every color read from `Themes.cpp`. CE's own pattern numbers and rows are in Config's Hexadecimal
+numbering; Arp Fill's are decimal in every mode. Dashed blue marks what changes; it isn't part of the screen. On the Monochrome mockups the
 colors change too, everywhere Arp Fill draws.
 
 | Mockup | What changes |
 |---|---|
 | ![Pattern page](arpfill-ui/pattern.svg) | D2: the border in the theme's cyan. "50 %" (D6) |
 | ![Pattern page, Monochrome](arpfill-ui/mono-pattern.svg) | The same on Monochrome, whose cyan is darker |
-| ![Rhythm](arpfill-ui/rhythm.svg) | D7: steps 00 to 1F, Length 10 (16 steps), Step 04. D6: "100 %". D4, D5: the hint says "Fx" and takes the title's color, white here instead of gray. D8: a CE bar's shading. Ties and rests are a little lighter |
+| ![Rhythm](arpfill-ui/rhythm.svg) | D6: "100 %". D4, D5: the hint says "Fx" and takes the title's color, white here instead of gray. D8: a CE bar's shading. Ties and rests are a little lighter |
 | ![Rhythm, Monochrome](arpfill-ui/mono-rhythm.svg) | D1: the panel, cells and numbers follow the theme. Steps past the length take the color of the gaps between CE's columns |
 | ![Step Fx view](arpfill-ui/stepfx.svg) | D5: "step Fx", "Fx" and "Fx Value" |
 | ![Instrument list on a MIDI track](arpfill-ui/midilist.svg) | P6: on a MIDI track the held list has only Default, the synths and MIDI |
-| ![Chords](arpfill-ui/chords.svg) | D7: Steps, its list and the boxes in hex. D8, D9: the boxes get CE's fade, and the picked one the list's selection color |
+| ![Chords](arpfill-ui/chords.svg) | D8, D9: the boxes get CE's fade, and the picked one the list's selection color |
 | ![Chords, Monochrome](arpfill-ui/mono-chords.svg) | D1, D3: the boxes, empty columns and page dots follow the theme |
 | ![Edit Chord, Notes](arpfill-ui/editnotes.svg) | D4: the hints stay, in the color of the labels under the lists, a little darker than now |
 | ![Edit Chord, Monochrome](arpfill-ui/mono-editnotes.svg) | The same on Monochrome, where that color is white |
@@ -207,13 +221,13 @@ All of sections 1 to 3 except P8, D10, M3 and M4 (above). Two details the tables
 - **Chord names, notes and a step's instrument and Fx** took the text of a list's other rows, which the card's themes
   dim (on Crimson hardly readable). They take the picked row's now, the same color on CE's three themes.
 
-**Size**, against 1.2: flash +2,988 bytes, SDRAM +32, DTCM +8, ITCM and OCRAM 0. Nothing new runs in the audio
+**Size**, against 1.2: flash +2,836 bytes, SDRAM +32, DTCM +8, ITCM and OCRAM 0. Nothing new runs in the audio
 interrupt. The fullest frame is Edit Chord with the Notes column selected, 7,812 of 8,172 bytes (7,572 in 1.2). A
 fade takes 112 bytes, so there's one for each run of panels, not one for each panel, and the step cells' shading is
 4 strips instead of CE's gradient.
 
 **Emulator:** `test_arpfill.py`, `test_arpfill_screen.py` (now in parts that can run side by side: `--parts`) and
-`test_arpfill_keys.py` pass, with new checks for the pads' lights and notes, the numbering modes, a MIDI track's list,
+`test_arpfill_keys.py` pass, with new checks for the pads' lights and notes, decimal numbers in every Numbering mode, a MIDI track's list,
 the delete question, the three built-in themes, and ties, rests and texts on every theme of CE's card. The rest of the release tier wasn't run on this image.
 
 **Not checked:**

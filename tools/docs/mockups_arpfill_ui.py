@@ -3,7 +3,8 @@
 fixes are built since; the user page's mockups (docs/mods/img) are mockups_arpfill.py's.
 
 Every color is read from core/source/Themes.cpp by the theme role it takes, so a mockup can't show a color
-the theme doesn't have. The screens are in Config's Hexadecimal numbering, where the changed numbers show.
+the theme doesn't have. CE's own pattern numbers and rows are in Config's Hexadecimal numbering; Arp Fill's are
+decimal in every mode.
 
     python tools/docs/mockups_arpfill_ui.py
 """
@@ -186,10 +187,6 @@ def popup(page: str) -> Themed:
     return s
 
 
-def hexed(n: int) -> str:
-    return f"{n:02X}"
-
-
 # ---- the pages ---------------------------------------------------------------------------------------------
 def key_page() -> Themed:
     s = popup("Key & Timing")
@@ -223,7 +220,7 @@ def chord_row(s: Themed, chords: list[Chord], selected: int) -> None:
             continue
         c, tones, mid = chords[i], tones_of[i], x + (COL - 3) / 2
         s.text(x + 8, BOX_Y + 14, str(i + 1), 5, small, kind="val")
-        s.text(x + COL - 12, BOX_Y + 14, hexed(c.steps), 5, small, "end", "val")
+        s.text(x + COL - 12, BOX_Y + 14, str(c.steps), 5, small, "end", "val")
         name = "Custom" if c.type == "Custom" else roman(EXAMPLE.root, EXAMPLE.scale, c)
         s.text(mid, BOX_Y + 40, name, 4, text, "middle", "val")
         for n, tone in enumerate(tones):
@@ -246,12 +243,12 @@ def chords_page() -> Themed:
     rows = PROGRESSIONS + SAVED_CHORDS
     lower(s, 0, rows, rows.index(EXAMPLE_NAME), own=len(PROGRESSIONS), kind="lbl")
     lower(s, 1, numbers(len(chords)), selected)
-    lower(s, 2, [hexed(n + 1) for n in range(128)], chords[selected].steps - 1)
+    lower(s, 2, [str(n + 1) for n in range(128)], chords[selected].steps - 1)
     for i in range(3, 8):
         s.cover(column_x(i), LOWER_Y, COL - 3, LOWER_H)
     s.label(0, "Progression", EXAMPLE_NAME)
     s.label(1, "Chord", f"{selected + 1}/{len(chords)}")
-    s.label(2, "Steps", hexed(chords[selected].steps))
+    s.label(2, "Steps", str(chords[selected].steps))
     s.two_lines(3, "Add", "Chord")
     s.two_lines(4, "Delete", "Chord")
     s.common("Chords")
@@ -320,7 +317,7 @@ def rhythm_page(fx: bool = False, held: bool = False) -> Themed:
             else:
                 up = (h - 8) * v // 100
                 s.rect(x + 4, y + h - 4 - up, w - 8, up, fg)
-        s.text(mid, y + h + 11, hexed(n), 5, number if inside else number_off, "middle", "val")
+        s.text(mid, y + h + 11, str(n + 1), 5, number if inside else number_off, "middle", "val")
         if inside and n in CUSTOM_INSTR:
             s.text(mid, y + h + 26, CUSTOM_INSTR[n][1], 5, text, "middle", "val")
         if inside and n in CUSTOM_FX:
@@ -331,8 +328,8 @@ def rhythm_page(fx: bool = False, held: bool = False) -> Themed:
         hint = "Instrument: Level and Instrument" if fx else "Fx 1 or Fx 2: step Fx"
         s.text(792, 41, hint, 1, t["topBarLabelColors"][0], "end")
     s.label(0, "Rhythm", "Custom", "lbl")
-    s.label(1, "Length", hexed(len(CUSTOM_RHYTHM)))
-    s.label(2, "Step", hexed(cursor))
+    s.label(1, "Length", str(len(CUSTOM_RHYTHM)))
+    s.label(2, "Step", str(cursor + 1))
     if fx:
         kind, value = CUSTOM_FX[cursor]
         s.label(3, "Fx", FX_ROW[kind], "lbl")
@@ -424,9 +421,9 @@ def main() -> None:
         print("wrote", name)
 
     write("key.svg", key_page(), "Key & Timing: Gate reads 50 %, with CE's space")
-    write("chords.svg", chords_page(), "Chords in Hexadecimal: Steps, its list and the boxes read 08, 10 and 20")
+    write("chords.svg", chords_page(), "Chords: the boxes and empty columns with CE's fade")
     write("editnotes.svg", edit_page(), "Edit Chord on Notes: the two hints stay, in the theme's label color")
-    write("rhythm.svg", rhythm_page(), "Rhythm in Hexadecimal: steps 00 to 1F, Length 10, Step 04, Level 100 %, Fx in the hint")
+    write("rhythm.svg", rhythm_page(), "Rhythm: Level 100 %, Fx in the hint, the cells shaded as CE's bars")
     write("stepfx.svg", rhythm_page(fx=True), "Rhythm's step Fx view: Fx and Fx Value")
     write("midilist.svg", rhythm_page(held=True), "The held instrument list on a MIDI track: Default, the synths and MIDI")
     write("pattern.svg", pattern_page(), "The Pattern page with its border in the theme's cyan")

@@ -981,13 +981,12 @@ def pads(u: Ui, shot) -> None:
 
 
 def numbers(u: Ui, shot) -> None:
-    """Config's Numbering mode: lengths and steps as the pattern counts them"""
+    """Lengths and steps are decimal from 1 in every Numbering mode of Config's, as CE's Fill (Step, Events), Step jump
+    and Timestretch Beat's Steps are: the mode is for pattern numbers, the pattern's rows and its Length"""
     mode = u.m.addr("mtConfig") + NUMBERING
     was = u.m.r8(mode)
-    for value, name, length, step, chord, boxes in (
-            (2, "Hexadecimal", "10", "04", "10", ["00", "04", "0F", "10", "1F"]),
-            (0, "Decimal, steps from 0", "16", "4", "16", ["0", "4", "15", "16", "31"]),
-            (1, "Decimal, steps from 1", "16", "5", "16", ["1", "5", "16", "17", "32"])):
+    length, step, chord, boxes = "16", "5", "16", ["1", "5", "16", "17", "32"]
+    for value, name in ((2, "Hexadecimal"), (0, "Decimal, steps from 0"), (1, "Decimal, steps from 1")):
         u.m.write(mode, bytes((value,)))
         open_page(u, RHYTHM, 1)
         u.jog(-100)

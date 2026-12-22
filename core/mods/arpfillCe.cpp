@@ -440,25 +440,6 @@ uint8_t startOf(const Chord& c, uint8_t length)
     return length ? static_cast<uint8_t>(c.start % length) : 0;
 }
 
-// Lengths and steps in Config's Numbering mode, as CE's pattern shows them: hexadecimal or decimal lengths
-// (showLength), and steps counted like the pattern's rows, from 1 only where those are
-bool hexNumbers()
-{
-    return mtConfig.general.numberingMode == NumberingMode::kHexadecimal;
-}
-
-void lengthText(char* out, size_t size, uint8_t length)
-{
-    snprintf(out, size, hexNumbers() ? "%02X" : "%d", length);
-}
-
-void stepText(char* out, size_t size, uint8_t step)
-{
-    lengthText(out, size,
-               mtConfig.general.numberingMode == NumberingMode::kDecimalWithStepsFrom1 ? static_cast<uint8_t>(step + 1)
-                                                                                       : step);
-}
-
 const char* noteText(int16_t note)
 {
     return note >= 0 && note <= 127 ? &mtNotes[note][0] : "---";
@@ -1054,7 +1035,7 @@ void buildTextRows()
     }
     for (uint8_t i = 0; i < kMaxSteps; i++)
     {
-        lengthText(stepsTexts[i], sizeof(stepsTexts[i]), static_cast<uint8_t>(i + 1));
+        snprintf(stepsTexts[i], sizeof(stepsTexts[i]), "%d", i + 1);
         stepsRows[i] = stepsTexts[i];
     }
 }
@@ -1295,7 +1276,7 @@ void describe(Item item, uint8_t c, Column& col)
         }
         case itSteps:
             col.title = "Steps";
-            lengthText(text, sizeof(valueTexts[c]), chord.steps);
+            snprintf(text, sizeof(valueTexts[c]), "%d", chord.steps);
             col.rows = stepsRows;
             col.count = kMaxSteps;
             col.at = static_cast<int16_t>(chord.steps - 1);
@@ -1335,11 +1316,11 @@ void describe(Item item, uint8_t c, Column& col)
             break;
         case itLength:
             col.title = "Length";
-            lengthText(text, sizeof(valueTexts[c]), settings.rhythmLength);
+            snprintf(text, sizeof(valueTexts[c]), "%d", settings.rhythmLength);
             break;
         case itStep:
             col.title = "Step";
-            stepText(text, sizeof(valueTexts[c]), stepAt);
+            snprintf(text, sizeof(valueTexts[c]), "%d", stepAt + 1);
             break;
         case itLevel:
         {
@@ -2116,7 +2097,7 @@ class cArpFillRow : public cDisplayControl
             const int16_t x = columnX(i);
             snprintf(t, sizeof(t), "%d", i + 1);
             drawText(x + 8, kListY + 14, kFont12, OPT_CENTERY, t, numberColor());
-            lengthText(t, sizeof(t), settings.chord[i].steps);
+            snprintf(t, sizeof(t), "%d", settings.chord[i].steps);
             drawText(x + kColumnWidth - 12, kListY + 14, kFont12, OPT_CENTERY | OPT_RIGHTX, t, numberColor());
         }
         int16_t voiced[kMaxChords][kMaxNotes]; // as they play: Smooth works from the chord before
@@ -2273,7 +2254,7 @@ class cArpFillRow : public cDisplayControl
                 {
                     continue;
                 }
-                stepText(t, sizeof(t), n);
+                snprintf(t, sizeof(t), "%d", n + 1);
                 drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 11, kFont12, OPT_CENTERX | OPT_CENTERY, t,
                          pass ? theme().inactiveLabelsColors[0] : numberColor());
             }

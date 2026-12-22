@@ -252,8 +252,9 @@ def jobs_for(args, projects):
                         "--states", "stopped", "--events", inputs=[mods, Path(args.project)]))
         jobs.append(Job("arpfill keys 2", e / "test_arpfill_keys.py", mods, args.project, "--pages", "4,5,6,7,8,9,10,14",
                         "--states", "stopped", inputs=[mods, Path(args.project)]))
-        jobs.append(Job("arpfill keys playing", e / "test_arpfill_keys.py", mods, args.project, "--states", "playing",
-                        "--how", "hold", inputs=[mods, Path(args.project)]))
+        for part, which in (("", "0,1,2,3"), (" 2", "4,5,6,7"), (" 3", "8,9,10,11"), (" 4", "12,13,14")):
+            jobs.append(Job(f"arpfill keys playing{part}", e / "test_arpfill_keys.py", mods, args.project, "--pages", which,
+                            "--states", "playing", "--how", "hold", inputs=[mods, Path(args.project)]))
         # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
         # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
         # The same for every generator that puts parts on an engine's Init patch without patch files:

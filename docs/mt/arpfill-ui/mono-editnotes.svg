@@ -23,14 +23,14 @@
 <line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#717171" stroke-width="1"/>
 <rect x="1" y="58" width="97" height="136" fill="#3E3E3E"/>
 <text class="val" x="9" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1</text>
-<text class="val" x="89" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">10</text>
+<text class="val" x="89" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">16</text>
 <text class="val" x="49.5" y="98" font-size="17" font-weight="700" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">i</text>
 <text class="val" x="49.5" y="122" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">A3</text>
 <text class="val" x="49.5" y="137" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">C4</text>
 <text class="val" x="49.5" y="152" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">E4</text>
 <rect x="101" y="58" width="97" height="136" fill="#3E3E3E"/>
 <text class="val" x="109" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">2</text>
-<text class="val" x="189" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">08</text>
+<text class="val" x="189" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">8</text>
 <text class="val" x="149.5" y="98" font-size="17" font-weight="700" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Custom</text>
 <text class="val" x="149.5" y="122" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">A3</text>
 <text class="val" x="149.5" y="137" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">C4</text>
@@ -38,14 +38,14 @@
 <text class="val" x="149.5" y="167" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">G4</text>
 <rect x="201" y="58" width="97" height="136" fill="#3E3E3E"/>
 <text class="val" x="209" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">3</text>
-<text class="val" x="289" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">08</text>
+<text class="val" x="289" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">8</text>
 <text class="val" x="249.5" y="98" font-size="17" font-weight="700" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">III</text>
 <text class="val" x="249.5" y="122" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">C4</text>
 <text class="val" x="249.5" y="137" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">E4</text>
 <text class="val" x="249.5" y="152" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">G4</text>
 <rect x="301" y="58" width="97" height="136" fill="#3E3E3E"/>
 <text class="val" x="309" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">4</text>
-<text class="val" x="389" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">20</text>
+<text class="val" x="389" y="72" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">32</text>
 <text class="val" x="349.5" y="98" font-size="17" font-weight="700" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">VII</text>
 <text class="val" x="349.5" y="122" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">D4</text>
 <text class="val" x="349.5" y="137" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">G4</text>

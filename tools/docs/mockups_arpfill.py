@@ -496,12 +496,11 @@ def fx_text(type_: int, value: int) -> str:
 CUSTOM_FX = {2: (CHANCE, 50), 5: (MACRO_A, 90), 7: (ROLL, 4), 10: (CHANCE, 50)}
 
 
-def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int = 4, fx: str = "", hexed: bool = False,
+def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int = 4, fx: str = "",
                 midi: bool = False) -> Screen:
-    """hexed: with Config's Numbering mode on Hexadecimal; midi: the held list as it is on a MIDI track;
+    """midi: the held list as it is on a MIDI track;
     fx: "view" the step FX view, "list" with CE's Fx list held open over it"""
     s = popup(title, "Rhythm, step Fx" if fx else "Rhythm")
-    number = (lambda n: f"{n:02X}") if hexed else (lambda n: str(n + 1))        # a step's; a length counts from 1
     # the mod's step row: 16 cells a row, two rows for up to 32 steps, three lines of text under each
     cell_w, top, cell_h, gap = 49, LIST_Y, 124, 52
     s.cover(1, top, 797, LIST_H, GREY_0A)
@@ -524,7 +523,7 @@ def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int
                 else:
                     hgt = (cell_h - 8) * v // 100
                     s.rect(x + 4, y + cell_h - hgt - 4, cell_w - 14, hgt, WHITE)
-            s.text(mid, y + cell_h + 11, number(n), 5, GREY_57 if inside else GREY_33, "middle", kind="val")
+            s.text(mid, y + cell_h + 11, str(n + 1), 5, GREY_57 if inside else GREY_33, "middle", kind="val")
             if inside and n in CUSTOM_INSTR:
                 s.text(mid, y + cell_h + 26, CUSTOM_INSTR[n][1], 5, WHITE, "middle", kind="val")
             if inside and n in CUSTOM_FX:
@@ -534,8 +533,8 @@ def rhythm_page(title: str = "Arp Fill: Rhythm", held: bool = False, cursor: int
     if not held and fx != "list":                           # over the list's place
         s.text(792, 41, "Instrument: Level and Instrument" if fx else "Fx 1 or Fx 2: step Fx", 1, WHITE, "end")
     label(s, 0, "Rhythm", "Custom", kind2="lbl")
-    label(s, 1, "Length", f"{len(CUSTOM_RHYTHM):02X}" if hexed else str(len(CUSTOM_RHYTHM)))
-    label(s, 2, "Step", number(cursor))
+    label(s, 1, "Length", str(len(CUSTOM_RHYTHM)))
+    label(s, 2, "Step", str(cursor + 1))
     if fx:
         kind, value = CUSTOM_FX[cursor]
         label(s, 3, "Fx", FX_ROW[kind], kind2="lbl")
@@ -679,8 +678,6 @@ def main() -> None:
           "Arp Fill's Rhythm page with Fx 1 held: CE's Fx list, on Chance")
     write("arpfill-midilist.svg", rhythm_page("Arp Fill: Rhythm, the instrument list on a MIDI track", held=True, midi=True),
           "The instrument list held open on a MIDI track: Default, the synths and the MIDI channels, no samples")
-    write("arpfill-hex.svg", rhythm_page("Arp Fill: Rhythm, hexadecimal", hexed=True),
-          "Arp Fill's Rhythm page with Numbering mode on Hexadecimal: steps 00 to 1F, Length 10, Step 04")
     write("arpfill-delete.svg", delete_page(),
           "Arp Fill's Library page asking before it deletes: Do you want to delete file: Verse, Cancel and Delete")
     write("arpfill-library.svg", library_page(),

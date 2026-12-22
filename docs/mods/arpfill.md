@@ -47,8 +47,8 @@ Order, Rhythm, Library and Pattern. **More** goes to the next one. On every page
 - While the pattern is stopped, a pad on **Root** or **Notes** plays its note, on the instrument the arp
   will use, until you let go. While the pattern plays, the pads only change the setting.
 - With **Root** selected, hold **Shift** and turn the jog wheel to move it by octaves.
-- Steps and lengths are numbered as in the pattern, by CE's **Numbering mode** in Config (see
-  [Hexadecimal numbers](#hexadecimal-numbers)).
+- Steps and lengths are always decimal, as in CE's Fill, also with Config's **Numbering mode** on
+  Hexadecimal. So **Length** 16 is as long as a pattern whose Length reads 10 there.
 - **Add Chord**, **Delete Chord**, **Load**, **Save** and **Delete** are buttons: they act when you
   press them, and the red frame stays on the column you were on.
 - A name too long for its column is cut off under it. In the lists, a long name scrolls while it's
@@ -324,16 +324,6 @@ Marked: the list and the bottom bar.*
 
 *The same on a MIDI track (9 to 16): the list has no samples there, as CE's own. Marked: the list and the
 bottom bar.*
-
-### Hexadecimal numbers
-
-![Arp Fill's Rhythm page with Numbering mode on Hexadecimal: the steps are 00 to 1F, Length 10, Step 04](img/arpfill-hex.svg)
-
-*The first Rhythm picture again, with Config's **Numbering mode** on Hexadecimal. The 5th step is **04**, and a
-length of 16 is **10**, as in the pattern. **Steps** on the Chords page changes the same way. Marked: the
-page.*
-
-The other pictures here use CE's default, decimal numbers with steps from 1.
 
 ### An FX on a step
 

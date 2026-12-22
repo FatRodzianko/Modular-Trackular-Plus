@@ -17,6 +17,7 @@ From a project (read only), writes into "<out folder>"/Projects:
   still has AF1 with a fill's settings saved in it. For the pages of 2026-12-16.
 - "AF4 Step FX": the same again, for 1.1's FX per rhythm step.
 - "AF5 Voicing": the same again, for 1.2's Voicing, orders, Repeat and Seed (docs/mt/ARPFILL_1_2_PLAN.md 7).
+- "AF6 Screens": the same again, for 1.3's screens and pads (docs/mt/ARPFILL_UI_AUDIT.md 10).
 
 Each part's six macro values are the Init patch's (ACD: all 0, read on the rig through
 Synth::initSynthPartMacrosValues). The source project's would stay otherwise: CE resets them only when a
@@ -112,7 +113,7 @@ def main() -> int:
         return 2
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     fresh = [make(source, out, name, 0x40, [(0, 1, switches(MOD_ARPFILL))]) for name in ("AF3 Chords", "AF4 Step FX",
-                                                                                       "AF5 Voicing")]
+                                                                                       "AF5 Voicing", "AF6 Screens")]
     for folder in make_all(source, out) + fresh:
         print(f"wrote {folder}")
     return 0
