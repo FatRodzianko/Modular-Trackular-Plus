@@ -106,11 +106,11 @@ The user's answers, 2026-12-22:
 3. **Sound from Root and Notes pads (P4): open** (left blank). Recommended: play the note while the pattern is
    stopped, as CE does when a pad sets a note in the Note column (`setSelectionNote` ends in `playSelection` when
    stopped). While it plays, the arp itself is heard.
-4. **Beat Slice: open, asked back.** An arp isn't musical there. The note only picks a slice, and every slice plays at
-   its own pitch (`playBeatSlice` sets the note to 60 after picking). Slice 1 is C2 (`FIRST_BEAT_SLICE_NOTE` 24), so
-   C4 E4 G4 is slices 25, 29 and 32, and C minor's D#4 is slice 28: another piece of the sample, not a minor third.
-   With 25 slices or fewer, every note from C4 up plays the last slice. Recommended: leave the pads as notes,
-   and say on the user page that Arp Fill isn't meant for Beat Slice instruments.
+4. **Beat Slice: not a decision, no change.** Slice instruments were never part of what was asked for; the check came
+   over from TR T0T's table, where they matter. Nothing stops an arp on a Beat Slice instrument, but it isn't musical:
+   a note only picks a slice, and each slice plays at its own pitch (`playBeatSlice`). C4 E4 G4 is slices 25, 29 and
+   32, and C minor's D#4 is slice 28, another piece of the sample. With 25 slices or fewer, every note from C4 up
+   plays the last one.
 5. **Step numbers on Rhythm (D7): yes**, from 0 in hex. That is Config's Numbering mode on Hexadecimal; the other two
    modes count as pattern rows do there. Steps on Chords is a length and was missed at first: the same rule is
    recommended for it.
