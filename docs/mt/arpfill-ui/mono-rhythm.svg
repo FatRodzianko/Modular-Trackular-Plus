@@ -26,7 +26,7 @@
 <rect x="12" y="70" width="35" height="116" fill="#C9C9CA"/>
 <text class="val" x="29.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">00</text>
 <rect x="57" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="75.5" y="177" width="6" height="6" fill="#717171"/>
+<rect x="75.5" y="177" width="6" height="6" fill="#7C7C7D"/>
 <text class="val" x="78.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">01</text>
 <rect x="106" y="66" width="43" height="124" fill="#3E3E3E"/>
 <rect x="110" y="117" width="35" height="69" fill="#C9C9CA"/>
@@ -41,11 +41,11 @@
 <text class="val" x="225.5" y="216" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">M02</text>
 <rect x="202" y="64" width="47" height="128" fill="none" stroke="#DD2020" stroke-width="1.5"/>
 <rect x="253" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="257" y="176" width="35" height="10" fill="#717171"/>
+<rect x="257" y="176" width="35" height="10" fill="#7C7C7D"/>
 <text class="val" x="274.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">05</text>
 <text class="val" x="274.5" y="231" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">a 90</text>
 <rect x="302" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="320.5" y="177" width="6" height="6" fill="#717171"/>
+<rect x="320.5" y="177" width="6" height="6" fill="#7C7C7D"/>
 <text class="val" x="323.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">06</text>
 <rect x="351" y="66" width="43" height="124" fill="#3E3E3E"/>
 <rect x="355" y="94" width="35" height="92" fill="#C9C9CA"/>
@@ -56,20 +56,20 @@
 <text class="val" x="421.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">08</text>
 <text class="val" x="421.5" y="216" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">M02</text>
 <rect x="449" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="467.5" y="177" width="6" height="6" fill="#717171"/>
+<rect x="467.5" y="177" width="6" height="6" fill="#7C7C7D"/>
 <text class="val" x="470.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">09</text>
 <rect x="498" y="66" width="43" height="124" fill="#3E3E3E"/>
 <rect x="502" y="117" width="35" height="69" fill="#C9C9CA"/>
 <text class="val" x="519.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">0A</text>
 <text class="val" x="519.5" y="231" font-size="12" font-weight="400" fill="#C9C9CA" text-anchor="middle" dominant-baseline="central" xml:space="preserve">C 50</text>
 <rect x="547" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="551" y="176" width="35" height="10" fill="#717171"/>
+<rect x="551" y="176" width="35" height="10" fill="#7C7C7D"/>
 <text class="val" x="568.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">0B</text>
 <rect x="596" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="600" y="176" width="35" height="10" fill="#717171"/>
+<rect x="600" y="176" width="35" height="10" fill="#7C7C7D"/>
 <text class="val" x="617.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">0C</text>
 <rect x="645" y="66" width="43" height="124" fill="#3E3E3E"/>
-<rect x="663.5" y="177" width="6" height="6" fill="#717171"/>
+<rect x="663.5" y="177" width="6" height="6" fill="#7C7C7D"/>
 <text class="val" x="666.5" y="201" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">0D</text>
 <rect x="694" y="66" width="43" height="124" fill="#3E3E3E"/>
 <rect x="698" y="70" width="35" height="116" fill="#C9C9CA"/>

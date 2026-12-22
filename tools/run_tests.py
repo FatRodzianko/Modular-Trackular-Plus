@@ -239,8 +239,10 @@ def jobs_for(args, projects):
                         inputs=[mods, ref, Path(args.project)]))
         # Arp Fill's pages as CE's display code draws them, after the Pattern screen was left once: the
         # labels' values, its own control, every page saved as a picture (screen_rig.py). In parts that each
-        # boot: the walk through the pages; the pads, names, numbers, a MIDI track and the themes; the frames' size
-        for part, which in (("", "pages"), (" pads", "names,pads,numbers,midi,themes"), (" frames", "fullest")):
+        # boot: the walk through the pages; the pads, names, numbers, a MIDI track and the themes; the frames' size;
+        # and every theme on CE's card
+        for part, which in (("", "pages"), (" pads", "names,pads,numbers,midi,themes"), (" frames", "fullest"),
+                            (" themes", "card")):
             jobs.append(Job(f"arpfill screen{part}", e / "test_arpfill_screen.py", mods, args.project, "--parts", which,
                             inputs=[mods, Path(args.project)]))
         # every button and three pads on each of Arp Fill's pages, and with a question, the note list or a held

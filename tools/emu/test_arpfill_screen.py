@@ -1089,6 +1089,76 @@ def themes(u: Ui, shot) -> None:
         u.press(BUTTON[6])
 
 
+def theme_at(m, addr: int) -> dict[str, list[int]]:
+    """A Theme in memory, by its fields in Themes.h"""
+    src = (Path(__file__).resolve().parents[2] / "core/source/Themes.h").read_text(encoding="utf-8", errors="replace")
+    body = re.sub(r"//[^\n]*", "", re.search(r"struct Theme\s*\{(.*?)\n\};", src, re.S).group(1))
+    t = {}
+    for name, many in re.findall(r"uint32_t (\w+)(?:\[(\d+)\])?;", body):
+        t[name] = [m.r32(addr + 4 * i) & 0xFFFFFF for i in range(int(many or 1))]
+        addr += 4 * int(many or 1)
+    return t
+
+
+def contrast(a: int, b: int) -> float:
+    """WCAG's contrast ratio: 1 is the same color, 21 black on white"""
+    def light(c: int) -> float:
+        parts = [(c >> shift & 0xFF) / 255 for shift in (16, 8, 0)]
+        return sum(k * (v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4)
+                   for k, v in zip((0.2126, 0.7152, 0.0722), parts))
+    low, high = sorted((light(a), light(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def every_theme(u: Ui, shot) -> None:
+    """A tie, a rest and the texts show on CE's three themes and on every theme of its card, as drawn. Anniversary's
+    ties and rests were black on black (2026-12-22): the checks above only ask that a color is the theme's."""
+    m = u.m
+    files = sorted((Path(__file__).resolve().parents[2] / "sd-card/System/Themes").glob("*.json"))
+    u.r.sd.dirs.add("/System/Themes")
+    for f in files:
+        u.r.sd.files[f"/System/Themes/{f.name}"] = f.read_bytes()
+    m.call(m.addr("_ZN12ThemeManager10scanThemesEv"), max_insns=300_000_000)
+    count = m.call(m.addr("_ZN12ThemeManager13getThemeCountEv")) & 0xFF
+    names = m.call(m.addr("_ZN12ThemeManager13getThemeNamesEv"))
+    check(len(files) > 0 and count == 3 + len(files), "CE finds every theme on its card", f"{count}, {len(files)} files")
+    open_page(u, RHYTHM, 1)
+    u.pad(15)                                # 16 steps
+    for step, turn in ((1, 0), (2, 1), (3, 100), (0, 10)):   # a rest, 10 %, a tie and 100 %
+        u.select(2)
+        u.pad(step)
+        u.select(3)
+        u.jog(-100)
+        if turn:
+            u.jog(turn)
+    u.select(4)
+    u.jog(100)                               # step 1 on MIDI 16
+    built_in = ("themeDefault", "themeWhiteout", "themeAnniversary")
+    foot = cell_y(0) + 124 - 9
+    for index in range(count):
+        name = m.cstr(m.r32(names + 4 * index))
+        done = m.call(m.addr("_ZN12ThemeManager10applyThemeEh"), index, max_insns=300_000_000) & 0xFF
+        t = theme_at(m, m.addr(built_in[index] if index < 3 else "themeCustom"))
+        u.to_page(CHORDS)
+        chords = shot(f"21_{index:02}_{name}_chords")
+        u.to_page(RHYTHM)
+        f = shot(f"21_{index:02}_{name}_rhythm")
+        tie, rest, low, cell = (f.pixel(cell_x(3) + 21, foot), f.pixel(cell_x(1) + 21, foot + 1),
+                                f.pixel(cell_x(2) + 21, foot), f.pixel(cell_x(4) + 21, cell_y(0) + 40))
+        check(done == 1 and cell == t["activeBarColors"][3] and low == t["activeBarColors"][0] and tie == rest
+              and contrast(tie, cell) > 1.4 and contrast(tie, low) > 1.4, f"{name}: ties and rests show on their cells, "
+              "and beside a level of 10 %", f"tie {tie:06X}, rest {rest:06X}, level {low:06X}, cell {cell:06X}")
+        chord = [c for x, y, _, _, c in chords.texts if x > 500 and 90 <= y < 115] or \
+                [c for x, y, _, _, c in chords.texts if x < 100 and 90 <= y < 115]
+        own = [c for _, _, _, text, c in f.texts if text == "M16"]
+        panel = t["activeBarColors"][4]
+        faint = {f"{c:06X}": round(contrast(c, panel), 2) for c in chord + own if contrast(c, panel) <= 2}
+        check(bool(chord) and bool(own) and not faint, "  the chords' names and a step's instrument show", f"{faint} on "
+              f"{panel:06X}; {len(chord)}, {len(own)}")
+    m.call(m.addr("_ZN12ThemeManager10applyThemeEh"), 0, max_insns=300_000_000)
+    u.press(BUTTON[6])
+
+
 def cell_x(n: int) -> int:
     return 8 + n % 16 * 49
 
@@ -1098,7 +1168,7 @@ def cell_y(n: int) -> int:
 
 
 PARTS = {"pages": pages, "names": buttons_and_names, "pads": pads, "numbers": numbers, "midi": midi_track,
-         "themes": themes, "fullest": fullest}
+         "themes": themes, "card": every_theme, "fullest": fullest}
 
 
 def main() -> int:

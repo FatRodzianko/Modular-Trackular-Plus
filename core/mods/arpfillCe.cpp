@@ -1878,12 +1878,32 @@ uint32_t panelColor()
 
 uint32_t textColor()
 {
-    return theme().activeListColors[4];
+    return theme().activeListColors[5]; // a list's picked row: the card's themes dim its other rows
 }
 
 uint32_t numberColor()
 {
     return theme().patternTrackerColors[16];
+}
+
+// num/den of the way from one color to another
+uint32_t mixed(uint32_t from, uint32_t to, int32_t num, int32_t den)
+{
+    uint32_t c = 0;
+    for (uint8_t shift = 0; shift < 24; shift += 8)
+    {
+        const int32_t a = from >> shift & 0xFF;
+        const int32_t b = to >> shift & 0xFF;
+        c |= static_cast<uint32_t>(a + (b - a) * num / den) << shift;
+    }
+    return c;
+}
+
+// Ties and rests: between a step's cell and its level, 0x777777 on Original. No role of the theme's shows beside
+// both in every theme, and a tie is as big as a level of 10 %, so its color has to tell them apart.
+uint32_t markColor()
+{
+    return mixed(theme().activeBarColors[3], theme().activeBarColors[0], 45, 100);
 }
 
 // The display list is counted against the frame's 8,172 bytes (CLAUDE.md), so the rectangles go
@@ -2162,11 +2182,7 @@ class cArpFillRow : public cDisplayControl
         const uint8_t columns = length < kPerRow ? length : kPerRow;
         for (uint8_t s = 0; s < kSteps; s++)
         {
-            uint32_t c = 0;
-            for (uint8_t shift = 0; shift < 24; shift += 8)
-            {
-                c |= ((box >> shift & 0xFF) * (2 * s + 1) / (2 * kSteps)) << shift;
-            }
+            const uint32_t c = mixed(0, box, 2 * s + 1, 2 * kSteps);
             if (c == box)
             {
                 continue;
@@ -2190,7 +2206,7 @@ class cArpFillRow : public cDisplayControl
     void stepRow()
     {
         const uint8_t length = settings.rhythmLength;
-        const uint32_t mark = theme().bottomButtonsBgColors[0]; // ties and rests: CE's lines between the buttons
+        const uint32_t mark = markColor();
         beginRects();
         rect(1, kListY, 797, kListH, panelColor());
         API_END();

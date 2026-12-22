@@ -174,9 +174,9 @@ The theme role each part takes:
 | Chord boxes, empty columns, Rhythm's panel | `activeBarColors[4]` |
 | Step cells and their levels | `activeBarColors[3]` and `[0]` |
 | Cells past the length | `patternFillBgLabelColors[1]` |
-| Ties and rests | `bottomButtonsBgColors[0]` |
+| Ties and rests | 45 % of the way from `activeBarColors[3]` to `[0]` (section 10) |
 | Step numbers, chord numbers and Steps in the boxes | `patternTrackerColors[16]`, the pattern's row numbers; past the length `inactiveLabelsColors[0]` |
-| Chord names, notes, and a step's instrument and Fx | `activeListColors[4]` |
+| Chord names, notes, and a step's instrument and Fx | `activeListColors[5]` (section 10) |
 | The picked chord's outline | `activeListColors[0]` |
 | Edit Chord's hints, a chord's own order | `activeLabelsColors[0]` |
 | The hint on the title bar | `topBarLabelColors[0]` |
@@ -198,19 +198,29 @@ All of sections 1 to 3 except P8, D10, M3 and M4 (above). Two details the tables
 - **P5.** With Shift held CE speeds the jog up by itself (`encoderBoost`): 2 clicks at once count as 4. Root then
   moves 4 octaves, as a note on the Pattern screen does.
 
-**Size**, against 1.2: flash +2,924 bytes, SDRAM +32, DTCM +8, ITCM and OCRAM 0. Nothing new runs in the audio
+**Two roles changed after the first build** (2026-12-22; the TR T0T session found the first by reading):
+
+- **Ties and rests** took `bottomButtonsBgColors[0]`, which on Anniversary is black, as the step cells are: they didn't
+  show at all. On five of the card's themes they hardly did. No single role does it in every theme: the color has to
+  show on the cell and also beside a level, as a tie is as big as a level of 10 %. So it's mixed from those two, 45 %
+  of the way: 777777 on Original as before, 7C7C7D on Monochrome (it was 717171), 5A5A5A on Anniversary.
+- **Chord names, notes and a step's instrument and Fx** took the text of a list's other rows, which the card's themes
+  dim (on Crimson hardly readable). They take the picked row's now, the same color on CE's three themes.
+
+**Size**, against 1.2: flash +2,988 bytes, SDRAM +32, DTCM +8, ITCM and OCRAM 0. Nothing new runs in the audio
 interrupt. The fullest frame is Edit Chord with the Notes column selected, 7,812 of 8,172 bytes (7,572 in 1.2). A
 fade takes 112 bytes, so there's one for each run of panels, not one for each panel, and the step cells' shading is
 4 strips instead of CE's gradient.
 
 **Emulator:** `test_arpfill.py`, `test_arpfill_screen.py` (now in parts that can run side by side: `--parts`) and
 `test_arpfill_keys.py` pass, with new checks for the pads' lights and notes, the numbering modes, a MIDI track's list,
-the delete question and the three built-in themes. The rest of the release tier wasn't run on this image.
+the delete question, the three built-in themes, and ties, rests and texts on every theme of CE's card. The rest of the release tier wasn't run on this image.
 
 **Not checked:**
 
 - The unit: how the fades and colors look on its screen, how the pads' lights look, and how the notes sound.
-- The 13 theme files on CE's card. Every color is read from the theme by its role, but none of them was drawn.
+- The fades' look: the emulator draws a flat box in their place, for CE's own too.
+- On the card's 13 themes, only Chords and Rhythm were drawn and looked at.
 - "Save failed" and "Load failed" as drawn: `test_arpfill.py` checks their words and when they come, not the picture.
 
 **For the merge with TR T0T.** It has a `previewNote` of its own (859a283) with two more arguments, the Fx type and

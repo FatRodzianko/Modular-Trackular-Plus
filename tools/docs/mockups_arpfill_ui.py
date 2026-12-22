@@ -42,6 +42,12 @@ def read_theme(name: str) -> dict:
     return theme
 
 
+def mixed(a: str, b: str, percent: int) -> str:
+    """percent of the way from a to b, as arpfillCe.cpp's mixed()"""
+    parts = [(int(a[i:i + 2], 16), int(b[i:i + 2], 16)) for i in (1, 3, 5)]
+    return "#" + "".join(f"{p + int((q - p) * percent / 100):02X}" for p, q in parts)
+
+
 ORIGINAL, MONOCHROME = read_theme("themeDefault"), read_theme("themeWhiteout")
 
 
@@ -208,7 +214,7 @@ def key_page() -> Themed:
 
 def chord_row(s: Themed, chords: list[Chord], selected: int) -> None:
     t = s.theme
-    text, small, order = t["activeListColors"][4], t["patternTrackerColors"][16], t["activeLabelsColors"][0]
+    text, small, order = t["activeListColors"][5], t["patternTrackerColors"][16], t["activeLabelsColors"][0]
     tones_of = voiced(EXAMPLE.root, EXAMPLE.scale, chords)
     for i in range(8):
         x = column_x(i)
@@ -292,8 +298,8 @@ def rhythm_page(fx: bool = False, held: bool = False) -> Themed:
     t = s.theme
     cursor = 2 if fx else 4
     fg, _, _, box, panel = t["activeBarColors"]
-    past, text = t["patternFillBgLabelColors"][1], t["activeListColors"][4]
-    number, number_off, mark = t["patternTrackerColors"][16], t["inactiveLabelsColors"][0], t["bottomButtonsBgColors"][0]
+    past, text = t["patternFillBgLabelColors"][1], t["activeListColors"][5]
+    number, number_off, mark = t["patternTrackerColors"][16], t["inactiveLabelsColors"][0], mixed(box, fg, 45)
     s.block(1, LIST_Y, 797, LIST_H, panel)
     w, h = 43, 124
     for n in range(32):

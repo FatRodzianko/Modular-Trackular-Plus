@@ -299,7 +299,7 @@ state: the old note's copy is a local. Recorder build on the unit, 16 tracks wit
 **Arp Fill (1.1 measured 2026-12-17, 1.2 on 2026-12-18):** 1.1 against the same tree without it: flash +37,392,
 SDRAM +26,560, DTCM gap -624. 1.2 against 1.1: flash +3,048, SDRAM +8,064 (nearly all of it Seed's list of 999 rows).
 ITCM and OCRAM 0, and nothing in the audio interrupt. Recorder build on the unit, 1.2: lowest free heap 72,576 B,
-max stack 7,121. 1.3 against 1.2 (2026-12-22): flash +2,924, SDRAM +32, DTCM gap -8; not measured on the unit.
+max stack 7,121. 1.3 against 1.2 (2026-12-22): flash +2,988, SDRAM +32, DTCM gap -8; not measured on the unit.
 
 **DTCM layout** (mods, an older reading): `.data` 6,120, `.bss` about 123 KB, `.noinit` 32,768 (reverb), heap
 138,752 fixed (`_HeapSize`; 137,728 in mods builds since the trim), free gap 15,480, stack 20,480 at 0x20053000–0x20058000. The
