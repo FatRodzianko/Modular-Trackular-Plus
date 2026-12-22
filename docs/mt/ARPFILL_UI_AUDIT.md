@@ -1,6 +1,6 @@
 # Arp Fill's screen against CE's: an audit
 
-Status (2026-12-21): audit only. Nothing in Arp Fill was changed. It covers Arp Fill 1.2 as released (`arpfill-1.2`,
+Status (2026-12-22): audit only; section 5 has the user's answers. Nothing in Arp Fill was changed. It covers Arp Fill 1.2 as released (`arpfill-1.2`,
 `modular` at 85892f7). The question asked: does everything Arp Fill shares with CE's own screens follow CE's rules,
 so that it looks and works as if it came with CE?
 
@@ -13,10 +13,10 @@ so that it looks and works as if it came with CE?
   `list.cpp`, `bar.cpp`, `frame.cpp`).
 - **The Drum Fill session's fix as the yardstick.** TR T0T (the Drum Fill session, its plan's section 4.10) was
   reworked on 2026-12-21, after its pads didn't follow CE on the unit. Arp Fill was checked against the same rules.
-- **Renders on the emulator.** Arp Fill's pages were drawn on the Default and Whiteout themes (Whiteout is listed as **Monochrome** on the unit)
-  (`build/test_out/af_audit/`). The emulator draws CE's own lists and bars in the same colors under both themes, so
-  it can't show the theme problem in section 2. That one is found from the code and needs a one-minute check on the
-  unit (section 6).
+- **Renders on the emulator.** Chords, Rhythm and Pattern were drawn on CE's three themes, with the names the unit
+  shows: Original, Monochrome (Whiteout in the code) and Anniversary (`build/test_out/af_audit/`). CE's lists take
+  their colors when their screen is built, so the Pattern screen has to be left and opened again after a theme
+  change. The first version of this audit didn't do that, and wrongly said the emulator can't show themes.
 
 File references: AF is `core/mods/arpfillCe.cpp`, fPE `core/interface/patternEditor/fPatternEdit.cpp`, gPE
 `gPatternEdit.cpp`, iP `core/interface/core/interfacePopups.cpp`, mSP `core/source/mtSequencer_patternEdit.cpp`.
@@ -45,13 +45,13 @@ lists picked by pad position and left unlit, as in CE's Fill; pads on the name k
 
 | # | What | CE | Arp Fill | Suggested fix |
 |---|---|---|---|---|
-| D1 | **Fixed colors, not the theme** | Every color in CE's Fill comes from the theme (`display.getTheme()`), so Whiteout, Anniversary and a theme file on the card change them | Arp Fill's own drawing uses fixed colors copied from the **Default** theme (AF:1796-1805): the chord boxes, the Rhythm page's panel and step cells, the covers on empty columns, the page dots, the hints and the Pattern page's border. Only the Rhythm step cursor reads the theme (AF:2088). On Default it matches; on Whiteout (Monochrome on the unit) its panels stay near-black beside CE's gray lists, and its unlit page dots are darker than the background | Take each color from the theme role CE uses for the same thing: the empty bar for panels and covers, the bar's colors for the step cells, the list's selection color for the picked chord, More's dot colors for the dots |
-| D2 | **A blue border on the Pattern page** (AF:1957-1966) | CE has no blue frame; its frames are red (and green in one place) | 3 px of 0x2F9BFF round the screen. The plan notes this was your choice | Your call (section 5). If it stays, a theme color |
+| D1 | **Fixed colors, not the theme** | Every color in CE's Fill comes from the theme (`display.getTheme()`), so Whiteout, Anniversary and a theme file on the card change them | Arp Fill's own drawing uses fixed colors copied from the **Default** theme (AF:1796-1805): the chord boxes, the Rhythm page's panel and step cells, the covers on empty columns, the page dots, the hints and the Pattern page's border. Only the Rhythm step cursor reads the theme (AF:2088). On Original it matches. **Seen in the renders:** on Monochrome its panels stay near-black beside CE's gray lists and the Rhythm hint can hardly be read; on Anniversary the difference is small | Take each color from the theme role CE uses for the same thing: the empty bar for panels and covers, the bar's colors for the step cells, the list's selection color for the picked chord, More's dot colors for the dots |
+| D2 | **A blue border on the Pattern page** (AF:1957-1966) | CE has no blue frame; its frames are red (and green in one place) | 3 px of 0x2F9BFF round the screen. The plan notes this was your choice | Keep it, in this blue (section 5) |
 | D3 | **Its own page dots** | More's dots are drawn by CE's label (`dotIndicator`, `moreButtonColors`, label.cpp:363-394) | Arp Fill draws seven dots itself in fixed grays (AF:1940-1952). They sit where CE's would | Use CE's label dots with a count of 7 |
-| D4 | **Hint text** | CE's Fill shows no free text. CE's hints are in Config's description box | Edit Chord shows "Pads: add or remove a note" / "Delete: remove this note"; Rhythm shows "FX1 or FX2: step FX" on the title bar (AF:1902, 1914-1922) | Your call (section 5): keep them in theme colors, or move them to the user page |
+| D4 | **Hint text** | CE's Fill shows no free text. CE's hints are in Config's description box | Edit Chord shows "Pads: add or remove a note" / "Delete: remove this note"; Rhythm shows "FX1 or FX2: step FX" on the title bar (AF:1902, 1914-1922) | Open (section 5). Recommended: keep them, in theme colors, with "Fx" |
 | D5 | **"FX" spelled CE's way** | CE writes "Fx": " Fill Fx 1", "Fx Type", "Fx Value" (gPE:64, 714, 846, 1065). TR T0T changed to "Fx 1" / "Fx 2" | "FX" column, "Value", " Arp Fill: Rhythm, step FX", the hint (AF:78, 1315, 1319) | "Fx", and "Fx Value" |
 | D6 | **"50%" vs "50 %"** | CE's Fill: "%d %%" → "50 %" (gPE:1087) | Gate and Level: "50%" (AF:1123, 1296) | "50 %" |
-| D7 | **Hex numbering** | Lengths follow Config's numbering (`numberingMode`, "%02X" in hex, gPE:420); rows count from 0 in hex | Rhythm's Length, Step and the step numbers are always decimal from 1 (AF:1276, 1280, 2103) | Follow `numberingMode` for Length. Whether Steps count from 0 in hex is yours to decide |
+| D7 | **Hex numbering** | Lengths follow Config's numbering (`numberingMode`, "%02X" in hex, gPE:420); rows count from 0 in hex | Rhythm's Length, Step and the step numbers are always decimal from 1 (AF:1276, 1280, 2103). So is Steps on Chords, and in the chord boxes | Follow Config's Numbering mode: the step numbers and Step as pattern rows do (from 1, from 0, or hex from 00), the lengths as CE's Length (hex or decimal) |
 | D8 | **Flat panels** | On Default CE's lists and bars have a fade at the bottom and the bar a gradient strip (`controlStyleBottomShadow`, bar.cpp:105-139) | Arp Fill's own panels and step cells are flat | The same fade where the theme asks for it; count the bytes (CLAUDE.md's display limit) |
 | D9 | **Frames** | CE's frames are line strips (frame.cpp:163-171); the Fill's frame sits at `100 × c + 1` | The chord box outline is a 2 px white rectangle (AF:1834-1840); on Pattern and Rhythm the frame sits at `100 × c` (AF:2290) | Theme's selection color; `columnX(c)` |
 | D10 | **Two red marks on Rhythm** | CE doesn't show a label frame and a red cursor together | The red frame on the button's label and the red step outline at once | Low; maybe the step outline only |
@@ -93,24 +93,33 @@ Differences, all small:
 - **Stale comments** (no effect on the unit): fPE:5181 says a pad sets Arp Fill's Root (it sets every column);
   AF:2203-2205 says CE's pad light stays (it's cleared).
 
-## 5. Decisions for you
+## 5. Decisions
 
-1. **The blue border on the Pattern page (D2).** Keep it, take a theme color, or drop it?
-2. **The hints (D4).** Keep them (in theme colors), or leave the user page to explain the pads and Delete?
-3. **Sound from pads (P4).** CE plays an instrument's pad in its Instrument popup, and TR T0T now does too. Should
-   Root and Notes also play the note while the pad is held and the pattern is stopped? CE's Fill doesn't, and the
-   pattern's Note column does.
-4. **Beat Slice instruments.** CE's Note column and Fill give a slice per pad on a Beat Slice instrument
-   (`getNoteFromPad(pad, isBeatSlice)`). Arp Fill always gives the pad's note, which plays as a slice there.
-   Arp Fill's notes are pitches, so keeping it is defensible; say if you want slices instead.
-5. **Step numbers in hex (D7).** Length should follow Config's numbering. Should the 32 step numbers on Rhythm
-   count from 0 in hex too, as pattern rows do?
+The user's answers, 2026-12-22:
+
+1. **The border on the Pattern page (D2): it stays.** It's needed to show that this isn't the real pattern view; the
+   name in the corner isn't enough. The color is open. Recommended: today's blue. The nearest theme color, CE's cyan
+   (`Theme::cyan`), is brighter on Original and dimmer than the blue on Monochrome and Anniversary. Red is CE's
+   selection and green is Performance mode's frame, so neither fits.
+2. **The hints (D4): open.** The user hadn't been told what they are. Recommended: keep them. Nothing else on the
+   screen says that FX1 or FX2 opens the step FX, or what the pads and Delete do on Notes.
+3. **Sound from Root and Notes pads (P4): open** (left blank). Recommended: play the note while the pattern is
+   stopped, as CE does when a pad sets a note in the Note column (`setSelectionNote` ends in `playSelection` when
+   stopped). While it plays, the arp itself is heard.
+4. **Beat Slice: open, asked back.** An arp isn't musical there. The note only picks a slice, and every slice plays at
+   its own pitch (`playBeatSlice` sets the note to 60 after picking). Slice 1 is C2 (`FIRST_BEAT_SLICE_NOTE` 24), so
+   C4 E4 G4 is slices 25, 29 and 32, and C minor's D#4 is slice 28: another piece of the sample, not a minor third.
+   With 25 slices or fewer, every note from C4 up plays the last slice. Recommended: leave the pads as notes,
+   and say on the user page that Arp Fill isn't meant for Beat Slice instruments.
+5. **Step numbers on Rhythm (D7): yes**, from 0 in hex. That is Config's Numbering mode on Hexadecimal; the other two
+   modes count as pattern rows do there. Steps on Chords is a length and was missed at first: the same rule is
+   recommended for it.
 
 ## 6. On the unit
 
-The emulator can't show these, so they need the unit. A minute each, on any project with Arp Fill on:
+None of this has been seen on the unit yet. A minute each, on any project with Arp Fill on:
 
-1. **Theme.** Config → General → Display theme → **Monochrome**, then open Arp Fill on Chords and on Rhythm. Expected from the code: near-black
+1. **Theme.** Config → General → Display theme → **Monochrome**, then open Arp Fill on Chords and on Rhythm. Expected, as in the renders: near-black
    chord boxes and Rhythm panel beside gray lists, and dark page dots (D1).
 2. **Held pad.** On Key & Timing, select Root and hold a pad. Expected from the code: it lights, then goes dark while
    still held (P2).
@@ -131,6 +140,6 @@ rules, so a user doesn't meet two behaviors in one place:
 ## 8. Not checked
 
 - Nothing was run on the unit; section 6 lists the checks.
-- The theme renders: the emulator didn't show CE's own controls change color either, so it shows nothing about D1.
+- A theme file from the card: only CE's three built-in themes were drawn.
 - The display bytes the fixes would add (D1, D3, D8): to be measured with `test_arpfill_screen.py` if they're built.
 - TR T0T beyond its colors and its 4.10 table: its own screen wasn't audited.
