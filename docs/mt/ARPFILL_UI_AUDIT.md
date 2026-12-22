@@ -46,9 +46,9 @@ lists picked by pad position and left unlit, as in CE's Fill; pads on the name k
 | # | What | CE | Arp Fill | Suggested fix |
 |---|---|---|---|---|
 | D1 | **Fixed colors, not the theme** | Every color in CE's Fill comes from the theme (`display.getTheme()`), so Whiteout, Anniversary and a theme file on the card change them | Arp Fill's own drawing uses fixed colors copied from the **Default** theme (AF:1796-1805): the chord boxes, the Rhythm page's panel and step cells, the covers on empty columns, the page dots, the hints and the Pattern page's border. Only the Rhythm step cursor reads the theme (AF:2088). On Original it matches. **Seen in the renders:** on Monochrome its panels stay near-black beside CE's gray lists and the Rhythm hint can hardly be read; on Anniversary the difference is small | Take each color from the theme role CE uses for the same thing: the empty bar for panels and covers, the bar's colors for the step cells, the list's selection color for the picked chord, More's dot colors for the dots |
-| D2 | **A blue border on the Pattern page** (AF:1957-1966) | CE has no blue frame; its frames are red (and green in one place) | 3 px of 0x2F9BFF round the screen. The plan notes this was your choice | Keep it, in this blue (section 5) |
+| D2 | **A blue border on the Pattern page** (AF:1957-1966) | CE has no blue frame; its frames are red (and green in one place) | 3 px of 0x2F9BFF round the screen. The plan notes this was your choice | Keep it, in the theme's cyan, read when it's drawn (section 5) |
 | D3 | **Its own page dots** | More's dots are drawn by CE's label (`dotIndicator`, `moreButtonColors`, label.cpp:363-394) | Arp Fill draws seven dots itself in fixed grays (AF:1940-1952). They sit where CE's would | Use CE's label dots with a count of 7 |
-| D4 | **Hint text** | CE's Fill shows no free text. CE's hints are in Config's description box | Edit Chord shows "Pads: add or remove a note" / "Delete: remove this note"; Rhythm shows "FX1 or FX2: step FX" on the title bar (AF:1902, 1914-1922) | Open (section 5). Recommended: keep them, in theme colors, with "Fx" |
+| D4 | **Hint text** | CE's Fill shows no free text. CE's hints are in Config's description box | Edit Chord shows "Pads: add or remove a note" / "Delete: remove this note"; Rhythm shows "FX1 or FX2: step FX" on the title bar (AF:1902, 1914-1922) | Keep them, in theme colors, with "Fx" (section 5) |
 | D5 | **"FX" spelled CE's way** | CE writes "Fx": " Fill Fx 1", "Fx Type", "Fx Value" (gPE:64, 714, 846, 1065). TR T0T changed to "Fx 1" / "Fx 2" | "FX" column, "Value", " Arp Fill: Rhythm, step FX", the hint (AF:78, 1315, 1319) | "Fx", and "Fx Value" |
 | D6 | **"50%" vs "50 %"** | CE's Fill: "%d %%" → "50 %" (gPE:1087) | Gate and Level: "50%" (AF:1123, 1296) | "50 %" |
 | D7 | **Hex numbering** | Lengths follow Config's numbering (`numberingMode`, "%02X" in hex, gPE:420); rows count from 0 in hex | Rhythm's Length, Step and the step numbers are always decimal from 1 (AF:1276, 1280, 2103). So is Steps on Chords, and in the chord boxes | Follow Config's Numbering mode: the step numbers and Step as pattern rows do (from 1, from 0, or hex from 00), the lengths as CE's Length (hex or decimal) |
@@ -97,15 +97,16 @@ Differences, all small:
 
 The user's answers, 2026-12-22:
 
-1. **The border on the Pattern page (D2): it stays.** It's needed to show that this isn't the real pattern view; the
-   name in the corner isn't enough. The color is open. Recommended: today's blue. The nearest theme color, CE's cyan
-   (`Theme::cyan`), is brighter on Original and dimmer than the blue on Monochrome and Anniversary. Red is CE's
-   selection and green is Performance mode's frame, so neither fits.
-2. **The hints (D4): open.** The user hadn't been told what they are. Recommended: keep them. Nothing else on the
-   screen says that FX1 or FX2 opens the step FX, or what the pads and Delete do on Notes.
-3. **Sound from Root and Notes pads (P4): open** (left blank). Recommended: play the note while the pattern is
-   stopped, as CE does when a pad sets a note in the Note column (`setSelectionNote` ends in `playSelection` when
-   stopped). While it plays, the arp itself is heard.
+1. **The border on the Pattern page (D2): it stays**, as it's needed to show that this isn't the real pattern view;
+   the name in the corner isn't enough. The user asked whether its color would follow the theme. It should: this
+   audit first recommended keeping the fixed blue, which contradicts D1. Recommended now: the theme's cyan
+   (`display.getTheme().cyan`, `accents.cyan` in a theme file), never a fixed color. All 13 themes on CE's card set
+   it, each to suit itself: amber on Bernstein Amber, light green on TerminalGreen. Against the pattern's background
+   it stands out more than the blue on Original and 11 of the 13, and about the same on Darcula, SolarizedDark,
+   Monochrome and Anniversary. Red is CE's selection and green is Performance mode's frame, so neither fits.
+2. **The hints (D4): keep them.** Theme colors, and "Fx".
+3. **Sound from Root and Notes pads (P4): yes, while the pattern is stopped**, as CE does when a pad sets a note in the
+   Note column (`setSelectionNote` ends in `playSelection` when stopped). While it plays, the arp itself is heard.
 4. **Beat Slice: not a decision, no change.** Slice instruments were never part of what was asked for; the check came
    over from TR T0T's table, where they matter. Nothing stops an arp on a Beat Slice instrument, but it isn't musical:
    a note only picks a slice, and each slice plays at its own pitch (`playBeatSlice`). C4 E4 G4 is slices 25, 29 and
@@ -140,6 +141,7 @@ rules, so a user doesn't meet two behaviors in one place:
 ## 8. Not checked
 
 - Nothing was run on the unit; section 6 lists the checks.
-- A theme file from the card: only CE's three built-in themes were drawn.
+- The 13 theme files on CE's card (`sd-card/System/Themes`): only the three built-in themes were drawn. For the
+  border, the files' colors were compared by calculation.
 - The display bytes the fixes would add (D1, D3, D8): to be measured with `test_arpfill_screen.py` if they're built.
 - TR T0T beyond its colors and its 4.10 table: its own screen wasn't audited.
