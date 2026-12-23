@@ -248,7 +248,7 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
                 if muted:
                     s.outline(x + 4.5, y + ch - h - 3.5, CELL_W - 12, h, R.small)
                 elif accent(row, n):             # an accent: its bar yellow
-                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.yellow)
+                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.accent)
                 else:
                     s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.hit)
             for j, (t, _) in enumerate(fxs):

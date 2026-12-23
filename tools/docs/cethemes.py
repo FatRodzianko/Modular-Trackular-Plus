@@ -34,6 +34,25 @@ def mix(a: str, b: str) -> str:
     return "#" + "".join(f"{(int(a[i:i + 2], 16) + int(b[i:i + 2], 16)) // 2:02X}" for i in (1, 3, 5))
 
 
+def channels(c: str) -> list[int]:
+    return [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def brightness(c: str) -> int:
+    r, g, b = channels(c)
+    return r * 2 + g * 5 + b
+
+
+def tenth(a: str, b: str) -> str:
+    """A tenth of the way from a to b, rounded towards a as the firmware's division does (lineColor)"""
+    return "#" + "".join(f"{x + int((y - x) / 10):02X}" for x, y in zip(channels(a), channels(b)))
+
+
+def far(a: str, b: str) -> bool:
+    """Colors that can be told apart as an accent and a hit (accentColor)"""
+    return sum(abs(x - y) for x, y in zip(channels(a), channels(b))) > 130
+
+
 class Roles:
     """The theme role each part of TR T0T's own drawing takes"""
     def __init__(self, t: dict):
@@ -45,8 +64,10 @@ class Roles:
         self.number = t["patternTrackerColors"][16]       # the pattern's row numbers
         self.off = mix(self.small, self.panel)            # dimmed as CE dims
         self.hit = t["activeBarColors"][0]
-        self.repeat = t["activeLabelsColors"][1]          # past the row's length
+        # past the row's length: a label's background, or its text when it's off if that's brighter
+        self.repeat = max(t["activeLabelsColors"][1], t["inactiveLabelsColors"][0], key=brightness)
         self.yellow, self.red = t["yellow"], t["red"]
-        self.line = t["highlightedButtonLabelsColors"][1]  # the Kit page's lit row
+        self.line = tenth(self.panel, self.text)          # the Kit page's row
+        self.accent = self.yellow if far(self.yellow, self.hit) else self.text  # an accent's bar
         self.hint = t["topBarLabelColors"][0]
         self.thumb, self.track = t["activeListColors"][2], t["activeListColors"][6]

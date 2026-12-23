@@ -229,7 +229,7 @@ def steps_page(first_row: int, page: int, cursor: tuple[str, int], framed: int, 
                 if (row, n % length) in MUTED:
                     s.outline(x + 4.5, y + ch - h - 3.5, CELL_W - 12, h, r.small)
                 else:
-                    color = (r.repeat if past else r.yellow if accent(row, n) else r.hit)
+                    color = (r.repeat if past else r.accent if accent(row, n) else r.hit)
                     s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, color)
             for j, (t, _) in enumerate(STEP_FX.get((row, n % length), [])):
                 s.text(x + 5 + 12 * j, y + 9, FX_LONG[FX_SHORT.index(FX_ROW[t])][0], 5, r.off if past else r.small, kind="val")

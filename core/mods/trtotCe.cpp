@@ -1657,7 +1657,46 @@ uint32_t textColor() { return theme().activeLabelsColors[3]; }
 uint32_t smallColor() { return theme().activeLabelsColors[0]; }
 uint32_t numberColor() { return theme().patternTrackerColors[16]; } // the pattern's row numbers'
 uint32_t hitColor() { return theme().activeBarColors[0]; }
-uint32_t repeatColor() { return theme().activeLabelsColors[1]; } // past the row's length, or not heard
+
+int32_t brightness(uint32_t c) { return static_cast<int32_t>((c >> 16 & 0xFF) * 2 + (c >> 8 & 0xFF) * 5 + (c & 0xFF)); }
+
+// Past the row's length, or not heard: a label's background, or its text when it's off if that's brighter. The
+// first is the cells' own color on most of the card's themes, the second on Monochrome.
+uint32_t repeatColor()
+{
+    const uint32_t box = theme().activeLabelsColors[1];
+    const uint32_t off = theme().inactiveLabelsColors[0];
+    return brightness(off) > brightness(box) ? off : box;
+}
+
+// The Kit page's row: a tenth of the way from the panel to its text, 0x222222 on Original. CE's lit button is the
+// text's own color on some of the card's themes.
+uint32_t lineColor()
+{
+    const uint32_t from = panelColor();
+    const uint32_t to = textColor();
+    uint32_t c = 0;
+    for (uint8_t shift = 0; shift < 24; shift += 8)
+    {
+        const int32_t a = from >> shift & 0xFF;
+        const int32_t b = to >> shift & 0xFF;
+        c |= static_cast<uint32_t>(a + (b - a) / 10) << shift;
+    }
+    return c;
+}
+
+// The theme's yellow, or the text's color where the hits are (nearly) that yellow, as on four of the card's themes
+uint32_t accentColor()
+{
+    const uint32_t yellow = theme().yellow;
+    int32_t apart = 0;
+    for (uint8_t shift = 0; shift < 24; shift += 8)
+    {
+        const int32_t d = static_cast<int32_t>(yellow >> shift & 0xFF) - static_cast<int32_t>(hitColor() >> shift & 0xFF);
+        apart += d < 0 ? -d : d;
+    }
+    return apart > 130 ? yellow : textColor();
+}
 constexpr uint32_t kBlack = 0x000000; // on the theme's yellow
 
 uint32_t offColor() // half way to the panel, as CE dims a color (tracker.cpp, dimFx1Color)
@@ -2026,7 +2065,7 @@ class cTrTotView : public cDisplayControl
                     }
                     else if (pass == 1 && !muted && accent)
                     {
-                        rect(x + 4, y + ch - h - 4, kCellW - 11, h, past ? repeatColor() : theme().yellow);
+                        rect(x + 4, y + ch - h - 4, kCellW - 11, h, past ? repeatColor() : accentColor());
                     }
                     else if (pass == 2 && muted)
                     {
@@ -2143,7 +2182,7 @@ class cTrTotView : public cDisplayControl
         {
             if (kitAt == 0 || line == kitAt)
             {
-                rect(4, kitLineY(line), 790, kKitLine - 3, theme().highlightedButtonLabelsColors[1]);
+                rect(4, kitLineY(line), 790, kKitLine - 3, lineColor());
             }
         }
         API_END();

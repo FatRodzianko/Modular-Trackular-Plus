@@ -24,7 +24,7 @@
 <line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#777777" stroke-width="1"/>
 <rect x="1" y="58" width="797" height="364" fill="#0A0A0A"/>
 <rect x="1" y="412" width="797" height="12" fill="url(#shadow)"/>
-<rect x="76" y="62" width="86" height="16" fill="#323132"/>
+<rect x="76" y="62" width="86" height="16" fill="#333333"/>
 <text class="val" x="82" y="70" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-16</text>
 <rect x="166" y="62" width="86" height="16" fill="#171717"/>
 <text class="val" x="172" y="70" font-size="12" font-weight="400" fill="#575757" text-anchor="start" dominant-baseline="central" xml:space="preserve">17-32</text>
@@ -138,7 +138,7 @@
 <rect x="616" y="338" width="42" height="76" fill="#0E0E0E"/>
 <rect x="661" y="338" width="42" height="76" fill="#0E0E0E"/>
 <rect x="706" y="338" width="42" height="76" fill="#0E0E0E"/>
-<rect x="710" y="373" width="34" height="37" fill="#323132"/>
+<rect x="710" y="373" width="34" height="37" fill="#333333"/>
 <rect x="751" y="338" width="42" height="76" fill="#0E0E0E"/>
 <rect x="794" y="92" width="3" height="322" fill="#000000"/>
 <rect x="794.5" y="92" width="2" height="161" fill="#575757"/>

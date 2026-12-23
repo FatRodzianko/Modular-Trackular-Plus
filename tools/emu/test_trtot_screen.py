@@ -8,7 +8,8 @@ is left and come back to (CE deletes its controls on the way out: Arp Fill 1.0's
 that on the unit), and TR T0T is opened with the buttons a user presses:
 
 - "TT4 Buttons" (six mod buttons on): the Pattern screen's buttons have a 4th page with TR T0T on button 0,
-  More's four dots, and More goes round the four pages.
+  More's four dots, and More goes round the four pages. Arp Fill, which counts its own pages with the same dots,
+  gives the four back.
 - "TT1 PERC": TR T0T alone, on page 3 with three dots. Then every page and state of the plan's section 4:
   the Beat page with a beat and each Speed and Layout, the Kit page set to S1 (PERC) on Row All with each
   row's default sound and accent, the accent view, the Instrument and Sound lists held, the Steps page with
@@ -17,7 +18,7 @@ that on the unit), and TR T0T is opened with the buttons a user presses:
 
 Every frame must fit CE's display limits with no control left out (displayList::overflows).
 
-    python tools/emu/test_trtot_screen.py <axf> <source project> [<out folder>]
+    python tools/emu/test_trtot_screen.py <axf> <source project> [<out folder>] [--parts page4,main,themes,card]
 
 The source project is read only. Pictures go to <out folder>/<axf name>/, build/test_out/trtot_screens by
 default.
@@ -31,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_trtot_test_projects as projects  # noqa: E402
-from test_arpfill_screen import Ui, labels, too_wide  # noqa: E402
+from test_arpfill_screen import Ui, contrast, labels, too_wide  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
 import cethemes as ui  # noqa: E402  (CE's themes from its source)
@@ -206,6 +207,17 @@ def buttons_page4(axf: Path, source: Path, shots: Path) -> None:
     check(seen[4] == seen[0], "More goes from page 4 back to page 1", f"{seen[4]} against {seen[0]}")
     u.press(BUTTON[7])
     u.press(BUTTON[7])
+    before = u.r.shoot()
+    at = [x for x, y, _, t, _ in before.texts if t == "Arp Fill" and y >= LABELS_Y]
+    u.press(BUTTON[int(at[0]) // 100])
+    u.loops(6)
+    inside = [t.strip() for t in u.r.shoot().strings()]
+    u.press(BUTTON[6])
+    u.loops(6)
+    f = shot("0_buttons_after_arpfill")
+    dots = [[g.pixel(x, 463) for x in range(700, 800)] for g in (before, f)]
+    check(any(t.startswith("Arp Fill") for t in inside) and labels(f) == seen[2] and dots[0] == dots[1] and len(set(dots[0])) >= 3,
+          "Arp Fill opened and cancelled on page 3: the buttons and More's four dots are back", f"{inside[:3]}, {labels(f)}")
     u.press(BUTTON[7])
     f = shot("0_buttons_page4")
     at = [x for x, y, _, t, _ in f.texts if t == "TR T0T" and y >= LABELS_Y]
@@ -549,7 +561,7 @@ def themes(axf: Path, source: Path, shots: Path) -> None:
         f = shot(f"40_{name}_kit")
         kit = u.var("kitAt")
         at = 58 + 34 + kit * 36 + 4
-        check(f.pixel(700, at) == rgb(t, "highlightedButtonLabelsColors", 1) and f.pixel(700, at + 72) == panel,
+        check(f.pixel(700, at) == int(ui.Roles(t).line[1:], 16) and f.pixel(700, at + 72) == panel,
               "  Kit: the row's line, on the panel", f"{f.pixel(700, at):06X}, {f.pixel(700, at + 72):06X}")
         frame = [x for x in range(0, 500) if f.pixel(x, 440) == rgb(t, "frameColors", 0)]
         want = 100 * u.var("column") + 1
@@ -659,24 +671,84 @@ def library(u: TrUi, shot) -> None:
     check(u.library() == ["Beats/tt beat.ttb"], "Delete deletes the kit", str(u.library()))
 
 
-def run(axf: Path, source: Path, out: Path) -> None:
+# each boots its own unit, so run_tests.py runs them side by side
+PARTS = {"page4": buttons_page4, "main": main_flow, "themes": themes, "card": every_theme}
+
+
+def run(axf: Path, source: Path, out: Path, parts: list[str]) -> None:
     print(f"-- {axf.name} --")
     shots = out / axf.stem
     shots.mkdir(parents=True, exist_ok=True)
-    buttons_page4(axf, source, shots)
-    main_flow(axf, source, shots)
-    themes(axf, source, shots)
+    for part in parts:
+        PARTS[part](axf, source, shots)
 
 
 def main() -> int:
     if len(sys.argv) < 3:
         print(__doc__)
         return 2
-    out = Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).resolve().parents[2] / "build" / "test_out" / "trtot_screens"
-    run(Path(sys.argv[1]), Path(sys.argv[2]), out)
+    args = sys.argv[1:]
+    parts = list(PARTS)
+    if "--parts" in args:
+        at = args.index("--parts")
+        parts = args[at + 1].split(",")
+        del args[at:at + 2]
+    out = Path(args[2]) if len(args) > 2 else Path(__file__).resolve().parents[2] / "build" / "test_out" / "trtot_screens"
+    run(Path(args[0]), Path(args[1]), out, parts)
     print(f"{failures} failures")
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
+def every_theme(axf: Path, source: Path, shots: Path) -> None:
+    """Hits, accents, the hits past a row's length and the Kit page's row show on CE's three themes and on every theme
+    of its card, as drawn. On Monokai, Retro and Cyberpunk2077 the Kit page's row was its text's own color, and most
+    of the card's themes hid the hits past a row's length (2026-12-23)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = next(f for f in projects.make_all(source, Path(tmp)) if f.name == "TT1 PERC")
+        u = TrUi(axf, folder)
+        check(u.start_project("TT1 PERC"), "TT1 PERC opens for the card's themes")
+    shot, m = shot_fn(u, shots), u.m
+    files = sorted((Path(__file__).resolve().parents[2] / "sd-card/System/Themes").glob("*.json"))
+    u.r.sd.dirs.add("/System/Themes")
+    for f in files:
+        u.r.sd.files[f"/System/Themes/{f.name}"] = f.read_bytes()
+    m.call(m.addr("_ZN12ThemeManager10scanThemesEv"), max_insns=300_000_000)
+    count = m.call(m.addr("_ZN12ThemeManager13getThemeCountEv")) & 0xFF
+    names = m.call(m.addr("_ZN12ThemeManager13getThemeNamesEv"))
+    check(len(files) > 0 and count == 3 + len(files), "CE finds every theme on its card", f"{count}, {len(files)} files")
+    u.open_trtot()
+    u.to_page(STEPS)
+    u.select(1)
+    u.pad(1)                                 # the row's 8 steps: 9 to 16 repeat them
+    for step in (1, 2):                      # a hit on step 1, an accent on step 2
+        while u.r.shoot() and "--" not in (v := labels(u.r.shoot()))[v.index("Velocity") + 1]:
+            u.press(DELETE)
+        for _ in range(step):
+            u.press(NOTE)
+        u.press(RIGHT)
+    for index in range(count):
+        name = m.cstr(m.r32(names + 4 * index))
+        done = m.call(m.addr("_ZN12ThemeManager10applyThemeEh"), index, max_insns=300_000_000) & 0xFF
+        u.to_page(STEPS)
+        f = shot(f"41_{index:02}_{name}_steps")
+        foot = 92 + 74 - 8                   # inside a bar, at its foot
+        at = [f.pixel(76 + i * 45 + 20, foot) for i in (0, 1, 8, 9)]
+        cells = [f.pixel(76 + i * 45 + 1, 96) for i in (0, 1, 8, 9)]
+        apart = sum(abs((at[0] >> k & 0xFF) - (at[1] >> k & 0xFF)) for k in (0, 8, 16))
+        check(done == 1 and min(contrast(a, c) for a, c in zip(at[:2], cells)) > 2 and apart > 130,
+              f"{name}: a hit and an accent show, and not as the same", f"{at[0]:06X}, {at[1]:06X} on {cells[0]:06X}")
+        check(min(contrast(a, c) for a, c in zip(at[2:], cells[2:])) > 1.25 and at[2] != at[0],
+              "  past the row's length they show, not as hits", f"{at[2]:06X} on {cells[2]:06X}")
+        u.to_page(KIT)
+        f = shot(f"41_{index:02}_{name}_kit")
+        y = 58 + 34 + u.var("kitAt") * 36
+        line, panel = f.pixel(700, y + 4), f.pixel(700, y + 76)
+        own = [(text, c) for x, ty, _, text, c in f.texts if y <= ty < y + 33 and text.strip() and x < 795]
+        faint = {text: f"{c:06X}" for text, c in own if contrast(c, line) <= 2}
+        check(len(own) >= 5 and not faint and line != panel, "  Kit: the row stands out, and all its texts show",
+              f"{faint} on {line:06X}; {len(own)} texts, panel {panel:06X}")
+    u.press(BUTTON[6])
+
+

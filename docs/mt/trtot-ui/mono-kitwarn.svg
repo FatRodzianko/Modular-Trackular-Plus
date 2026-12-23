@@ -32,7 +32,7 @@
 <text class="lbl" x="462" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track</text>
 <text class="lbl" x="520" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Plays on</text>
 <line x1="4" y1="88.5" x2="794" y2="88.5" stroke="#6E6E6E" stroke-width="1"/>
-<rect x="4" y="200" width="790" height="33" fill="#292929"/>
+<rect x="4" y="200" width="790" height="33" fill="#515151"/>
 <text class="lbl" x="14" y="108" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">All</text>
 <text class="lbl" x="50" y="108" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">every row</text>
 <text class="val" x="176" y="108" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
