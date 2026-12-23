@@ -131,14 +131,22 @@ last, where CE has two forms and neither is closer.
 
 ## 6. On the unit
 
-None of this has been seen on the unit yet. A minute each, on any project with Arp Fill on:
+**Not run yet** (2026-12-22). The audit's own three checks were for 1.2; these are for the fixes. About 6 minutes, with the
+recorder image (`TrackerPlus_af13_diag.ptf`, built from 4d7e5fe) and the project "AF6 Screens"
+(`make_arpfill_test_projects.py`). Every step was first run in the emulator on that image and project, in this order,
+and passed; the unit adds the real screen, the real pad lights and the sound.
 
-1. **Theme.** Config → General → Display theme → **Monochrome**, then open Arp Fill on Chords and on Rhythm. Expected, as in the renders: near-black
-   chord boxes and Rhythm panel beside gray lists, and dark page dots (D1).
-2. **Held pad.** On Key & Timing, select Root and hold a pad. Expected from the code: it lights, then goes dark while
-   still held (P2).
-3. **Instrument pads.** On Rhythm, select Instrument, press the first pad. Expected: "Default", where CE's
-   Instrument popup gives S1 (P1).
+1. Open AF6 Screens, Rec on, More twice, Arp Fill.
+2. Root: hold a pad. It sounds and stays lit until it's let go; then the value's pad is lit.
+3. Shift + one click of the jog: an octave.
+4. While the pattern plays, a pad on Root changes the arp and plays no note of its own.
+5. Edit Chord, Notes: the chord's pads are lit; a pad adds its note, plays it, and takes it out again.
+6. Rhythm: Clave 3-2 with a tie on step 2. The rests' dots and the tie's bar show.
+7. Rhythm, Instrument: the first pad is Synth 1 and plays. Held: the list, Right 12 rows down, Left back.
+8. Library: save, Delete, the question, Delete.
+9. Pattern page: the cyan border, while it plays. Fill, Undo, Redo.
+10. Chords and Rhythm on Anniversary, then on Monochrome: ties, rests, chord names and fades.
+11. `/mfx_log.txt` back from the card.
 
 ## 7. Shared with TR T0T
 
@@ -228,11 +236,14 @@ fade takes 112 bytes, so there's one for each run of panels, not one for each pa
 
 **Emulator:** `test_arpfill.py`, `test_arpfill_screen.py` (now in parts that can run side by side: `--parts`) and
 `test_arpfill_keys.py` pass, with new checks for the pads' lights and notes, decimal numbers in every Numbering mode, a MIDI track's list,
-the delete question, the three built-in themes, and ties, rests and texts on every theme of CE's card. The rest of the release tier wasn't run on this image.
+the delete question, the three built-in themes, and ties, rests and texts on every theme of CE's card.
+
+**The release run** (`run_tests.py --tier release`, 2026-12-22, images of 4d7e5fe's code: mods, CE only and recorder): 87 jobs
+run and 4 reused from an earlier run on the same files (dco6 level a, synthfx plugins, synthfx pack, masterfx pack), 0 failed.
 
 **Not checked:**
 
-- The unit: how the fades and colors look on its screen, how the pads' lights look, and how the notes sound.
+- The unit (section 6's list): how the fades and colors look on its screen, how the pads' lights look, and how the notes sound.
 - The fades' look: the emulator draws a flat box in their place, for CE's own too.
 - On the card's 13 themes, only Chords and Rhythm were drawn and looked at.
 - "Save failed" and "Load failed" as drawn: `test_arpfill.py` checks their words and when they come, not the picture.
