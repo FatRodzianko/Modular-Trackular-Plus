@@ -1,7 +1,7 @@
 # Arp Fill's screen against CE's: an audit
 
-Status (2026-12-22): the fixes are built, as section 9's mockups show them, for Arp Fill 1.3. They passed Arp Fill's
-emulator tests and haven't run on the unit (section 10). Sections 1 to 6 describe Arp Fill 1.2 as released
+Status (2026-12-23): the fixes are built, as section 9's mockups show them, for Arp Fill 1.3. They passed the full release
+tests and every step on the unit (sections 6 and 10); 1.3 isn't merged into `modular` yet. Sections 1 to 6 describe Arp Fill 1.2 as released
 (`arpfill-1.2`, `modular` at 85892f7), and their line numbers are 1.2's. The question asked: does everything Arp Fill shares with CE's own screens follow CE's rules,
 so that it looks and works as if it came with CE?
 
@@ -131,7 +131,7 @@ last, where CE has two forms and neither is closer.
 
 ## 6. On the unit
 
-**Not run yet** (2026-12-22). The audit's own three checks were for 1.2; these are for the fixes. About 6 minutes, with the
+**All passed** (the user's report, 2026-12-23). The audit's own three checks were for 1.2; these are for the fixes. Run with the
 recorder image (`TrackerPlus_af13_diag.ptf`, built from 4d7e5fe) and the project "AF6 Screens"
 (`make_arpfill_test_projects.py`). Every step was first run in the emulator on that image and project, in this order,
 and passed; the unit adds the real screen, the real pad lights and the sound.
@@ -147,6 +147,11 @@ and passed; the unit adds the real screen, the real pad lights and the sound.
 9. Pattern page: the cyan border, while it plays. Fill, Undo, Redo.
 10. Chords and Rhythm on Anniversary, then on Monochrome: ties, rests, chord names and fades.
 11. `/mfx_log.txt` back from the card.
+
+Its log: 15 plays of AF6 Screens, 88 s the longest, ACD on one voice. Average 9 to 13 %, slowest block 25 %, no block over
+time, the synth never over its limit, pool peak 15 of 80, free heap at least 72,676 B, max stack 7,977 B. The longest
+main-loop gap was 27 ms. The log covers the time the pattern played; the looks, the lights and the pads' notes are the
+user's report.
 
 ## 7. Shared with TR T0T
 
@@ -243,9 +248,10 @@ run and 4 reused from an earlier run on the same files (dco6 level a, synthfx pl
 
 **Not checked:**
 
-- The unit (section 6's list): how the fades and colors look on its screen, how the pads' lights look, and how the notes sound.
-- The fades' look: the emulator draws a flat box in their place, for CE's own too.
-- On the card's 13 themes, only Chords and Rhythm were drawn and looked at.
+- On the unit, themes other than CE's three. In the emulator, only Chords and Rhythm were drawn and looked at on the
+  card's 13, and a fade is a flat box there, for CE's own too.
+- On the unit, a MIDI track's instrument list: only the emulator ran it.
+- 1.3's own image: the unit ran the recorder build of the same code.
 - "Save failed" and "Load failed" as drawn: `test_arpfill.py` checks their words and when they come, not the picture.
 
 **For the merge with TR T0T.** It has a `previewNote` of its own (859a283) with two more arguments, the Fx type and
