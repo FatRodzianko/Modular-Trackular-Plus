@@ -1,8 +1,8 @@
 # TR T0T: plan
 
-Status (2026-12-18): **plan only, nothing built.** The user answered decisions D1-D9 and asked for accents
-(section 15); waiting on the user's OK for this plan and its mockups
-(`docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`). The draft user page is
+Status (2026-12-19): **built, and passed in the emulator; not yet run on the unit** (13.1, 17). Arp Fill 1.2 is
+merged into the branch. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
+`docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The draft user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
 is Arp Fill's idea for drums: a drum machine inside CE's Fill popup that writes its beat into the pattern.
 
@@ -502,8 +502,8 @@ A row is never longer than 128 steps, CE's longest pattern (the user, 2026-12-18
 the region's end: a row longer than the region is cut there.
 
 **The buffer.** Every mod's largest record must fit the 10,496-byte project buffer together. Today's sum is
-10,075 B (`ARPFILL_PLAN.md` 8.3), so 5,514 more (with the record's header) doesn't fit. `kProjectBufferSize`
-goes to 16,384 B (the user, 2026-12-18): 15,589 at most, 795 to spare. Cost: SDRAM +11,776 B (the buffer and
+10,077 B (with Arp Fill 1.2's 307), so 5,514 more (with the record's header) doesn't fit. `kProjectBufferSize`
+goes to 16,384 B (the user, 2026-12-18): 15,591 at most, 793 to spare. Cost: SDRAM +11,776 B (the buffer and
 `copyBuffer`, which Save as Template uses), out of the mods' 1 MiB, so sample memory doesn't change. The file on
 the card is only as long as its records. A side effect (decision D2): an MT+ firmware from before TR T0T reads at most 10,496 B, and
 a `mods.bin` longer than that fails its check, so that firmware would open such a project with every mod's
@@ -576,6 +576,9 @@ Card: 62 B a kit, up to 5.4 KB a beat. Measured with `tools/mem_budget.py` at bu
 - DTCM 174 B (menu items and one-byte state); 5,096 B free, floor 4,096.
 - ITCM, OCRAM and heap: 0.
 
+With Arp Fill 1.2 merged in (2026-12-19): MT has flash 14,996,496 B free, SDRAM 516,468, DTCM 5,096, ITCM 31,968. The
+recorder build has SDRAM 513,844 free, DTCM 4,944, ITCM 31,936.
+
 ## 11. Off = CE
 
 Off: no button (and no 4th page because of it); nothing runs. `MT_HAS_TRTOT` 0 and `MT_NO_MODS`: none of it
@@ -627,19 +630,18 @@ the feel of Note and Shift + Note, SD timing for a large beat save, and real int
 
 ### 13.1 Device steps (after the release tier; the recorder build)
 
-One short run, projects made by `make_trtot_test_projects.py` (CE's default pads, Init macros):
+One short run. Image `build/device/trtot/TrackerPlus_TRT0T_diag.ptf`, projects from `make_trtot_test_projects.py` in
+`build/device/trtot/Projects`. TR T0T changes nothing in the card's System folder. The order is lightest first:
 
-- **"TT1 PERC"**: S1 on PERC. Pick House 1, Play, change Speed to Half and Layout to Fewest while playing,
-  Fill, Undo, Redo. Listen to each kit row: does each Name's default PERC note sound like its name, and which
-  note of each pair sounds harder (D5)? A row of accents against a row of hits on each pair.
-- **"TT2 Samples"**: a Beat Slice break on sample 12 and two one-shots; cursor on track 7: the warning, Fill,
-  only tracks 7-8 written.
-- **"TT3 Steps"**: the Steps page: Note round its three states, Shift + Note, Delete, FX1 held, Shift +
-  Left/Right, 128 steps on a row, a 12-step row's ghosts, a sample accent sound on the Kit page, a Library save
-  and load while playing, a project save, power off and on.
-- A short Arp Fill check on "AF4 Step FX": it shares CE's hooks with TR T0T.
+- **"TT3 Steps"** (PERC, 1 voice a part): pattern 0x02 plays PERC's notes one at a time, C5 to B5 then C4, A4 and C6,
+  for D5. On pattern 0x01: House 1 on S1 while playing, Speed, Layout, Fill, Undo, Redo; the Steps page's Note,
+  Shift + Note, Length, FX1; a kit saved and loaded while playing; a project save and a power-off.
+- **"TT2 Samples"**: instrument 12's slices on every row, row 1 on sample 01, then the cursor on track 7 with its
+  warning: only tracks 7 and 8 written.
+- **"TT4 Buttons"**: the 4th page, and a short Arp Fill check, as it shares CE's hooks with TR T0T.
 
-Written as a numbered list with hex rows when the image is built; first play and steady plays measured apart.
+"TT1 PERC" is the rigs' only: TT3 covers it. Each step's presses were walked in the emulator on this image first,
+which found two wrong ones: Row and Beat are already selected on a first visit, so their button would go one value on.
 
 ## 14. Build order
 
@@ -712,6 +714,15 @@ What has run (2026-12-18, the MT build of this branch on a9db0fd; the figures ar
   the power button while open; CE's Fill or Arp Fill taking fillState; performance mode.
 - The release tier on the final MT and recorder images: 92 jobs, 0 failed, Arp Fill's own among them.
 - `test_power_on_sound.py` on TT1-TT4: the stored macros are the Init patch's; nothing to play (empty patterns).
+
+With Arp Fill 1.2 merged in (2026-12-19, on `modular` 85892f7):
+
+- Builds from fresh trees: MT and the recorder build. `mem_budget.py` ok on both; `test_static_init.py` PASS on the
+  recorder image; `check_mockups.py` 0 failures; every host test. MT without Arp Fill and plain CE were not built again:
+  the merge changes firmware code only in Arp Fill's own files.
+- The release tier on those two images: 92 jobs, 0 failed (81 run, 11 unchanged since their last pass).
+- 13.1's button presses on the recorder image, all four parts, each with the result its step gives. Not among them: the
+  project save and power-off, and loading a kit while playing.
 
 Not checked:
 

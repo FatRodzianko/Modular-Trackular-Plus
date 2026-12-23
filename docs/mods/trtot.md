@@ -106,6 +106,7 @@ The columns work on the row and step under the cursor:
   an accent. On **--** the first turn of the jog wheel adds a hit.
 - **FX 1** and **FX 2**: the step's two FX. Hold **FX1** or **FX2** (or the column's button) to pick an FX
   from CE's list; when you let go, the jog wheel sets its value. A cell shows its FX's letters at the top.
+  A Roll goes on until the next note on its track, or Stop, as CE's Roll always does.
 
 ![The Steps page showing rows 5-8 and steps 17-32: CH and OH all grey, a muted hit on RD, the cursor on SH with a Roll](img/trtot-steps2.svg)
 

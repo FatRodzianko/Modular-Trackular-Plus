@@ -9,7 +9,9 @@ From a project (read only) whose instruments 1-8 are one-shot samples, writes in
   0x40 steps and empty. Opens on pattern 0x01.
 - "TT2 Samples": the source's instruments, with instrument 12 made a Beat Slice sample of 4 slices if it
   isn't one already (a tone each, 220 to 550 Hz, as Slice Loop's test). Patterns as TT1. ACD on the parts.
-- "TT3 Steps": TT1 with every pattern 0x80 steps, so a row of 128 steps fills a whole pattern.
+- "TT3 Steps": TT1 with every pattern 0x80 steps, so a row of 128 steps fills a whole pattern. Pattern 0x02 is
+  0x40 steps and plays PERC's drums one at a time, 4 steps apart (PERC_NOTES: each pair's two notes, then the
+  three toms TR T0T uses), to hear what each note is and which of a pair is the harder hit (the plan's D5).
 - "TT4 Buttons": TT1 with Humanize, Copy to New, Variable Track Length, Visualizer and Arp Fill on too: six
   mod buttons, so the Pattern screen's buttons have a 4th page with TR T0T on it.
 
@@ -32,6 +34,7 @@ from make_masterfx_test_project import ce  # noqa: E402
 
 MOD_COUNT = 20                          # Mod::kCount
 MOD_HUMANIZE, MOD_VISUALIZER, MOD_COPYPATTERN, MOD_TRACKLEN, MOD_ARPFILL, MOD_TRTOT = 1, 5, 9, 12, 18, 19
+PERC_NOTES = tuple(range(60, 72)) + (48, 57, 72)  # C5 to B5, then C4, A4 and C6 (trtot.cpp's kPercSound)
 SLICE_SAMPLE = 11                       # instrument 12's slot (0-based)
 SLOT_MACROS, MACROS = af.SLOT_MACROS, af.MACROS
 
@@ -47,6 +50,15 @@ def pattern(steps: int) -> bytes:
     data = bytearray(mfx.pattern((0, 0, 0)))
     for track in range(ce.TRACKS):
         data[ce.PATTERN_HEADER + track * (1 + ce.STEPS * ce.STEP_V6)] = steps - 1
+    return bytes(data)
+
+
+def perc_pattern() -> bytes:
+    data = bytearray(pattern(0x40))
+    first = ce.PATTERN_HEADER + 1                   # track 1
+    for i, note in enumerate(PERC_NOTES):
+        at = first + 4 * i * ce.STEP_V6
+        data[at:at + 2] = bytes((note, mfx.SYNTH_INSTRUMENTS))
     return bytes(data)
 
 
@@ -69,6 +81,8 @@ def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slic
     data = pattern(steps)
     for f in list((folder / "patterns").glob("pattern_*.mtp")) + [folder / "patterns" / "pattern_01.mtp"]:
         f.write_bytes(data)
+    if name == "TT3 Steps":
+        (folder / "patterns" / "pattern_02.mtp").write_bytes(perc_pattern())
     (folder / "mods.bin").write_bytes(af.mods_file([(0, 1, switches(*mods))]))
     if slice_sample:
         instruments = folder / "instruments"
