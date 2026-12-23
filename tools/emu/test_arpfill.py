@@ -140,6 +140,7 @@ class Ui:
         self.now = 1000
         self.held_list: list[tuple] = []
         self.messages: list[str] = []
+        self.previews: list = []
         for name, f in (("_ZN10cSongTimer4showEv", lambda mm: 0), ("_ZN10cSongTimer4hideEv", lambda mm: 0),
                         ("_ZN14cPatternEditor20hideActualParamOnBarEv", lambda mm: 0),
                         ("_ZN15InterfacePopups12showHeldListEPKcP7strList",
@@ -147,7 +148,13 @@ class Ui:
                         ("_ZN15InterfacePopups16setHeldListValueEs",
                          lambda mm: self.held_list.append(("value", mm.arg(1) & 0xFFFF))),
                         ("_ZN15InterfacePopups12hideHeldListEv", lambda mm: self.held_list.append(("hide",))),
-                        ("_ZN15InterfacePopups15listInstrumentsE14enumStepPopups", lambda mm: 0),
+                        # how many it lists, as CE counts them: 3 synths, 48 samples (not in mode 5, a MIDI track's), 16 MIDI
+                        ("_ZN15InterfacePopups15listInstrumentsE14enumStepPopups", lambda mm: 19 if mm.arg(1) == 5 else 67),
+                        # a pad's note, with no audio engine in this rig: (first track, instrument, note), or None for its
+                        # end. test_arpfill_screen.py boots the engine and hears them
+                        ("_ZN9Sequencer11previewNoteEhhh",
+                         lambda mm: self.previews.append((mm.arg(1) & 0xFF, mm.arg(2) & 0xFF, mm.arg(3) & 0xFF))),
+                        ("_ZN9Sequencer14previewNoteOffEv", lambda mm: self.previews.append(None)),
                         ("_ZN15InterfacePopups4showEhPKch", lambda mm: self.messages.append(mm.cstr(mm.arg(2))))):
             m.stub_function(m.addr(name), f)
         # nowMs(): Tracker::getInstance()->getPlatform()->getTimer()->millis(), inlined, so the objects are the
@@ -187,7 +194,7 @@ class Ui:
         m.call(m.addr("_ZN4mods4initEP10FileSystem"), self.sd.obj)
         m.write(m.addr("_ZN4mods8switchesE") + ARPFILL_ID, b"\x01")
         self.fn = {n: m.addr(f"_ZN4mods7arpfill{n}") for n in
-                   ("4openEv", "3jogEs", "6updateEb", "5arrowEaa", "17beforePatternLoadEv", "3padEh",
+                   ("4openEv", "3jogEs", "6updateEb", "5arrowEaa", "17beforePatternLoadEv", "3padEhh",
                     "13instrumentKeyEh", "5fxKeyEh", "9deleteKeyEv")}
         # as the Pattern screen's start does before Arp Fill can open: it clears its lists, junk until then
         m.call(m.addr("_ZN4mods7arpfill13createControlEv"))
@@ -238,7 +245,8 @@ class Ui:
         self.update()
 
     def pad(self, p: int) -> None:
-        self.m.call(self.fn["3padEh"], p, max_insns=50_000_000)
+        for state in (PRESS, RELEASE):
+            self.m.call(self.fn["3padEhh"], p, state, max_insns=50_000_000)
         self.update()
 
     def key(self, state: int) -> None:
@@ -883,22 +891,22 @@ def test_buttons(axf: Path) -> None:
           str(files))
     u.button(4)
     asked = popups[-1:]
-    u.button(6)                             # No
+    u.button(6)                             # Cancel
     delete_key()
-    check(asked == [("Do you want to delete file:", "A rhythm")] and popups[-1:] == asked and len(popups) == 2,
+    check(asked == [("Do you want to delete file:", '"A rhythm"?')] and popups[-1:] == asked and len(popups) == 2,
           "(p) Delete and the Delete key ask about the list that's shown, the rhythms", str(popups))
     delete_key()
     check(len(popups) == 2, "(p) the Delete key does nothing while the question is on screen", str(popups))
-    u.button(7)                             # Yes
+    u.button(7)                             # Delete
     u.update()
     files = sorted(p for p in sd.files if p.startswith(LIB))
     check(files == [f"{LIB}/Chords/Some chords.afc"] and column() == 0,
-          "(p) Yes deletes the rhythm, the progression stays, and so does the frame", f"{files}, column {column()}")
+          "(p) Delete deletes the rhythm, the progression stays, and so does the frame", f"{files}, column {column()}")
     delete_key()
     check(len(popups) == 2, "(p) with the list empty, the Delete key does nothing", str(popups))
     u.jog(-1)                               # Show: Chords
     delete_key()
-    check(popups[-1] == ("Do you want to delete file:", "Some chords"), "(p) back on Chords, it asks about them",
+    check(popups[-1] == ("Do you want to delete file:", '"Some chords"?'), "(p) back on Chords, it asks about them",
           str(popups[-1:]))
     u.button(6)
 
@@ -931,8 +939,17 @@ def test_buttons(axf: Path) -> None:
     to_page(LIBRARY)
     u.button(2)                             # gone from the card since it was listed
     u.update()
-    check(u.messages[-1:] == ["Couldn't load"] and bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE)) == mine,
-          "(p) a file that's gone says Couldn't load, and the chords stay", str(u.messages))
+    check(u.messages[-1:] == ["Load failed"] and bytes(m.read(settings + CHORD_AT, 8 * CHORD_SIZE)) == mine,
+          "(p) a file that's gone says Load failed, and the chords stay", str(u.messages))
+    listed = sorted(sd.files)
+    sd.full = True
+    u.button(3)
+    typed("No room")
+    u.button(7)
+    u.update()
+    sd.full = False
+    check(u.messages[-1:] == ["Save failed"] and sorted(sd.files) == listed, "(p) a card with no room says Save failed, "
+          "and no part of the file stays", f"{u.messages}, {sorted(set(sd.files) - set(listed))}")
 
     # (q) names: every character CE's keyboard types, and a name the card already has
     sd.files = AnyCase(sd.files)
@@ -1173,16 +1190,19 @@ def test_pads(u: Ui, own, to_page, value, column, delete_key) -> None:
         for pad in range(47, -1, -1):
             was = value(c)
             u.pad(pad)
-            if value(c) != (want[pad] if pad < len(want) else was):
-                bad.append(f"page {p} column {c} pad {pad}: {value(c)}, want {want[pad] if pad < len(want) else was}")
+            at = pad + ((p, c) == (RHYTHM, 4))      # Instrument's first pad is the first after Default, as in CE's popup
+            if value(c) != (want[at] if at < len(want) else was):
+                bad.append(f"page {p} column {c} pad {pad}: {value(c)}, want {want[at] if at < len(want) else was}")
     check(not bad, "(r) a pad picks the row in its place, and nothing past a list's end", "; ".join(bad[:5]))
 
     to_page(KEY)
     select(0)
     u.pad(u.pads.index(50))
     d4 = m.r8(settings)
+    u.previews.clear()
     u.pad(u.pads.index(48))
     check((d4, m.r8(settings)) == (50, 48), "(r) on Root a pad is the root", f"{d4}, {m.r8(settings)}")
+    check([p[2] if p else p for p in u.previews] == [48, None], "(r) and asks for its note, until it's let go", str(u.previews))
     ends = []
     for c in (3, 4):
         select(c)
@@ -1191,7 +1211,7 @@ def test_pads(u: Ui, own, to_page, value, column, delete_key) -> None:
             u.pad(pad)
             seen.append(value(c))
         ends.append((seen[0], seen[23], seen[-1], sorted(seen, key=seen.index) == seen))
-    check(ends == [("5%", "55%", "Hold", True), ("Inst", "49", "100", True)],
+    check(ends == [("5 %", "55 %", "Hold", True), ("Inst", "49", "100", True)],
           "(r) Gate and Velocity go from their least on the first pad to their most on the last", str(ends))
     select(3)
     u.jog(-1000)
@@ -1286,18 +1306,25 @@ def test_held(u: Ui, own, to_page, value, column, delete_key) -> None:
         check(not short and is_open() and column() == c and u.held_list[0] == ("show", title),
               f"(s) holding {who} 180 ms opens the {title} list", f"{u.held_list}, column {column()}")
         u.jog(-1000)
-        u.jog(3)
-        third = value(c)
+        u.jog(5)
+        fifth = value(c)
         u.pad(1)
         first = value(c)
         m.call(u.fn["5arrowEaa"], 0, 0xFFFFFFFF)        # Down: the next row
         u.update()
         down = value(c)
-        m.call(u.fn["5arrowEaa"], 1, 0)                 # Right: nothing, the list has one column
+        row = lambda: [x for x in u.held_list if x[0] == "value"][-1][1]  # noqa: E731
+        second = 2 if c == 0 else 3                     # Instrument's second pad is its third row: Default has none
+        check(len({fifth, first, down}) == 3 and column() == c and is_open() and row() == second,
+              "(s) the jog, a pad and Down pick in it", f"{fifth}, {first}, {down}, {u.held_list[-3:]}")
+        u.right()                                       # 12 rows on, as in CE's Instrument and Fx popups
+        on = row()
+        u.left()
+        check((on, row()) == ((12, 0) if c == 0 else (15, 3)) and column() == c and is_open(),
+              "(s) Right goes 12 rows down it, to its end, and Left 12 up", f"{on}, {row()}")
+        u.pad(1)
+        m.call(u.fn["5arrowEaa"], 0, 0xFFFFFFFF)
         u.update()
-        check(len({third, first, down}) == 3 and column() == c and is_open()
-              and [x for x in u.held_list if x[0] == "value"][-1] == ("value", 2),
-              "(s) the jog, a pad and Down pick in it", f"{third}, {first}, {down}, {u.held_list[-3:]}")
         page = m.r8(own["page"])
         for other in (1, 5, 6, 7):
             u.button(other)
@@ -1327,14 +1354,14 @@ def test_held(u: Ui, own, to_page, value, column, delete_key) -> None:
         u.jog(-1000)
         del was
 
-    # a pad in the instrument list is the list's row, whatever the number of the instrument
-    for pad, want in ((0, 0), (1, 1 + 64), (3, 1 + 66), (4, 1), (9, 6)):
+    # a pad in the instrument list is the list's row after Default, whatever the number of the instrument
+    for pad, want in ((0, 1 + 64), (2, 1 + 66), (3, 1), (8, 6)):
         press(INSTRUMENT_KEY)
         u.wait(200)
         u.pad(pad)
         let_go(INSTRUMENT_KEY)
-        check(instrument() == want, f"(s) the instrument list's row {pad} is Settings' {want}", str(instrument()))
-    u.pad(0)
+        check(instrument() == want, f"(s) the instrument list's pad {pad} is Settings' {want}", str(instrument()))
+    u.jog(-1000)
 
     # every way it can end with the button still down: nothing of it stays, and the late release does nothing
     def after(name: str, buttons_back: bool = True) -> None:

@@ -238,9 +238,13 @@ def jobs_for(args, projects):
         jobs.append(Job("slicethru", e / "test_slicethru.py", mods, ref, args.project,
                         inputs=[mods, ref, Path(args.project)]))
         # Arp Fill's pages as CE's display code draws them, after the Pattern screen was left once: the
-        # labels' values, its own control, every page saved as a picture (screen_rig.py)
-        jobs.append(Job("arpfill screen", e / "test_arpfill_screen.py", mods, args.project,
-                        inputs=[mods, Path(args.project)]))
+        # labels' values, its own control, every page saved as a picture (screen_rig.py). In parts that each
+        # boot: the walk through the pages; the pads, names, numbers, a MIDI track and the themes; the frames' size;
+        # and every theme on CE's card
+        for part, which in (("", "pages"), (" pads", "names,pads,numbers,midi,themes"), (" frames", "fullest"),
+                            (" themes", "card")):
+            jobs.append(Job(f"arpfill screen{part}", e / "test_arpfill_screen.py", mods, args.project, "--parts", which,
+                            inputs=[mods, Path(args.project)]))
         # every button and three pads on each of Arp Fill's pages, and with a question, the note list or a held
         # list up, tapped, held and with Shift, then MIDI, saves,
         # pattern switches and the card with it open: the diag13 unit run opened CE's Fill over it
@@ -248,8 +252,9 @@ def jobs_for(args, projects):
                         "--states", "stopped", "--events", inputs=[mods, Path(args.project)]))
         jobs.append(Job("arpfill keys 2", e / "test_arpfill_keys.py", mods, args.project, "--pages", "4,5,6,7,8,9,10,14",
                         "--states", "stopped", inputs=[mods, Path(args.project)]))
-        jobs.append(Job("arpfill keys playing", e / "test_arpfill_keys.py", mods, args.project, "--states", "playing",
-                        "--how", "hold", inputs=[mods, Path(args.project)]))
+        for part, which in (("", "0,1,2,3"), (" 2", "4,5,6,7"), (" 3", "8,9,10,11"), (" 4", "12,13,14")):
+            jobs.append(Job(f"arpfill keys playing{part}", e / "test_arpfill_keys.py", mods, args.project, "--pages", which,
+                            "--states", "playing", "--how", "hold", inputs=[mods, Path(args.project)]))
         # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
         # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
         # The same for every generator that puts parts on an engine's Init patch without patch files:

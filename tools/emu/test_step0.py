@@ -239,6 +239,7 @@ class FakeSd:
         self.next_handle = 0x100
         self.unexpected: list[str] = []
         self.calls: list[str] = []
+        self.full = False                    # a card with no room: every write fails
         # listDirContents' name filter is a std::function, which a stub can't call: the firmware's
         # filter for each folder listed, in Python (Synth FX lists only .ptsfx files, Master FX only
         # .ptmfx: mods.cpp's ModsFileIo::list); others keep all
@@ -331,6 +332,8 @@ class FakeSd:
         return len(data)
 
     def write_file(self):
+        if self.full:
+            return 0
         data, n, h = self.m.arg(1), self.m.arg(2), self.m.arg(3)
         path = self.handles[h][0]
         self.files[path] += self.m.read(data, n)
