@@ -1,7 +1,7 @@
 # Arp Fill's screen against CE's: an audit
 
 Status (2026-12-23): the fixes are built, as section 9's mockups show them, for Arp Fill 1.3. They passed the full release
-tests and every step on the unit (sections 6 and 10); 1.3 isn't merged into `modular` yet. Sections 1 to 6 describe Arp Fill 1.2 as released
+tests and every step on the unit (sections 6 and 10) and are released as `arpfill-1.3`. Sections 1 to 6 describe Arp Fill 1.2 as released
 (`arpfill-1.2`, `modular` at 85892f7), and their line numbers are 1.2's. The question asked: does everything Arp Fill shares with CE's own screens follow CE's rules,
 so that it looks and works as if it came with CE?
 
