@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_trtot_test_projects as projects  # noqa: E402
 import test_arpfill_keys as ak  # noqa: E402
 from test_arpfill_keys import KEYS, PADS, Snapshot, same_picture  # noqa: E402
-from test_arpfill_screen import BORDER_BLUE, BORDER_EDGES, labels  # noqa: E402
+from test_arpfill_screen import BORDER, BORDER_EDGES, labels  # noqa: E402
 from test_trtot_screen import BEAT, BUTTON, DELETE, INSTRUMENT, KIT, LIBRARY, NOTE, PATTERN, REC, SHIFT, SONG, STEPS, \
     TITLES, FX1, TrUi  # noqa: E402
 
@@ -178,11 +178,11 @@ class Case:
             frame = k.u.r.shoot()
             if shots:
                 frame.save(shots / f"{name.replace(', ', '_').replace(' ', '_').replace('+', '')}.png")
-            module, blue = k.module(), sum(frame.count_color(BORDER_BLUE, e) for e in BORDER_EDGES)
+            module, border = k.module(), sum(frame.count_color(BORDER, e) for e in BORDER_EDGES)
             check(bool(opened) == (fill == 3) and fill in (0, 3) and not (opened and module != "patternEditor"),
                   f"{name}: TR T0T's flag and CE's fillState agree", f"opened {opened}, fillState {fill}, on {module}")
             check(step == 0, f"{name}: no step popup is left open", str(step))
-            check(blue == 0, f"{name}: no blue border (that's Arp Fill's Pattern page)", str(blue))
+            check(border == 0, f"{name}: no cyan border (that's Arp Fill's Pattern page)", str(border))
             now = k.pattern()
             if opened:
                 page, dialog = m.r8(k.page), m.r8(k.dialog)

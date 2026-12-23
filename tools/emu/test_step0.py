@@ -342,9 +342,9 @@ class FakeSd:
         return len(data)
 
     def write_file(self):
-        data, n, h = self.m.arg(1), self.m.arg(2), self.m.arg(3)
         if self.full:
             return 0
+        data, n, h = self.m.arg(1), self.m.arg(2), self.m.arg(3)
         path = self.handles[h][0]
         self.files[path] += self.m.read(data, n)
         return n

@@ -1991,6 +1991,10 @@ memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the us
   Seed for Random ([ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md), from the comparison in
   [ARPFILL_CAKEARP_COMPARISON.md](ARPFILL_CAKEARP_COMPARISON.md)). Every step passed on the unit: slowest audio
   block 27 %, none over time.
+- **1.3 (2026-12-23):** screens and pads that follow CE's: the theme's colors, pads lit as CE's and playing their note
+  while stopped on Root, Notes and Instrument (`Sequencer::previewNote`), CE's own list on Instrument, CE's delete
+  question ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)). Every step passed on the unit: slowest audio block 25 %, none
+  over time. Against 1.2: flash 2,836 B, SDRAM 32 B, DTCM 8 B.
 
 ## 4. Order and why
 

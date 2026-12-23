@@ -1729,8 +1729,9 @@ void Sequencer::stopOpenNoteOnTrack(int track, bool leaveStepOpen)
     }
 }
 
-#if MT_HAS_TRTOT // MT: TR T0T's Kit page plays a row's sound as handleNoteOn plays a live note, so play() and stop()
-// end it with the other open notes (stopAllOpenNotes). Main loop, as CE's pads.
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: a sound heard in Arp Fill (a pad) or TR T0T (a pad, or a row on its Kit page),
+// played as handleNoteOn plays a live note but on a given instrument, so play() and stop() end it with the other open
+// notes (stopAllOpenNotes). Main loop, as CE's pads; only while stopped. The FX plays a sample's slice.
 constexpr int16_t kPreviewSource = -2; // no pad or MIDI note has it
 
 void Sequencer::previewNoteOff()

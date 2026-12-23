@@ -244,9 +244,13 @@ def jobs_for(args, projects):
         jobs.append(Job("slicethru", e / "test_slicethru.py", mods, ref, args.project,
                         inputs=[mods, ref, Path(args.project)]))
         # Arp Fill's pages as CE's display code draws them, after the Pattern screen was left once: the
-        # labels' values, its own control, every page saved as a picture (screen_rig.py)
-        jobs.append(Job("arpfill screen", e / "test_arpfill_screen.py", mods, args.project,
-                        inputs=[mods, Path(args.project)]))
+        # labels' values, its own control, every page saved as a picture (screen_rig.py). In parts that each
+        # boot: the walk through the pages; the pads, names, numbers, a MIDI track and the themes; the frames' size;
+        # and every theme on CE's card
+        for part, which in (("", "pages"), (" pads", "names,pads,numbers,midi,themes"), (" frames", "fullest"),
+                            (" themes", "card")):
+            jobs.append(Job(f"arpfill screen{part}", e / "test_arpfill_screen.py", mods, args.project, "--parts", which,
+                            inputs=[mods, Path(args.project)]))
         # every button and three pads on each of Arp Fill's pages, and with a question, the note list or a held
         # list up, tapped, held and with Shift, then MIDI, saves,
         # pattern switches and the card with it open: the diag13 unit run opened CE's Fill over it
@@ -254,14 +258,15 @@ def jobs_for(args, projects):
                         "--states", "stopped", "--events", inputs=[mods, Path(args.project)]))
         jobs.append(Job("arpfill keys 2", e / "test_arpfill_keys.py", mods, args.project, "--pages", "4,5,6,7,8,9,10,14",
                         "--states", "stopped", inputs=[mods, Path(args.project)]))
-        # the same while playing, held: all 15 places in three parts that run side by side (one took 2 h 15 min)
-        for part, pages in enumerate(("0,1,2,3,4", "5,6,7,8,9", "10,11,12,13,14"), 1):
-            jobs.append(Job(f"arpfill keys playing {part}", e / "test_arpfill_keys.py", mods, args.project, "--pages",
-                            pages, "--states", "playing", "--how", "hold", inputs=[mods, Path(args.project)]))
+        for part, which in (("", "0,1,2,3"), (" 2", "4,5,6,7"), (" 3", "8,9,10,11"), (" 4", "12,13,14")):
+            jobs.append(Job(f"arpfill keys playing{part}", e / "test_arpfill_keys.py", mods, args.project, "--pages", which,
+                            "--states", "playing", "--how", "hold", inputs=[mods, Path(args.project)]))
         # TR T0T's pages as CE's display code draws them, after the Pattern screen was left once, the 4th page of
-        # buttons, the Library on the card and the fullest Steps page against the frame's limit
-        jobs.append(Job("trtot screen", e / "test_trtot_screen.py", mods, args.project,
-                        inputs=[mods, Path(args.project)]))
+        # buttons, the Library on the card and the fullest Steps page against the frame's
+        # limit; and every theme on CE's card. Parts that each boot
+        for part, which in (("", "page4,main"), (" themes", "themes"), (" card", "card")):
+            jobs.append(Job(f"trtot screen{part}", e / "test_trtot_screen.py", mods, args.project, "--parts", which,
+                            inputs=[mods, Path(args.project)]))
         # the Kit page's sound preview while stopped, and Solo and Mute while playing and through Fill and a save
         jobs.append(Job("trtot listen", e / "test_trtot_listen.py", mods, args.project,
                         inputs=[mods, Path(args.project)]))

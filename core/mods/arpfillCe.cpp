@@ -75,7 +75,7 @@ enum Page : uint8_t
 const char* const kPageTitles[kPages] = { " Arp Fill: Key & Timing", " Arp Fill: Chords", " Arp Fill: Edit Chord",
                                           " Arp Fill: Note Order",   " Arp Fill: Rhythm", " Arp Fill: Library",
                                           " Arp Fill: Pattern" };
-constexpr char kStepFxTitle[] = " Arp Fill: Rhythm, step FX";
+constexpr char kStepFxTitle[] = " Arp Fill: Rhythm, step Fx";
 
 enum Item : uint8_t
 {
@@ -175,6 +175,7 @@ int16_t columnX(uint8_t c)
 MT_SDRAM(uint16_t) framePlaces[kColumns][4];
 MT_SDRAM(const uint16_t*) savedPlaces[12];
 uint16_t savedPlacesCount = 0;
+uint8_t savedDots = 0; // CE's pages of buttons, under its More
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
@@ -219,6 +220,10 @@ bool heldOpen = false;
 bool heldWasOn = false; // the frame was there already: a tap is one value on
 uint32_t heldSince = 0;
 
+uint64_t heldPads = 0;      // the pads down, one bit each: CE lights them, and lightPads() keeps them lit
+constexpr uint8_t kNoPad = 255;
+uint8_t soundingPad = kNoPad; // the one whose note plays
+
 // ---- SDRAM: the copy, the steps worked out, the lists' rows ----------------------------------------
 
 MT_SDRAM(Pattern) copy;
@@ -258,6 +263,7 @@ enum Job : uint8_t
 uint8_t job = jobNone;
 bool jobChords = true;
 MT_SDRAM(char) jobName[kNameSize];
+MT_SDRAM(char) questionText[kNameSize + 3]; // the delete question's name, in quotes: the popup keeps the pointer
 // What a save writes, taken when it's asked for: the card may be busy for a while, and the settings may
 // be edited, or another project's, by the time it's free
 constexpr size_t kJobDataSize = kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize;
@@ -271,6 +277,7 @@ MT_SDRAM(const char*) timeRows[kTimes];
 MT_SDRAM(const char*) typeRows[kTypeRows];
 MT_SDRAM(const char*) noteRows[kMaxNotes];
 MT_SDRAM(const char*) instrumentRows[1 + kTotalInstrumentsCount]; // Default, then CE's Instrument popup's order
+uint8_t instrumentCount = 0; // its instruments: fewer on MIDI tracks (midiOnly)
 MT_SDRAM(const char*) chordNumberRows[1 + kMaxChords]; // All, then the chords
 MT_SDRAM(const char*) degreeRows[12];
 MT_SDRAM(char) degreeTexts[12][16];
@@ -484,8 +491,32 @@ void fxValueText(char* out, uint8_t type, uint8_t value, bool aligned)
                                       aligned ? Sequencer::fxValLabelAlign_right : Sequencer::fxValLabelAlign_center);
 }
 
+// Every filled track is a MIDI one, where a sample can't play: CE's Instrument popup lists no samples there
+bool midiOnly()
+{
+    for (uint8_t t = 0; t < kSampleTracks; t++)
+    {
+        if (regions[t].length != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A rhythm step's own instrument here, 0 for Default. A sample on MIDI tracks reads Default, which is what
+// writeStep() writes for it.
+uint8_t stepInstrument(uint8_t step)
+{
+    const uint8_t instrument = settings.instrument[step];
+    return instrument > kTotalInstrumentsCount ||
+               (instrument != 0 && isSampleInstrument(instrument - 1) && midiOnly())
+             ? 0
+             : instrument;
+}
+
 // An instrument's row in the list, which is in the Instrument popup's order (listInstruments: the synths, the
-// samples, MIDI), and back. Both 0 for Default, else 1 + the instrument.
+// samples but on MIDI tracks, MIDI), and back. Both 0 for Default, else 1 + the instrument.
 uint8_t instrumentRow(uint8_t instrument)
 {
     if (instrument == 0 || instrument > kTotalInstrumentsCount)
@@ -493,8 +524,9 @@ uint8_t instrumentRow(uint8_t instrument)
         return 0;
     }
     const uint8_t i = instrument - 1;
+    const uint8_t samples = midiOnly() ? kSampleInstrumentsCount : 0; // the rows left out
     return static_cast<uint8_t>(
-      1 + (i >= SYNTH_INSTRUMENTS_START_IDX ? i - SYNTH_INSTRUMENTS_START_IDX : i + kSynthInstrumentsCount));
+      1 + (i >= SYNTH_INSTRUMENTS_START_IDX ? i - SYNTH_INSTRUMENTS_START_IDX : i - samples + kSynthInstrumentsCount));
 }
 
 uint8_t instrumentAt(uint8_t row)
@@ -504,8 +536,9 @@ uint8_t instrumentAt(uint8_t row)
         return 0;
     }
     const uint8_t i = row - 1;
+    const uint8_t samples = midiOnly() ? kSampleInstrumentsCount : 0;
     return static_cast<uint8_t>(
-      1 + (i < kSynthInstrumentsCount ? i + SYNTH_INSTRUMENTS_START_IDX : i - kSynthInstrumentsCount));
+      1 + (i < kSynthInstrumentsCount ? i + SYNTH_INSTRUMENTS_START_IDX : i - kSynthInstrumentsCount + samples));
 }
 
 // The user's pick, which every later page opens on
@@ -979,8 +1012,10 @@ void buildTextRows()
         typeRows[i] = typeName(typeAt(i));
     }
     instrumentRows[0] = "Default";
-    mtPopups.listInstruments(stepPopupInstr); // CE's names, as its Instrument popup has them
-    for (uint8_t i = 0; i < kTotalInstrumentsCount; i++)
+    // CE's names, as its Instrument popup has them
+    instrumentCount =
+      static_cast<uint8_t>(mtPopups.listInstruments(midiOnly() ? stepPopupOnlySynthAndMidiInstr : stepPopupInstr));
+    for (uint8_t i = 0; i < instrumentCount; i++)
     {
         instrumentRows[1 + i] = interfaceGlobals.ptrIntrumentsNames[i];
     }
@@ -1033,6 +1068,14 @@ const char* chordsText()
 const char* rhythmText()
 {
     return settings.rhythm == kSavedRhythm ? settings.rhythmName : rhythmName(settings.rhythm);
+}
+
+// Gate as its pads count it: 5 % to 100 %, then Hold
+constexpr uint8_t kGateRows = 21;
+
+uint8_t gateRow()
+{
+    return settings.gate == kHold ? kGateRows - 1 : static_cast<uint8_t>(settings.gate / 5 - 1);
 }
 
 uint8_t levelIndex(uint8_t level)
@@ -1120,7 +1163,7 @@ void describe(Item item, uint8_t c, Column& col)
             }
             else
             {
-                snprintf(text, sizeof(valueTexts[c]), "%d%%", settings.gate);
+                snprintf(text, sizeof(valueTexts[c]), "%d %%", settings.gate);
                 col.bar = static_cast<int8_t>(settings.gate);
             }
             break;
@@ -1293,30 +1336,31 @@ void describe(Item item, uint8_t c, Column& col)
             }
             else
             {
-                snprintf(text, sizeof(valueTexts[c]), "%d%%", level);
+                snprintf(text, sizeof(valueTexts[c]), "%d %%", level);
             }
             break;
         }
         case itInstr:
         {
             col.title = "Instrument";
-            const int idx = settings.instrument[stepAt] - 1;
+            const uint8_t instrument = stepInstrument(stepAt);
+            const int idx = instrument - 1;
             if (idx >= MIDI_INSTRUMENTS_START_IDX && idx < SYNTH_INSTRUMENTS_START_IDX)
             {
                 snprintf(text, sizeof(valueTexts[c]), "MIDI %d", idx - MIDI_INSTRUMENTS_START_IDX + 1);
             }
             else
             {
-                col.value = instrumentRows[instrumentRow(settings.instrument[stepAt])];
+                col.value = instrumentRows[instrumentRow(instrument)];
             }
             break;
         }
         case itFx:
-            col.title = "FX";
+            col.title = "Fx";
             col.value = interfaceGlobals.ptrAllFxNamesShort[1 + fxRow(settings.fx[stepAt])]; // after its Random Fx
             break;
         case itFxValue:
-            col.title = "Value";
+            col.title = "Fx Value";
             if (settings.fx[stepAt] == kFxNone)
             {
                 col.value = "--";
@@ -1568,9 +1612,16 @@ bool change(Item item, int16_t delta)
             settings.level[stepAt] = levelFrom(clampTo(levelIndex(settings.level[stepAt]) + delta, 0, 11));
             break;
         case itInstr:
-            settings.instrument[stepAt] = instrumentAt(
-              static_cast<uint8_t>(clampTo(instrumentRow(settings.instrument[stepAt]) + delta, 0, kTotalInstrumentsCount)));
+        {
+            const uint8_t from = instrumentRow(stepInstrument(stepAt));
+            const uint8_t to = static_cast<uint8_t>(clampTo(from + delta, 0, instrumentCount));
+            if (to == from) // a sample that reads Default here stays the step's own
+            {
+                return false;
+            }
+            settings.instrument[stepAt] = instrumentAt(to);
             break;
+        }
         case itFx:
         {
             const uint8_t type = static_cast<uint8_t>(interfaceGlobals.fxNameToId(
@@ -1663,10 +1714,10 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
             noteAt = noteIndex();
             return true;
         }
-        case itGate: // 5% to 100%, then Hold
-            at = settings.gate == kHold ? 20 : settings.gate / 5 - 1;
-            to = (padIndex * 20 + (kPads - 1) / 2) / (kPads - 1);
-            count = 21;
+        case itGate:
+            at = gateRow();
+            to = (padIndex * (kGateRows - 1) + (kPads - 1) / 2) / (kPads - 1);
+            count = kGateRows;
             break;
         case itVelocity:
             at = settings.velocity;
@@ -1693,8 +1744,9 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
             count = 12;
             break;
         case itInstr:
-            at = instrumentRow(settings.instrument[stepAt]);
-            count = 1 + kTotalInstrumentsCount;
+            at = instrumentRow(stepInstrument(stepAt));
+            to = padIndex + 1; // the first pad is the first instrument, as in CE's popup; Default is the jog's
+            count = 1 + instrumentCount;
             break;
         case itFx:
             at = fxRow(settings.fx[stepAt]);
@@ -1731,7 +1783,7 @@ bool atLast(Item item, uint8_t c)
         case itLength: return settings.rhythmLength >= kMaxRhythm;
         case itStep: return stepAt + 1 >= settings.rhythmLength;
         case itLevel: return settings.level[stepAt] == kTie;
-        case itInstr: return instrumentRow(settings.instrument[stepAt]) >= kTotalInstrumentsCount;
+        case itInstr: return instrumentRow(stepInstrument(stepAt)) >= instrumentCount;
         case itFx: return fxRow(settings.fx[stepAt]) + 1 >= kFxRows;
         case itFxValue:
         {
@@ -1791,18 +1843,49 @@ bool press(Item item)
     return true;
 }
 
-// ---- the mod's control: page dots, the chord row, the step row (section 9.2) ---------------------
+// ---- the mod's control: the chord row, the step row, the panels (section 9.2) --------------------
 
-constexpr uint32_t kGrey08 = 0x080808;
-constexpr uint32_t kGrey0A = 0x0A0A0A;
-constexpr uint32_t kGrey22 = 0x222222;
-constexpr uint32_t kGrey33 = 0x333333;
-constexpr uint32_t kGrey57 = 0x575757;
-constexpr uint32_t kGrey77 = 0x777777;
-constexpr uint32_t kGrey90 = 0x909090;
-constexpr uint32_t kWhite = 0xFFFFFF;
-constexpr uint32_t kBlack = 0x000000;
-constexpr uint32_t kBorderBlue = 0x2F9BFF; // the Pattern page's border, the user's choice
+// Every color is the theme's, by the role CE gives it: a bar's for the panels and steps, a list's for the names
+// and notes, the pattern's row numbers' for the numbers. Read when it's drawn.
+const Theme& theme()
+{
+    return display.getTheme();
+}
+
+uint32_t panelColor()
+{
+    return theme().activeBarColors[4];
+}
+
+uint32_t textColor()
+{
+    return theme().activeListColors[5]; // a list's picked row: the card's themes dim its other rows
+}
+
+uint32_t numberColor()
+{
+    return theme().patternTrackerColors[16];
+}
+
+// num/den of the way from one color to another
+uint32_t mixed(uint32_t from, uint32_t to, int32_t num, int32_t den)
+{
+    uint32_t c = 0;
+    for (uint8_t shift = 0; shift < 24; shift += 8)
+    {
+        const int32_t a = from >> shift & 0xFF;
+        const int32_t b = to >> shift & 0xFF;
+        c |= static_cast<uint32_t>(a + (b - a) * num / den) << shift;
+    }
+    return c;
+}
+
+// Ties and rests: between a step's cell and its level, 0x777777 on Original. No role of the theme's shows beside
+// both in every theme, and a tie is as big as a level of 10 %, so its color has to tell them apart.
+uint32_t markColor()
+{
+    return mixed(theme().activeBarColors[3], theme().activeBarColors[0], 45, 100);
+}
 
 // The display list is counted against the frame's 8,172 bytes (CLAUDE.md), so the rectangles go
 // in one RECTS block, between beginRects() and API_END(), with a colour word only where it changes,
@@ -1829,6 +1912,43 @@ void rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
     color(c);
     API_VERTEX2F(x, y);
     API_VERTEX2F(x + w - 1, y + h - 1);
+}
+
+// The fade at a panel's foot, where the theme has one, as CE's lists and bars draw it
+constexpr int16_t kFadeUnder = 2; // it runs on under the panel
+
+void fade(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
+{
+    if (theme().bottomScreenShadow == 0)
+    {
+        return;
+    }
+    constexpr int16_t height = 12;
+    const int16_t top = static_cast<int16_t>(y + h + kFadeUnder - height);
+    API_SAVE_CONTEXT();
+    API_SCISSOR_XY(x, top);
+    API_SCISSOR_SIZE(w, height);
+    API_CMD_GRADIENT(0, top, c, 0, top + height, 0x0);
+    API_RESTORE_CONTEXT();
+}
+
+// Columns first to last as panels: one rectangle and one fade, with the gaps between the columns drawn back
+// over them. A fade takes 112 bytes, and one for each panel wouldn't fit Edit Chord's frame.
+void panels(uint8_t first, uint8_t last, int16_t y, int16_t h)
+{
+    const int16_t w = static_cast<int16_t>(kColumnWidth * (last - first + 1) - 3);
+    beginRects();
+    rect(columnX(first), y, w, h, panelColor());
+    API_END();
+    fade(columnX(first), y, w, h, panelColor());
+    beginRects();
+    for (uint8_t c = first; c < last; c++)
+    {
+        rect(static_cast<int16_t>(columnX(c) + kColumnWidth - 3), y, 3,
+             static_cast<int16_t>(h + (theme().bottomScreenShadow != 0 ? kFadeUnder : 0)),
+             theme().patternFillBgLabelColors[1]);
+    }
+    API_END();
 }
 
 void outline(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
@@ -1881,7 +2001,6 @@ class cArpFillRow : public cDisplayControl
             return;
         }
         lastColor = 0xFFFFFFFF;
-        dots();
         if (showsVisuals())
         {
             covers();
@@ -1900,7 +2019,8 @@ class cArpFillRow : public cDisplayControl
             if (!heldOpen) // the list is over it
             {
                 drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY,
-                         fxView ? "Instrument: Level and Instrument" : "FX1 or FX2: step FX", kGrey77);
+                         fxView ? "Instrument: Level and Instrument" : "Fx 1 or Fx 2: step Fx",
+                         theme().topBarLabelColors[0]);
             }
         }
         else if (page == pagePattern)
@@ -1916,9 +2036,10 @@ class cArpFillRow : public cDisplayControl
         constexpr int16_t x = kColumnWidth * 5 + 14;
         int16_t tones[kMaxNotes];
         const bool full = voicedNotes(chordAt, tones) >= kMaxNotes;
+        const uint32_t c = theme().activeLabelsColors[0];
         drawText(x, kLowerY + 20, kFont14, OPT_CENTERY,
-                 full ? "6 notes: remove one first" : "Pads: add or remove a note", kGrey90);
-        drawText(x, kLowerY + 47, kFont14, OPT_CENTERY, "Delete: remove this note", kGrey90);
+                 full ? "6 notes: remove one first" : "Pads: add or remove a note", c);
+        drawText(x, kLowerY + 47, kFont14, OPT_CENTERY, "Delete: remove this note", c);
     }
 
     // The columns with no list or bar, as CE's Fill covers them. The Library's name list is four wide.
@@ -1926,56 +2047,46 @@ class cArpFillRow : public cDisplayControl
     {
         const int16_t y = lowerLists() ? kLowerY : kListY;
         const int16_t h = lowerLists() ? kLowerH : kListH;
-        beginRects();
         for (uint8_t c = 0; c < 8; c++)
         {
-            if (c >= kColumns || (!isSetting(itemAt(c)) && page != pageLibrary))
+            uint8_t end = c;
+            while (end < 8 && (end >= kColumns || (!isSetting(itemAt(end)) && page != pageLibrary)))
             {
-                rect(columnX(c), y, kColumnWidth - 3, h, kGrey0A);
+                end++;
+            }
+            if (end > c)
+            {
+                panels(c, static_cast<uint8_t>(end - 1), y, h);
+                c = end;
             }
         }
-        API_END();
     }
 
-    void dots()
-    {
-        API_LINE_WIDTH(48); // a 3 pixel radius
-        API_BEGIN(RECTS);
-        for (uint8_t d = 0; d < kPages; d++)
-        {
-            const int16_t cx = static_cast<int16_t>(kColumnWidth * 5 + kColumnWidth / 2 - 39 + 13 * d);
-            color(d == page ? kGrey77 : kGrey22);
-            API_VERTEX2F(cx, 463);
-            API_VERTEX2F(cx, 463);
-        }
-        API_END();
-    }
-
-    // The Pattern page looks like CE's pattern screen: a 3 pixel line round it says it's still Arp Fill's.
+    // The Pattern page looks like CE's pattern screen: a 3 pixel line round it, in the theme's cyan (the user's
+    // choice), says it's still Arp Fill's.
     // It starts under the title bar's line (y 28): CE makes the title bar's controls at boot, so they're
     // drawn after this one, over it. Under it, nothing covers the line (gPatternEdit.cpp).
     void border()
     {
         constexpr int16_t top = 29;
+        const uint32_t c = theme().cyan;
         beginRects();
-        rect(0, top, 800, 3, kBorderBlue);
-        rect(0, 477, 800, 3, kBorderBlue);
-        rect(0, top, 3, 480 - top, kBorderBlue);
-        rect(797, top, 3, 480 - top, kBorderBlue);
+        rect(0, top, 800, 3, c);
+        rect(0, 477, 800, 3, c);
+        rect(0, top, 3, 480 - top, c);
+        rect(797, top, 3, 480 - top, c);
         API_END();
     }
 
     void chordRow()
     {
         constexpr int16_t w = kColumnWidth - 3;
+        panels(0, kMaxChords - 1, kListY, kRowH);
         beginRects();
-        for (uint8_t i = 0; i < kMaxChords; i++)
-        {
-            rect(columnX(i), kListY, w, kRowH, kGrey0A);
-        }
         if (!(page == pageOrder && orderAll) && !(page == pageEdit && editAll))
         {
-            outline(static_cast<int16_t>(columnX(chordAt) + 2), kListY + 2, kColumnWidth - 7, kRowH - 4, kWhite);
+            outline(static_cast<int16_t>(columnX(chordAt) + 2), kListY + 2, kColumnWidth - 7, kRowH - 4,
+                    theme().activeListColors[0]);
         }
         API_END();
 
@@ -1985,9 +2096,9 @@ class cArpFillRow : public cDisplayControl
         {
             const int16_t x = columnX(i);
             snprintf(t, sizeof(t), "%d", i + 1);
-            drawText(x + 8, kListY + 14, kFont12, OPT_CENTERY, t, kGrey57);
+            drawText(x + 8, kListY + 14, kFont12, OPT_CENTERY, t, numberColor());
             snprintf(t, sizeof(t), "%d", settings.chord[i].steps);
-            drawText(x + kColumnWidth - 12, kListY + 14, kFont12, OPT_CENTERY | OPT_RIGHTX, t, kGrey57);
+            drawText(x + kColumnWidth - 12, kListY + 14, kFont12, OPT_CENTERY | OPT_RIGHTX, t, numberColor());
         }
         int16_t voiced[kMaxChords][kMaxNotes]; // as they play: Smooth works from the chord before
         uint8_t counts[kMaxChords] = {};
@@ -1997,7 +2108,7 @@ class cArpFillRow : public cDisplayControl
             const Chord& c = settings.chord[i];
             const int16_t mid = static_cast<int16_t>(columnX(i) + w / 2);
             degreeName(settings.root, settings.scale, c, t, sizeof(t));
-            drawText(mid, kListY + 40, kFont17Bold, OPT_CENTERX | OPT_CENTERY, t, kWhite);
+            drawText(mid, kListY + 40, kFont17Bold, OPT_CENTERX | OPT_CENTERY, t, textColor());
             const int16_t* tones = voiced[i];
             const uint8_t n = counts[i];
             for (uint8_t k = 0; k < n; k++)
@@ -2005,7 +2116,7 @@ class cArpFillRow : public cDisplayControl
                 // 5 or 6 in two columns of 3: a 5th line would be on the order's text
                 const int16_t tx = n <= 4 ? mid : static_cast<int16_t>(k < 3 ? mid - 20 : mid + 20);
                 drawText(tx, static_cast<int16_t>(kListY + 64 + 15 * (n <= 4 ? k : k % 3)), kFont12,
-                         OPT_CENTERX | OPT_CENTERY, noteText(tones[k]), kWhite);
+                         OPT_CENTERX | OPT_CENTERY, noteText(tones[k]), textColor());
             }
         }
         for (uint8_t i = 0; i < settings.chordCount; i++)
@@ -2018,7 +2129,7 @@ class cArpFillRow : public cDisplayControl
                 snprintf(t, sizeof(t), "%s %s", orderName(c.order <= kOrders ? c.order : 0),
                          length ? noteText(notes[startOf(c, length)]) : "");
                 drawText(static_cast<int16_t>(columnX(i) + w / 2), kListY + 126, kFont12,
-                         OPT_CENTERX | OPT_CENTERY, t, kGrey77);
+                         OPT_CENTERX | OPT_CENTERY, t, theme().activeLabelsColors[0]);
             }
         }
     }
@@ -2043,19 +2154,62 @@ class cArpFillRow : public cDisplayControl
         return heldOpen && n % 16 >= 12;
     }
 
-    void stepRow()
+    // A CE bar's left edge on each cell, from black to the cell's color over 8 pixels, in 4 steps: CE's own
+    // gradient would take 112 bytes a cell. The two rows' cells share a strip, and the panel goes back between.
+    static void shade(uint8_t length, uint32_t box)
     {
-        const uint8_t length = settings.rhythmLength;
-        beginRects();
-        rect(1, kListY, 797, kListH, kGrey0A);
-        for (uint8_t pass = 0; pass < 2; pass++) // the cells inside the rhythm, then those past it
+        constexpr uint8_t kSteps = 4;
+        constexpr uint8_t kPerRow = 16;
+        const uint8_t columns = length < kPerRow ? length : kPerRow;
+        for (uint8_t s = 0; s < kSteps; s++)
         {
-            for (uint8_t n = pass ? length : 0; n < (pass ? kMaxRhythm : length); n++)
+            const uint32_t c = mixed(0, box, 2 * s + 1, 2 * kSteps);
+            if (c == box)
+            {
+                continue;
+            }
+            for (uint8_t n = 0; n < columns; n++)
             {
                 if (!hidden(n))
                 {
-                    rect(cellX(n), cellY(n), kCellW - 6, kCellH, pass ? kBlack : kGrey08);
+                    const bool both = n + kPerRow < length;
+                    rect(static_cast<int16_t>(cellX(n) + 2 * s), cellY(n), 2,
+                         static_cast<int16_t>(both ? cellY(n + kPerRow) - cellY(n) + kCellH : kCellH), c);
                 }
+            }
+        }
+        if (length > kPerRow)
+        {
+            rect(cellX(0), cellY(0) + kCellH, cellX(length - kPerRow - 1) - cellX(0) + kCellW - 6, kCellGap, panelColor());
+        }
+    }
+
+    void stepRow()
+    {
+        const uint8_t length = settings.rhythmLength;
+        const uint32_t mark = markColor();
+        beginRects();
+        rect(1, kListY, 797, kListH, panelColor());
+        API_END();
+        fade(1, kListY, 797, kListH, panelColor());
+        beginRects();
+        const uint32_t box = theme().activeBarColors[3];
+        for (uint8_t n = 0; n < length; n++) // the cells inside the rhythm
+        {
+            if (!hidden(n))
+            {
+                rect(cellX(n), cellY(n), kCellW - 6, kCellH, box);
+            }
+        }
+        if (theme().barShadow != 0)
+        {
+            shade(length, box);
+        }
+        for (uint8_t n = length; n < kMaxRhythm; n++) // those past it
+        {
+            if (!hidden(n))
+            {
+                rect(cellX(n), cellY(n), kCellW - 6, kCellH, theme().patternFillBgLabelColors[1]);
             }
         }
         for (uint8_t n = 0; n < length; n++) // the levels
@@ -2064,7 +2218,7 @@ class cArpFillRow : public cDisplayControl
             if (v != kTie && v != kRest && !hidden(n))
             {
                 const int16_t h = static_cast<int16_t>((kCellH - 8) * v / 100);
-                rect(cellX(n) + 4, cellY(n) + kCellH - h - 4, kCellW - 14, h, kWhite);
+                rect(cellX(n) + 4, cellY(n) + kCellH - h - 4, kCellW - 14, h, theme().activeBarColors[0]);
             }
         }
         for (uint8_t n = 0; n < length; n++) // ties and rests
@@ -2076,16 +2230,16 @@ class cArpFillRow : public cDisplayControl
             }
             if (v == kTie) // a gray bar at the foot of its own box, where a rest's dot sits (the user's choice)
             {
-                rect(cellX(n) + 4, cellY(n) + kCellH - 14, kCellW - 14, 10, kGrey57);
+                rect(cellX(n) + 4, cellY(n) + kCellH - 14, kCellW - 14, 10, mark);
             }
             else if (v == kRest)
             {
-                rect(cellX(n) + (kCellW - 6) / 2 - 3, cellY(n) + kCellH - 13, 6, 6, kGrey57);
+                rect(cellX(n) + (kCellW - 6) / 2 - 3, cellY(n) + kCellH - 13, 6, 6, mark);
             }
         }
         if (!hidden(stepAt))
         {
-            outline(cellX(stepAt) - 2, cellY(stepAt) - 2, kCellW - 2, kCellH + 4, display.getTheme().frameColors[0]);
+            outline(cellX(stepAt) - 2, cellY(stepAt) - 2, kCellW - 2, kCellH + 4, theme().frameColors[0]);
         }
         API_END();
 
@@ -2102,13 +2256,13 @@ class cArpFillRow : public cDisplayControl
                 }
                 snprintf(t, sizeof(t), "%d", n + 1);
                 drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 11, kFont12, OPT_CENTERX | OPT_CENTERY, t,
-                         pass ? kGrey33 : kGrey57);
+                         pass ? theme().inactiveLabelsColors[0] : numberColor());
             }
         }
         for (uint8_t n = 0; n < length; n++)
         {
-            const uint8_t instr = settings.instrument[n];
-            if (instr == 0 || instr > kTotalInstrumentsCount || hidden(n))
+            const uint8_t instr = stepInstrument(n);
+            if (instr == 0 || hidden(n))
             {
                 continue;
             }
@@ -2126,7 +2280,7 @@ class cArpFillRow : public cDisplayControl
                 snprintf(t, sizeof(t), "%02d", idx + 1);
             }
             drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 26, kFont12, OPT_CENTERX | OPT_CENTERY, t,
-                     kWhite);
+                     textColor());
         }
         for (uint8_t n = 0; n < length; n++)
         {
@@ -2135,7 +2289,7 @@ class cArpFillRow : public cDisplayControl
                 t[0] = interfaceGlobals.fxNames[fxRow(settings.fx[n])][0]; // "C - Chance": C
                 fxValueText(t + 1, settings.fx[n], settings.fxValue[n], true);
                 drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 41, kFont12, OPT_CENTERX | OPT_CENTERY, t,
-                         kWhite);
+                         textColor());
             }
         }
     }
@@ -2200,9 +2354,23 @@ void lightNote(int16_t note)
     }
 }
 
-// The pads: on Root the root's pads, on Notes the chord's, lit as CE lights a step's note
-// (lightUpPadBoard), and none on a list or a bar, as in CE's Fill. Otherwise CE's light for the note
-// under the cursor stays from before Arp Fill opened. finish() gives the pads back to CE.
+void lightPad(int pad)
+{
+    if (pad >= 0 && pad < kPads)
+    {
+        padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, static_cast<uint8_t>(pad));
+    }
+}
+
+// A value's pad among as many as the pads are spread over, as CE lights Volume (lightUpPadBoard)
+int spreadPad(int value, int most, int lastPad)
+{
+    return (2 * value * lastPad + most) / (2 * most);
+}
+
+// The pads show what they'd set, as CE's columns and popups light theirs (lightUpPadBoard, lightUpPads): a
+// note's pads on Root and Notes, or the value's. None on the pages' lists, as in CE's Fill. The pads held down
+// stay lit. finish() gives the pads back to CE.
 void lightPads()
 {
     padsBacklight.clearGlobalPads(1, 1, 0);
@@ -2210,19 +2378,46 @@ void lightPads()
     {
         return;
     }
-    const Item item = itemAt(column);
-    if (item == itRoot)
+    for (uint8_t i = 0; i < kPads; i++)
     {
-        lightNote(settings.root);
-    }
-    else if (item == itNotes)
-    {
-        int16_t tones[kMaxNotes];
-        const uint8_t n = voicedNotes(chordAt, tones);
-        for (uint8_t i = 0; i < n; i++)
+        if (heldPads >> i & 1)
         {
-            lightNote(tones[i]);
+            padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, i);
         }
+    }
+    switch (itemAt(column))
+    {
+        case itRoot: lightNote(settings.root); break;
+        case itNotes:
+        {
+            int16_t tones[kMaxNotes];
+            const uint8_t n = voicedNotes(chordAt, tones);
+            for (uint8_t i = 0; i < n; i++)
+            {
+                lightNote(tones[i]);
+            }
+            break;
+        }
+        case itGate: lightPad(spreadPad(gateRow(), kGateRows - 1, kPads - 1)); break;
+        case itVelocity: lightPad(spreadPad(settings.velocity, 100, kPads - 1)); break;
+        case itLength: lightPad(settings.rhythmLength - 1); break;
+        case itStep: lightPad(stepAt); break;
+        case itLevel: lightPad(levelIndex(settings.level[stepAt])); break;
+        case itInstr: lightPad(instrumentRow(stepInstrument(stepAt)) - 1); break; // none on Default
+        case itFx: lightPad(fxRow(settings.fx[stepAt])); break;
+        case itFxValue:
+        {
+            uint8_t min = 0;
+            uint8_t max = 0;
+            if (fxRange(settings.fx[stepAt], min, max) && max > min && settings.fxValue[stepAt] >= min &&
+                settings.fxValue[stepAt] <= max)
+            {
+                const int range = max - min;
+                lightPad(spreadPad(settings.fxValue[stepAt] - min, range, range < kPads - 1 ? range : kPads - 1));
+            }
+            break;
+        }
+        default: break;
     }
 }
 
@@ -2285,9 +2480,8 @@ void showPage()
         {
             fy = kLabelY;
             fh = kLabelH;
-            fw = kColumnWidth - 1;
         }
-        framePlaces[c][0] = static_cast<uint16_t>(page == pagePattern || page == pageRhythm ? kColumnWidth * c : x);
+        framePlaces[c][0] = static_cast<uint16_t>(x);
         framePlaces[c][1] = static_cast<uint16_t>(fy);
         framePlaces[c][2] = static_cast<uint16_t>(fw);
         framePlaces[c][3] = static_cast<uint16_t>(fh);
@@ -2323,9 +2517,15 @@ void showPage()
     display.setControlText2(e.label[6], "");
     display.setControlText(e.label[7], "Fill");
     display.setControlText2(e.label[7], "");
+    // CE's dots under More, as its Pattern screen's three pages have them (showActionButtonPage1Labels)
+    e.labelDataMore.dotIndicator.count = kPages;
+    e.labelDataMore.dotIndicator.current = page;
+    display.setControlData(e.label[5], &e.labelDataMore);
+    display.setAddControlStyle(e.label[5], controlStyleSpecialFx2);
+    display.setControlValue(e.label[5], 1); // More on the first of two lines, over the dots
     for (uint8_t c = 5; c < 8; c++)
     {
-        display.setControlColors(e.label[c], display.getTheme().activeLabelsColors);
+        display.setControlColors(e.label[c], c == 5 ? theme().moreButtonColors : theme().activeLabelsColors);
         display.refreshControl(e.label[c]);
     }
 
@@ -2374,6 +2574,55 @@ void showPage()
 
 void finish(bool keep, bool restartScreen);
 void bindButtons();
+
+// ---- a pad's note -------------------------------------------------------------------------------
+
+// The pad on Root, Notes or Instrument, as CE's pads sound in those columns and in its Instrument popup: on the
+// first filled track, only while stopped (previewNote), until it's let go.
+void playPad(uint8_t padIndex)
+{
+    uint8_t track = 0;
+    while (track < kAllTracks - 1 && regions[track].length == 0)
+    {
+        track++;
+    }
+    int note = settings.root;
+    uint8_t instrument = regions[track].instrument;
+    const Item item = itemAt(column);
+    if (item == itRoot || item == itNotes)
+    {
+        note = mtPadBoard.getNoteFromPad(static_cast<int8_t>(padIndex));
+    }
+    else if (item == itInstr && padIndex < instrumentCount)
+    {
+        instrument = static_cast<uint8_t>(instrumentAt(static_cast<uint8_t>(padIndex + 1)) - 1);
+    }
+    else
+    {
+        return;
+    }
+    if (note >= 0 && note <= 127)
+    {
+        sequencer.previewNote(track, instrument, static_cast<uint8_t>(note));
+        soundingPad = padIndex;
+    }
+}
+
+void stopPad()
+{
+    if (soundingPad != kNoPad)
+    {
+        sequencer.previewNoteOff();
+        soundingPad = kNoPad;
+    }
+}
+
+// Before something else takes the pads: their releases may not come here
+void dropPads()
+{
+    stopPad();
+    heldPads = 0;
+}
 
 // ---- Save and Delete: CE's name keyboard and confirm popup (8.4) -------------------------------
 
@@ -2438,6 +2687,7 @@ void bindDialog()
 void showKeyboard(const char* name)
 {
     cPatternEditor& e = editor();
+    dropPads(); // the keyboard takes their releases (functPads)
     dialog = dialogName;
     nameEntered = false;
     hidePage();
@@ -2447,15 +2697,22 @@ void showKeyboard(const char* name)
     bindDialog();
 }
 
-// CE's confirm, as its overwrite and delete questions look: the popup, No and Yes.
-void showConfirm(const char* text1, const char* text2)
+// CE's confirm: the popup and two buttons, lit where CE lights them (showDeleteModLastWindow).
+void showConfirm(const char* text1, const char* text2, const char* no, const char* yes, bool lit)
 {
     cPatternEditor& e = editor();
+    dropPads();
     for (uint8_t i = 0; i < 8; i++)
     {
-        display.setControlText(e.label[i], i == 6 ? "No" : i == 7 ? "Yes" : "");
+        display.setControlText(e.label[i], i == 6 ? no : i == 7 ? yes : "");
         display.setControlText2(e.label[i], "");
         display.setControlValue(e.label[i], 0);
+        display.setRemoveControlStyle(e.label[i], controlStyleSpecialFx2); // More's dots
+        if (lit && i >= 6)
+        {
+            display.setControlColors(e.label[i], theme().highlightedButtonLabelsColors);
+            display.setAddControlStyle(e.label[i], controlStyleBackground);
+        }
         display.refreshControl(e.label[i]);
     }
     display.setControlValue(e.bgLabel, 255);
@@ -2523,7 +2780,7 @@ void checkName()
     {
         e.keyboardManager.deactivateKeyboard();
         dialog = dialogOverwrite;
-        showConfirm("This name already exists.", "Do you want to overwrite it?");
+        showConfirm("This name already exists.", "Do you want to overwrite it?", "No", "Yes", false);
         return;
     }
     queueJob(jobSave, dialogChords, jobName);
@@ -2536,7 +2793,8 @@ void askDelete()
     const uint8_t at = dialogChords ? libraryChord : libraryRhythm;
     snprintf(jobName, sizeof(jobName), "%s", dialogChords ? savedChords[at] : savedRhythms[at]);
     dialog = dialogDelete;
-    showConfirm("Do you want to delete file:", jobName);
+    snprintf(questionText, sizeof(questionText), "\"%s\"?", jobName);
+    showConfirm("Do you want to delete file:", questionText, "Cancel", "Delete", true);
 }
 
 void confirmNo()
@@ -2579,7 +2837,7 @@ void runJob()
     readLibrary();
     if (!done)
     {
-        mtPopups.show(0, "Couldn't save");
+        mtPopups.show(0, "Save failed");
         return;
     }
     uint8_t now[kJobDataSize];
@@ -2628,7 +2886,7 @@ int16_t heldRow()
     {
         case itRhythm: return rhythmAt();
         case itFx: return fxRow(settings.fx[stepAt]);
-        default: return instrumentRow(settings.instrument[stepAt]);
+        default: return instrumentRow(stepInstrument(stepAt));
     }
 }
 
@@ -2637,7 +2895,7 @@ void openHeld()
     heldOpen = true;
     const Item item = itemAt(column);
     const char* title = "  Instruments";
-    heldList->length = 1 + kTotalInstrumentsCount;
+    heldList->length = static_cast<uint16_t>(1 + instrumentCount);
     heldList->linesCount = 14; // as CE's Instrument popup; its Fx one has 15
     heldList->data = const_cast<char**>(instrumentRows);
     if (item == itRhythm)
@@ -2801,6 +3059,7 @@ void restoreControls()
         e.frameData.places[i] = savedPlaces[i];
     }
     e.frameData.placesCount = savedPlacesCount;
+    e.labelDataMore.dotIndicator.count = savedDots;
     if (rowControl >= 0)
     {
         display.setControlHide(rowControl);
@@ -2814,6 +3073,7 @@ void finish(bool keep, bool restartScreen)
     {
         return;
     }
+    dropPads();
     const bool here = onItsPattern(); // if not, its pattern is gone from the screen: only Cancel's part
     keep = keep && here;
     dropHeld();
@@ -2933,6 +3193,8 @@ void open()
     pickColumn(0);
     heldBy = kNotHeld;
     heldOpen = false;
+    heldPads = 0;
+    soundingPad = kNoPad;
     chordAt = 0;
     orderAll = true;
     editAll = false;
@@ -2953,6 +3215,7 @@ void open()
     buildPickRows();
     buildTextRows();
 
+    savedDots = static_cast<uint8_t>(e.labelDataMore.dotIndicator.count);
     savedPlacesCount = e.frameData.placesCount;
     for (uint16_t i = 0; i < 12; i++)
     {
@@ -2984,7 +3247,12 @@ void jog(int16_t value)
         return;
     }
     heldWasOn = false; // turned while a button is held: its release changes nothing more
-    if (change(itemAt(column), value))
+    const Item item = itemAt(column);
+    if (item == itRoot && editor().buttons->isButtonPressed(interfaceButtonShift))
+    {
+        value = static_cast<int16_t>(value * 12); // octaves, as Shift and the jog on a note (changeSelectionNote)
+    }
+    if (change(item, value))
     {
         rewritePending = true;
     }
@@ -3010,6 +3278,7 @@ void arrow(int8_t x, int8_t y)
     {
         if (heldOpen)
         {
+            jog(static_cast<int16_t>(x * 12)); // as in CE's Instrument and Fx popups (changeStepPopupValue)
             return;
         }
         heldBy = kNotHeld; // a held button's list is its own column's
@@ -3080,17 +3349,32 @@ void deleteKey()
     }
 }
 
-void pad(uint8_t padIndex)
+void pad(uint8_t padIndex, uint8_t state)
 {
-    if (!opened || dialog != dialogNone)
+    if (!opened || padIndex >= kPads)
     {
         return;
     }
+    if (state == buttonRelease) // CE has put its light out (functPads)
+    {
+        heldPads &= ~(uint64_t(1) << padIndex);
+        if (padIndex == soundingPad)
+        {
+            stopPad();
+        }
+        return;
+    }
+    if (dialog != dialogNone)
+    {
+        return;
+    }
+    heldPads |= uint64_t(1) << padIndex;
     heldWasOn = false; // as jog()
     if (changeByPad(column, padIndex))
     {
         rewritePending = true;
     }
+    playPad(padIndex);
     redrawPending = true;
 }
 
@@ -3233,7 +3517,7 @@ void update(bool cardLent)
                 }
                 else
                 {
-                    mtPopups.show(0, "Couldn't load");
+                    mtPopups.show(0, "Load failed");
                     dropHeld(); // a row goes
                     dropSaved(chords, static_cast<uint8_t>(index));
                 }
