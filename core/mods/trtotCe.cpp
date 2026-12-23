@@ -90,6 +90,8 @@ enum Item : uint8_t
     itBeat,
     itSpeed,
     itLayout,
+    itBeatLength, // the Beat page's: the whole beat's Length, and which 16 steps the preview shows
+    itPreview,
     itRow, // the Steps page's
     itLength,
     itVelocity,
@@ -110,7 +112,7 @@ enum Item : uint8_t
 constexpr uint8_t kColumns = 5;
 constexpr uint8_t kPads = 48;
 constexpr Item kItems[kPages][kColumns] = {
-    { itBeat, itSpeed, itLayout, itNone, itNone },
+    { itBeat, itSpeed, itLayout, itBeatLength, itPreview },
     { itRow, itLength, itVelocity, itFx1, itFx2 },
     { itKitRow, itName, itInstr, itSound, itTrack },
     { itShow, itLibName, itLoad, itSave, itLibDelete },
@@ -169,11 +171,14 @@ uint8_t column = 0;          // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;    // the one the user picked, kept past a page where it's a button
 uint8_t rowAt = 0;           // the Steps page's cursor: row and step
 uint8_t stepAt = 0;
+bool allRows = false;        // the cursor on All, above row 1 (rowAt is 0 then): Length is the whole beat's
+uint8_t previewPage = 0;     // the Beat page's preview: its 16 steps
+uint8_t ownLengths[kRows];   // each row's own Length while TR T0T is open (setBeatLength)
 uint8_t firstRow = 0;        // the first of the four rows shown
 uint8_t kitAt = 1;           // the Kit page's row: 0 All, 1-8
 bool accentView = false;     // the Kit page's Instrument and Sound set the accent sound
 uint8_t soloRows = 0;        // the rows heard alone (bit r), none: every row. Only for listening: Fill writes them all
-bool shiftShown = false;     // the Steps page shows Shift's buttons: Solo and Mute
+bool shiftShown = false;     // the Steps and Beat pages show Shift's buttons: Solo, Mute, Duplicate
 bool playShown = false;      // the Kit page's hint is the playing one
 uint32_t heardSound = 0;     // the Kit page's sound as update() last saw it (soundNow)
 uint32_t hearSince = 0;
@@ -211,7 +216,8 @@ constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
 constexpr uint8_t kFx1Key = 9;
 constexpr uint8_t kFx2Key = 10;
 constexpr uint8_t kRowColumn = 0; // the Steps page's: Solo with Shift
-constexpr uint8_t kLengthColumn = 1; // and Mute
+constexpr uint8_t kLengthColumn = 1; // and Mute; Duplicate on All
+constexpr uint8_t kBeatLengthColumn = 3; // the Beat page's: Duplicate with Shift
 constexpr uint8_t kFx1Column = 3;
 constexpr uint8_t kFx2Column = 4;
 constexpr uint8_t kInstrColumn = 2;
@@ -326,6 +332,13 @@ const char* stepText(char* out, size_t size, int step)
     return lengthText(out, size, step + 1);
 }
 
+// 16 steps of a beat: "17-32"
+const char* pageText(char* out, size_t size, int p)
+{
+    snprintf(out, size, "%d-%d", p * 16 + 1, p * 16 + 16);
+    return out;
+}
+
 const char* noteText(int16_t note)
 {
     return note >= 0 && note <= 127 ? &mtNotes[note][0] : "---";
@@ -354,6 +367,37 @@ uint8_t rowStep()
     return static_cast<uint8_t>(stepAt % length);
 }
 
+// The Steps page's Row: All, then the rows
+uint8_t rowPick()
+{
+    return allRows ? 0 : static_cast<uint8_t>(rowAt + 1);
+}
+
+void pickRow(int to)
+{
+    allRows = to <= 0;
+    rowAt = static_cast<uint8_t>(allRows ? 0 : to - 1);
+}
+
+// The Length that's the whole beat's: the Beat page's, and the Steps page's on All
+bool wholeBeat(Item item)
+{
+    return item == itBeatLength || (item == itLength && allRows);
+}
+
+// While Shift is shown, a column whose label reads something else: Solo, Mute or Duplicate
+bool shiftedLabel(uint8_t c)
+{
+    const Item item = shiftShown && c < kColumns ? kItems[page][c] : itNone;
+    return item == itLength || item == itBeatLength || (item == itRow && !allRows);
+}
+
+// The Steps page's columns for a step: nothing on All
+bool noStep(Item item)
+{
+    return allRows && (item == itVelocity || item == itFx1 || item == itFx2);
+}
+
 // The Steps page's pages of 16, up to the longest row
 uint8_t stepPages()
 {
@@ -364,6 +408,7 @@ void keepCursorShown()
 {
     const uint8_t last = static_cast<uint8_t>(stepPages() * 16 - 1);
     stepAt = stepAt > last ? last : stepAt;
+    previewPage = previewPage > last / 16 ? static_cast<uint8_t>(last / 16) : previewPage;
     if (rowAt < firstRow)
     {
         firstRow = rowAt;
@@ -1132,9 +1177,28 @@ void describe(Item item, uint8_t c, Column& col)
     col.value = text;
     Settings& st = s();
     const Row& kit = st.row[kitRow()];
+    if (noStep(item))
+    {
+        col.title = item == itVelocity ? "Velocity" : item == itFx1 ? "Fx 1" : "Fx 2";
+        col.value = item == itVelocity ? "--" : "----";
+        col.grey = true;
+        return;
+    }
+    if (wholeBeat(item))
+    {
+        col.title = shiftShown ? "Duplicate" : "Length"; // CE's Duplicate Pattern
+        col.value = shiftShown ? "Beat" : lengthText(text, size, longest(st));
+        col.grey = shiftShown && !canDuplicate(st);
+        return;
+    }
     switch (item)
     {
-        case itNone: break;
+        case itNone:
+        case itBeatLength: break;
+        case itPreview:
+            col.title = "Show";
+            pageText(text, size, previewPage);
+            break;
         case itBeat:
             col.title = "Beat";
             col.value = beatText();
@@ -1157,6 +1221,12 @@ void describe(Item item, uint8_t c, Column& col)
             col.at = st.layout;
             break;
         case itRow:
+            if (allRows)
+            {
+                col.title = "Row";
+                col.value = "All";
+                break;
+            }
             col.title = shiftShown ? "Solo" : "Row";
             col.value = shiftShown ? kOnOff[soloRows >> rowAt & 1] : shortName(st.row[rowAt].name);
             break;
@@ -1294,7 +1364,9 @@ void pickBeat(int index)
     {
         loadBeat(s(), static_cast<uint8_t>(index));
         s().beat = static_cast<uint8_t>(index);
+        takeOwnLengths(s(), ownLengths);
         stepAt = 0;
+        previewPage = 0;
         keepCursorShown();
         return;
     }
@@ -1331,7 +1403,7 @@ bool sameAs(const Before& b)
 
 bool editsBeat(Item item)
 {
-    return item == itLength || item == itVelocity || item == itFx1 || item == itFx2;
+    return item == itLength || item == itBeatLength || item == itVelocity || item == itFx1 || item == itFx2;
 }
 
 bool editsKit(Item item)
@@ -1359,6 +1431,10 @@ void setFxType(uint8_t which, uint8_t type)
 bool change(Item item, int16_t delta)
 {
     Settings& st = s();
+    if (noStep(item))
+    {
+        return false;
+    }
     Before before;
     takeBefore(before);
     Row& kit = st.row[kitRow()];
@@ -1378,11 +1454,23 @@ bool change(Item item, int16_t delta)
         case itSpeed: st.speed = static_cast<uint8_t>(clampTo(st.speed + delta, 0, kSpeeds - 1)); break;
         case itLayout: st.layout = static_cast<uint8_t>(clampTo(st.layout + delta, 0, kLayouts - 1)); break;
         case itRow:
-            rowAt = static_cast<uint8_t>(clampTo(rowAt + delta, 0, kRows - 1));
+            pickRow(clampTo(rowPick() + delta, 0, kRows));
             keepCursorShown();
             return false;
+        case itPreview:
+            previewPage = static_cast<uint8_t>(clampTo(previewPage + delta, 0, stepPages() - 1));
+            return false;
         case itLength:
-            st.row[rowAt].length = static_cast<uint8_t>(clampTo(st.row[rowAt].length + delta, 1, kMaxLength));
+        case itBeatLength:
+            if (wholeBeat(item))
+            {
+                setBeatLength(st, ownLengths, static_cast<uint8_t>(clampTo(longest(st) + delta, 1, kMaxLength)));
+            }
+            else
+            {
+                setRowLength(st, ownLengths, rowAt,
+                             static_cast<uint8_t>(clampTo(st.row[rowAt].length + delta, 1, kMaxLength)));
+            }
             keepCursorShown();
             break;
         case itVelocity:
@@ -1515,15 +1603,21 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
     int at = 0;
     int to = padIndex;
     int count = 0;
+    if (noStep(item))
+    {
+        return false;
+    }
     switch (item)
     {
         case itBeat: at = beatAt(); count = 1 + kBeats + savedBeatsCount; break;
         case itSpeed: at = s().speed; count = kSpeeds; break;
         case itLayout: at = s().layout; count = kLayouts; break;
-        case itRow: at = rowAt; count = kRows; break;
+        case itRow: at = rowPick(); count = kRows + 1; break;
+        case itPreview: at = previewPage; count = stepPages(); break;
         case itLength:
+        case itBeatLength:
             // as CE's Length (setActualPatternLength): 4 steps a pad. Those past the longest row do nothing
-            at = s().row[rowAt].length - 1;
+            at = (wholeBeat(item) ? longest(s()) : s().row[rowAt].length) - 1;
             to = mapClamped<int>(padIndex, 0, kPads - 1, 3, 191);
             count = kMaxLength;
             break;
@@ -1603,8 +1697,10 @@ bool atLast(Item item, uint8_t c)
         case itBeat: return beatAt() + 1 >= 1 + kBeats + savedBeatsCount;
         case itSpeed: return s().speed + 1 >= kSpeeds;
         case itLayout: return s().layout + 1 >= kLayouts;
-        case itRow: return rowAt + 1 >= kRows;
-        case itLength: return s().row[rowAt].length >= kMaxLength;
+        case itRow: return rowPick() >= kRows;
+        case itPreview: return previewPage + 1 >= stepPages();
+        case itLength:
+        case itBeatLength: return (wholeBeat(item) ? longest(s()) : s().row[rowAt].length) >= kMaxLength;
         case itVelocity: return velocityValue(s(), rowAt, rowStep()) >= kAccentVelocity;
         case itFx1:
         case itFx2:
@@ -1891,7 +1987,10 @@ class cTrTotView : public cDisplayControl
         {
             case pageBeat:
                 preview();
-                soloHint();
+                if (!soloHint())
+                {
+                    titleHint("Shift+Length: duplicate");
+                }
                 break;
             case pageSteps: steps(); break;
             case pageKit: kitTable(); break;
@@ -1900,17 +1999,26 @@ class cTrTotView : public cDisplayControl
     }
 
   private:
-    // The Beat page: the kit's rows of the picked beat, first 16 steps, and the steps it fills at this Speed
+    // The Beat page: the kit's rows of the beat, the 16 steps Show says, and the steps it fills at this Speed. Past a
+    // row's length its repeats, gray, as on the Steps page
     void preview()
     {
         const Settings& st = s();
         const int16_t x0 = columnX(3);
         constexpr int16_t w = kColumnWidth * 5 - 3;
         constexpr int16_t cell = (w - 60) / 16;
+        const uint8_t pages = stepPages();
+        const int16_t boxX = static_cast<int16_t>(x0 + (pages <= 6 ? 48 : 12)); // 113-128 needs the room
+        const int16_t boxStep = pages <= 4 ? 90 : pages <= 6 ? 72 : 59;
         beginPanel(x0, w);
+        for (uint8_t p = 0; p < pages; p++)
+        {
+            rect(static_cast<int16_t>(boxX + p * boxStep), kListY + 30, boxStep - 4, 16,
+                 p == previewPage ? repeatColor() : cellColor(false));
+        }
         for (uint8_t r = 0; r < kRows; r++)
         {
-            const int16_t y = static_cast<int16_t>(kListY + 40 + r * 40);
+            const int16_t y = previewY(r);
             for (uint8_t i = 0; i < 16; i++)
             {
                 rect(static_cast<int16_t>(x0 + 48 + i * cell), y, cell - 3, 30, cellColor((i / 4) % 2 != 0));
@@ -1918,21 +2026,23 @@ class cTrTotView : public cDisplayControl
         }
         for (uint8_t r = 0; r < kRows; r++)
         {
-            const int16_t y = static_cast<int16_t>(kListY + 40 + r * 40);
-            for (uint8_t i = 0; i < 16 && i < st.row[r].length; i++)
+            const int16_t y = previewY(r);
+            const uint8_t rowLength = st.row[r].length ? st.row[r].length : 1;
+            for (uint8_t i = 0; i < 16; i++)
             {
-                const uint8_t v = st.step[r][i];
+                const uint8_t step = static_cast<uint8_t>(previewPage * 16 + i);
+                const uint8_t v = st.step[r][step % rowLength];
                 if (v != 0 && !(v & kMuted))
                 {
                     const int16_t h = static_cast<int16_t>(26 * v / 100);
                     rect(static_cast<int16_t>(x0 + 48 + i * cell + 2), static_cast<int16_t>(y + 28 - h), cell - 7, h,
-                         hitColor());
+                         step >= rowLength ? repeatColor() : hitColor());
                 }
             }
         }
         API_END();
 
-        drawText(x0 + 12, kListY + 16, kFont17Bold, OPT_CENTERY, beatText(), textColor());
+        drawText(x0 + 12, kListY + 14, kFont17Bold, OPT_CENTERY, beatText(), textColor());
         char t[40];
         const uint8_t length = longest(st);
         static const uint8_t kNum[kSpeeds] = { 1, 2, 4, 4, 8 };
@@ -1950,12 +2060,22 @@ class cTrTotView : public cDisplayControl
         {
             snprintf(t, sizeof(t), "%s steps, filled over %s", n, lengthText(o, sizeof(o), over));
         }
-        drawText(x0 + w - 12, kListY + 16, kFont14, OPT_CENTERY | OPT_RIGHTX, t, smallColor());
+        drawText(x0 + w - 12, kListY + 14, kFont14, OPT_CENTERY | OPT_RIGHTX, t, smallColor());
+        for (uint8_t p = 0; p < pages; p++)
+        {
+            drawText(static_cast<int16_t>(boxX + p * boxStep + (pages <= 6 ? 6 : 2)), kListY + 38, kFont12, OPT_CENTERY,
+                     pageText(t, sizeof(t), p), p == previewPage ? textColor() : numberColor());
+        }
         for (uint8_t r = 0; r < kRows; r++)
         {
-            drawText(x0 + 12, static_cast<int16_t>(kListY + 40 + r * 40 + 15), kFont14Bold, OPT_CENTERY,
+            drawText(x0 + 12, static_cast<int16_t>(previewY(r) + 14), kFont14Bold, OPT_CENTERY,
                      shortName(st.row[r].name), hasHits(st, r) ? textColor() : offColor());
         }
+    }
+
+    static int16_t previewY(uint8_t r)
+    {
+        return static_cast<int16_t>(kListY + 54 + r * 38);
     }
 
     // While rows are soloed, on every page: which. False if none are.
@@ -1974,7 +2094,7 @@ class cTrTotView : public cDisplayControl
                 snprintf(t + n, sizeof(t) - n, " %s", shortName(s().row[r].name));
             }
         }
-        if (page == pageSteps && (soloRows >> rowAt & 1))
+        if (page == pageSteps && !allRows && (soloRows >> rowAt & 1))
         {
             const size_t n = strlen(t);
             snprintf(t + n, sizeof(t) - n, "   Shift+Row: off");
@@ -2008,13 +2128,14 @@ class cTrTotView : public cDisplayControl
         {
             rect(static_cast<int16_t>(kLaneX + p * boxStep), kStripY + 4, boxStep - 4, 16, p == shownPage ? repeatColor() : cellColor(false));
         }
+        rect(4, kStripY + 4, 68, 26, cellColor(!allRows)); // All, above row 1
         // the lanes' cells, each group of 4 shaded, drawn by colour: a colour change costs a word
         for (uint8_t shade = 0; shade < 2; shade++)
         {
             for (uint8_t k = 0; k < 4; k++)
             {
                 const int16_t y = static_cast<int16_t>(kLaneY + k * kLaneH);
-                if ((firstRow + k == rowAt) == (shade == 0) && !(soloRows >> (firstRow + k) & 1))
+                if ((!allRows && firstRow + k == rowAt) == (shade == 0) && !(soloRows >> (firstRow + k) & 1))
                 {
                     rect(4, y, 68, ch, cellColor(shade != 0));
                 }
@@ -2078,7 +2199,11 @@ class cTrTotView : public cDisplayControl
         rect(794, kLaneY, 3, 4 * kLaneH - 6, theme().activeListColors[6]);
         rect(795, static_cast<int16_t>(kLaneY + (4 * kLaneH - 6) * firstRow / kRows), 2, (4 * kLaneH - 6) / 2,
              theme().activeListColors[2]);
-        if (rowAt >= firstRow && rowAt < firstRow + 4 && stepAt % 16 < cells)
+        if (allRows)
+        {
+            outline(3, kStripY + 3, 70, 28, 2, theme().frameColors[0]);
+        }
+        else if (rowAt >= firstRow && rowAt < firstRow + 4 && stepAt % 16 < cells)
         {
             outline(cellX(static_cast<uint8_t>(stepAt % 16)) - 2,
                     static_cast<int16_t>(kLaneY + (rowAt - firstRow) * kLaneH - 2), kCellW + 1, ch + 4, 2,
@@ -2097,6 +2222,8 @@ class cTrTotView : public cDisplayControl
             drawText(static_cast<int16_t>(kLaneX + p * boxStep + 6), kStripY + 12, kFont12, OPT_CENTERY, t,
                      p == shownPage ? textColor() : numberColor());
         }
+        drawText(10, kStripY + 17, kFont14Bold, OPT_CENTERY, "All", allRows ? textColor() : smallColor());
+        drawText(69, kStripY + 17, kFont12, OPT_CENTERY | OPT_RIGHTX, lengthText(t, sizeof(t), longest(st)), smallColor());
         snprintf(t, sizeof(t), "Rows %d-%d of %d", firstRow + 1, firstRow + 4, kRows);
         drawText(792, kStripY + 12, kFont12, OPT_CENTERY | OPT_RIGHTX, t, smallColor());
         for (uint8_t i = 0; i < cells; i++)
@@ -2110,7 +2237,8 @@ class cTrTotView : public cDisplayControl
             const uint8_t r = static_cast<uint8_t>(firstRow + k);
             const int16_t y = static_cast<int16_t>(kLaneY + k * kLaneH);
             drawText(10, y + 16, kFont17Bold, OPT_CENTERY, shortName(st.row[r].name),
-                     soloRows >> r & 1 ? kBlack : silent >> r & 1 ? offColor() : r == rowAt ? textColor() : smallColor());
+                     soloRows >> r & 1 ? kBlack : silent >> r & 1 ? offColor()
+                                                  : !allRows && r == rowAt ? textColor() : smallColor());
         }
         for (uint8_t k = 0; k < 4; k++)
         {
@@ -2163,8 +2291,9 @@ class cTrTotView : public cDisplayControl
         }
         if (!heldOpen && !soloHint()) // the list's title is over it
         {
-            titleHint(shiftShown ? "Solo: only to listen   Mute: left out by Fill"
-                                 : "Note, or Velocity past 100: accent   Shift+Note: mute");
+            titleHint(allRows      ? "Length: the whole beat   Shift+Length: duplicate"
+                      : shiftShown ? "Solo: only to listen   Mute: left out by Fill"
+                                   : "Note, or Velocity past 100: accent   Shift+Note: mute");
         }
     }
 
@@ -2395,9 +2524,11 @@ void lightPads()
             break;
         }
         case itLength: // as CE's Length (lightUpPadBoard)
+        case itBeatLength:
             if (!shiftShown)
             {
-                lightPad(mapClamped<int>(s().row[rowAt].length - 1, 3, 191, 0, kPads - 1));
+                const uint8_t length = wholeBeat(kItems[page][column]) ? longest(s()) : s().row[rowAt].length;
+                lightPad(mapClamped<int>(length - 1, 3, 191, 0, kPads - 1));
             }
             break;
         case itVelocity:
@@ -2476,7 +2607,7 @@ void showPage()
             display.setControlShow(h1);
             display.refreshControl(h1);
         }
-        else if (!listsPage()) // the frame is on the label
+        else if (page != pageLibrary) // the frame is on the label: also the Beat page's columns under the preview
         {
             fy = kLabelY;
             fh = kLabelH;
@@ -2892,7 +3023,7 @@ void openHeld()
     heldList->data = const_cast<char**>(instrumentRows);
     if (item == itFx1 || item == itFx2)
     {
-        if (fxFixed(item == itFx1 ? 0 : 1))
+        if (allRows || fxFixed(item == itFx1 ? 0 : 1))
         {
             heldBy = kNotHeld;
             return;
@@ -2975,9 +3106,33 @@ void buttonPressed(uint8_t button)
         return;
     }
     heldBy = kNotHeld;
-    if (page == pageSteps && button <= kLengthColumn && editor().buttons->isButtonPressed(interfaceButtonShift))
+    static_assert(kItems[pageBeat][kBeatLengthColumn] == itBeatLength, "Length is the Beat page's fourth column");
+    if (((page == pageSteps && button <= kLengthColumn) || (page == pageBeat && button == kBeatLengthColumn)) &&
+        editor().buttons->isButtonPressed(interfaceButtonShift))
     {
-        if (button == kRowColumn)
+        if (allRows && page == pageSteps && button == kRowColumn)
+        {
+            return; // no row to solo
+        }
+        if (wholeBeat(kItems[page][button]))
+        {
+            const uint8_t from = longest(s());
+            if (!duplicateBeat(s(), ownLengths))
+            {
+                return; // its label is gray
+            }
+            s().beat = 0; // Custom
+            if (page == pageBeat) // both pages go to where the copy starts
+            {
+                previewPage = static_cast<uint8_t>(from / 16);
+            }
+            else
+            {
+                stepAt = from;
+            }
+            keepCursorShown();
+        }
+        else if (button == kRowColumn)
         {
             soloRows = static_cast<uint8_t>(soloRows ^ 1u << rowAt);
         }
@@ -3202,8 +3357,11 @@ void open()
     heldBy = kNotHeld;
     heldOpen = false;
     rowAt = 0;
+    allRows = false;
     stepAt = 0;
+    previewPage = 0;
     firstRow = 0;
+    takeOwnLengths(s(), ownLengths);
     kitAt = 1;
     accentView = false;
     soloRows = 0;
@@ -3255,9 +3413,9 @@ void redraw()
 
 void jog(int16_t value)
 {
-    if (!opened || column >= kColumns || dialog != dialogNone || (shiftShown && column <= kLengthColumn))
+    if (!opened || column >= kColumns || dialog != dialogNone || shiftedLabel(column))
     {
-        return; // with Shift the label reads Solo or Mute: nothing unseen changes
+        return; // with Shift the label reads Solo, Mute or Duplicate: nothing unseen changes
     }
     heldWasOn = false; // turned while a button is held: its release changes nothing more
     const Item item = kItems[page][column];
@@ -3302,11 +3460,11 @@ void arrow(int8_t x, int8_t y, bool shift)
         if (x != 0)
         {
             const int last = stepPages() * 16 - 1;
-            stepAt = static_cast<uint8_t>(clampTo(stepAt + x * (shift ? 16 : 1), 0, last));
+            stepAt = static_cast<uint8_t>(clampTo(stepAt + x * (shift || allRows ? 16 : 1), 0, last));
         }
         else
         {
-            rowAt = static_cast<uint8_t>(clampTo(rowAt - y, 0, kRows - 1));
+            pickRow(clampTo(rowPick() - y, 0, kRows)); // Up from row 1: All
         }
         keepCursorShown();
         redrawPending = true;
@@ -3315,6 +3473,12 @@ void arrow(int8_t x, int8_t y, bool shift)
     if (page == pageKit && y != 0) // Up and Down: the row
     {
         kitAt = static_cast<uint8_t>(clampTo(kitAt - y, 0, kRows));
+        redrawPending = true;
+        return;
+    }
+    if (page == pageBeat && x != 0 && shift) // the preview's steps, as the Steps page's
+    {
+        change(itPreview, x);
         redrawPending = true;
         return;
     }
@@ -3333,8 +3497,9 @@ void arrow(int8_t x, int8_t y, bool shift)
         redrawPending = true;
         return;
     }
-    // a list goes down the rows with Down (CE's Fill)
-    jog(static_cast<int16_t>(-y));
+    // a list goes down the rows with Down (CE's Fill); the Beat page's Length and Show go up with Up
+    const Item item = column < kColumns ? kItems[page][column] : itNone;
+    jog(item == itBeatLength || item == itPreview ? y : static_cast<int16_t>(-y));
 }
 
 void deleteKey()
@@ -3356,7 +3521,7 @@ void deleteKey()
     {
         buttonPressed(kColumns - 1);
     }
-    else if (page == pageSteps)
+    else if (page == pageSteps && !allRows)
     {
         clearStep(s(), rowAt, rowStep());
         s().beat = 0;
@@ -3370,6 +3535,10 @@ void noteKey(bool shift)
     if (!opened || dialog != dialogNone || heldOpen)
     {
         return;
+    }
+    if (page == pageSteps && allRows)
+    {
+        return; // no step to set
     }
     if (page == pageSteps)
     {
@@ -3419,7 +3588,7 @@ void pad(uint8_t padIndex, uint8_t state)
     }
     heldPad = padIndex;
     redrawPending = true;
-    if (dialog != dialogNone || (shiftShown && column <= kLengthColumn)) // as jog()
+    if (dialog != dialogNone || shiftedLabel(column)) // as jog()
     {
         return;
     }
@@ -3471,7 +3640,7 @@ void fxKey(uint8_t which, uint8_t state)
     }
     static_assert(kItems[pageSteps][kFx1Column] == itFx1 && kItems[pageSteps][kFx2Column] == itFx2,
                   "FX 1 and FX 2 are the Steps page's last columns");
-    if (state != buttonPress || dialog != dialogNone || heldOpen || page != pageSteps)
+    if (state != buttonPress || dialog != dialogNone || heldOpen || page != pageSteps || allRows)
     {
         return;
     }
@@ -3556,6 +3725,11 @@ void update(bool cardLent)
             {
                 if (readSaved(kits, static_cast<uint8_t>(index)))
                 {
+                    if (!kits)
+                    {
+                        takeOwnLengths(s(), ownLengths);
+                        previewPage = 0;
+                    }
                     stepAt = 0;
                     keepCursorShown();
                     rewritePending = true;
@@ -3575,7 +3749,7 @@ void update(bool cardLent)
         }
     }
     hearKit();
-    const bool shift = page == pageSteps && !heldOpen && editor().buttons->isButtonPressed(interfaceButtonShift);
+    const bool shift = (page == pageSteps || page == pageBeat) && !heldOpen && editor().buttons->isButtonPressed(interfaceButtonShift);
     const bool playing = sequencer.isPlay();
     redrawPending = redrawPending || shift != shiftShown || (page == pageKit && playing != playShown);
     shiftShown = shift;

@@ -32,7 +32,7 @@ import test_arpfill_keys as ak  # noqa: E402
 from test_arpfill_keys import KEYS, PADS, Snapshot, same_picture  # noqa: E402
 from test_arpfill_screen import BORDER, BORDER_EDGES, labels  # noqa: E402
 from test_trtot_screen import BEAT, BUTTON, DELETE, INSTRUMENT, KIT, LIBRARY, NOTE, PATTERN, REC, SHIFT, SONG, STEPS, \
-    TITLES, FX1, TrUi  # noqa: E402
+    TITLES, UP, FX1, TrUi  # noqa: E402
 
 EDIT_MODE, FILL_STATE, ACTION_PAGE = ak.EDIT_MODE, ak.FILL_STATE, ak.ACTION_PAGE
 PLAY, CANCEL, FILL = ak.PLAY, ak.CANCEL, ak.FILL
@@ -40,8 +40,8 @@ DOWN, INSERT = ak.DOWN, ak.INSERT
 TRTOT_BUTTON = 2                         # its button on page 3 in "TT1 PERC", the only mod button on
 PLACES = TITLES + ("the name keyboard", "the delete question", "Kit, the instrument list held",
                    "Kit, the sound list held", "Steps, the Fx list held", "Kit, the accent sound", "Kit, the Row list held",
-                   "Steps, a row soloed and muted")
-PLACE_PAGE = (BEAT, STEPS, KIT, LIBRARY, LIBRARY, LIBRARY, KIT, KIT, STEPS, KIT, KIT, STEPS)
+                   "Steps, a row soloed and muted", "Steps, on All", "Beat, on Length")
+PLACE_PAGE = (BEAT, STEPS, KIT, LIBRARY, LIBRARY, LIBRARY, KIT, KIT, STEPS, KIT, KIT, STEPS, STEPS, BEAT)
 HELD_BY = {6: INSTRUMENT, 7: BUTTON[3], 8: FX1, 10: BUTTON[0]}
 DIALOG_NAME, DIALOG_DELETE = 1, 3        # trtotCe.cpp's Dialog
 
@@ -155,6 +155,14 @@ def enter(k: Keys, place: int) -> None:
         k.tap(BUTTON[0], True)
         k.tap(BUTTON[1], True)
         check("Solo: KD   Shift+Row: off" in u.r.shoot().strings() and u.var("soloRows") == 1, "KD is soloed and muted")
+    elif place == 12:
+        u.press(UP)
+        u.select(1)
+        check("All" in labels(u.r.shoot()) and u.var("allRows") == 1, "the Steps page is on All")
+    elif place == 13:
+        u.select(3)
+        u.jog(16)
+        check(u.var("column") == 3 and "17-32" in u.r.shoot().strings(), "Length is 32")
 
 
 class Case:

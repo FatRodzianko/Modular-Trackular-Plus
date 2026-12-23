@@ -420,7 +420,12 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     print(f"    Steps at its fullest, a row soloed, a list held: {f.bytes} bytes")
     u.let_go(FX1)
     u.press(BUTTON[0], shift=True)
+    for _ in range(8):
+        u.press(UP)
+    f = shot("19d_steps_fullest_all")
+    print(f"    Steps at its fullest, on All: {f.bytes} bytes")
     u.to_page(BEAT)
+    u.press(RIGHT, shift=True)                   # Show's 17-32
     f = shot("20_beat_fullest")
     print(f"    Beat at its fullest: {f.bytes} bytes")
     u.to_page(KIT)
@@ -508,6 +513,215 @@ def numbers(u: TrUi, shot) -> None:
     u.m.write(mode, bytes((was,)))
 
 
+def length_flow(axf: Path, source: Path, shots: Path) -> None:
+    """The whole beat's Length, Show and Duplicate (the plan's 4.13), as a user goes through them"""
+    from trtot_beats import P as READY
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = next(f for f in projects.make_all(source, Path(tmp)) if f.name == "TT1 PERC")
+        u = TrUi(axf, folder)
+        check(u.start_project("TT1 PERC"), "TT1 PERC opens for Length")
+    shot, s = shot_fn(u, shots), u.settings()
+    untouched = pattern_steps(u)
+    lengths = lambda: [u.m.r8(s + S_ROWS + r * ROW_SIZE + ROW_LENGTH) for r in range(8)]  # noqa: E731
+    grid = lambda: bytes(u.m.read(s + S_STEP, 8 * 128))  # noqa: E731
+
+    def value(name: str) -> str:
+        t = labels(u.r.shoot())
+        return t[t.index(name) + 1] if name in t else ""
+
+    def tracks(beat_steps: dict, n: int) -> dict:
+        """The steps with a note on each track, from the beat's own text: each row with hits on its own, from track 1"""
+        hit = [r for r in beat_steps if set(beat_steps[r][:n]) != {"-"}]
+        return {t + 1: [k for k in range(0x40) if beat_steps[r][k % n] != "-"] for t, r in enumerate(hit)}
+
+    u.open_trtot()
+    u.to_page(KIT)                               # every row on S1
+    u.select(0)
+    u.jog(-1)
+    u.select(2)
+    u.jog(1)
+    u.to_page(BEAT)
+    u.select(0)
+    u.jog(3)                                     # House 3, 32 steps
+    f = shot("50_house3")
+    page_check(u, f, BEAT, (("Beat", "House 3"), ("Speed", "Normal"), ("Layout", "Own"), ("Length", "32"), ("Show", "1-16")))
+    check({"32 steps", "1-16", "17-32", "Shift+Length: duplicate"} <= set(f.strings()), "House 3: 32 steps, two boxes, the hint",
+          str(f.strings()))
+    hats = lambda f: f.count_color(0xFFFFFF, (376, 260, 403, 300))  # noqa: E731  CH, the preview's second step
+    first = hats(f)                              # House 3's second step has no closed hat, its 18th has
+    house = grid()
+
+    # Show: the jog, its button, the pads, Up and Down, and Shift + Left and Right
+    seen = []
+    u.select(4)
+    for act in (lambda: u.jog(1), lambda: u.jog(1), lambda: u.press(BUTTON[4]), lambda: u.press(BUTTON[4]), lambda: u.pad(0),
+                lambda: u.pad(1), lambda: u.pad(2), lambda: u.press(DOWN), lambda: u.press(UP),
+                lambda: u.press(LEFT, shift=True), lambda: u.press(RIGHT, shift=True)):
+        act()
+        seen.append(value("Show"))
+    a, b = "1-16", "17-32"
+    check(seen == [b, b, a, b, a, b, b, a, b, a, b], "Show's jog, button, pads, Up and Down, Shift + Left and Right", str(seen))
+    f = shot("51_house3_17_32")
+    check(first == 0 and hats(f) > 50 and grid() == house and value("Beat") == "House 3",
+          "steps 17-32 are drawn, and it's still House 3")
+    at = [t for x, y, _, t, _ in f.texts if t.strip() and x >= 300 and y < 420]
+    check(at.count("17-32") == 1, "the shown box says 17-32", str(at))
+
+    # Length down to 16, by the jog; the pattern repeats the first 16 steps
+    u.select(3)
+    u.jog(-1)
+    check(value("Length") == "31" and value("Beat") == "Custom", "one down: 31, and Beat says Custom")
+    u.jog(-15)
+    f = shot("52_house3_at_16")
+    check(lengths() == [16] * 8 and {"16 steps", "Custom"} <= set(f.strings()) and value("Show") == "1-16",
+          "down to 16: every row, and Show has only 1-16", f"{lengths()} {f.strings()}")
+    names = ["KD", "SN", "CP", "RS", "CH", "OH", "RD", "SH"]
+    steps = {r: READY["House 3"][1].get(r, "-" * 32) for r in names}
+    want = tracks(steps, 16)
+    got = {t: [n[0] for n in v] for t, v in pattern_steps(u).items()}
+    check(got == want, "the pattern: House 3's first 16 steps over and over", f"{got}, want {want}")
+    u.jog(16)
+    check(lengths() == [32] * 8 and grid() == house, "back up to 32: steps 17-32 are there again")
+    seen = []
+    for act in (lambda: u.press(DOWN), lambda: u.press(UP), lambda: u.pad(3), lambda: u.pad(31), lambda: u.press(BUTTON[3]),
+                lambda: u.jog(-5), lambda: u.pad(47), lambda: u.pad(7)):
+        act()
+        seen.append(value("Length"))
+    check(seen == ["31", "32", "16", "128", "1", "1", "1", "32"], "Length's Up and Down, pads, button and ends", str(seen))
+
+    # Duplicate on the Beat page: House 1's 16 to 32
+    u.select(0)
+    u.jog(-100)
+    u.jog(1)
+    check(value("Length") == "16" and value("Show") == "1-16", "House 1 brings its 16")
+    u.select(3)
+    before = {t: [n[:3] for n in v] for t, v in pattern_steps(u).items()}
+    u.r.press(SHIFT)
+    u.loops(6)
+    f = shot("53_shift_duplicate")
+    check(value("Duplicate") == "Beat" and "Length" not in labels(f), "Shift held: Duplicate, Beat", str(labels(f)))
+    u.jog(3)
+    u.pad(9)
+    check(lengths() == [16] * 8, "with Shift held the jog and the pads leave Length", str(lengths()))
+    u.r.release(SHIFT)
+    u.loops(6)
+    u.press(BUTTON[3], shift=True)
+    f = shot("54_duplicated")
+    g = grid()
+    check(lengths() == [32] * 8 and all(g[r * 128 + 16:r * 128 + 32] == g[r * 128:r * 128 + 16] for r in range(8)),
+          "Duplicate: 32 steps, 17-32 a copy of 1-16", str(lengths()))
+    check(value("Length") == "32" and value("Show") == "17-32" and value("Beat") == "Custom", "it shows the copy",
+          str(labels(f)))
+    check({t: [n[:3] for n in v] for t, v in pattern_steps(u).items()} == before, "and the pattern plays the same")
+    u.press(BUTTON[3], shift=True)
+    check(value("Length") == "64" and value("Show") == "33-48", "again: 64")
+    u.press(BUTTON[3], shift=True)
+    check(value("Length") == "128" and value("Show") == "65-80", "again: 128")
+    f = shot("55_128_steps")
+    check({"1-16", "113-128"} <= set(f.strings()), "eight boxes", str(f.strings()))
+    boxes = sorted((x, t) for x, y, _, t, _ in f.texts if x >= 300 and abs(y - 96) <= 8 and "-" in t)
+    check(len(boxes) == 8 and all(p[0] + 7.3 * len(p[1]) <= q[0] for p, q in zip(boxes, boxes[1:])), "none over the next", str(boxes))
+    g = grid()
+    u.r.press(SHIFT)
+    u.loops(6)
+    f = shot("56_too_long")
+    color = next((c for x, y, _, t, c in f.texts if t == "Duplicate"), None)
+    u.r.release(SHIFT)
+    u.loops(6)
+    check(color == rgb(ui.read_theme("themeDefault"), "inactiveLabelsColors", 0), "at 128 Duplicate is gray", str(color))
+    u.press(BUTTON[3], shift=True)
+    check(lengths() == [128] * 8 and grid() == g, "and does nothing")
+
+    # The Steps page: All above row 1; rows of 32, 16 and 12
+    u.pad(7)                                     # Length 32
+    u.to_page(STEPS)
+    u.select(1)
+    check(u.var("allRows") == 0 and value("Row") == "KD", "the Steps page opens on a row")
+    for row, down in ((2, 2), (3, 1)):
+        for _ in range(down):
+            u.press(DOWN)
+        u.pad(row and {2: 3, 3: 2}[row])
+    check(lengths() == [32, 32, 16, 12, 32, 32, 32, 32], "CP at 16 and RS at 12", str(lengths()))
+    for _ in range(3):
+        u.press(UP)
+    check(u.var("allRows") == 0, "Up to row 1")
+    u.press(UP)
+    f = shot("57_all")
+    page_check(u, f, STEPS, (("Row", "All"), ("Length", "32"), ("Velocity", "--"), ("Fx 1", "----"), ("Fx 2", "----")))
+    check("Length: the whole beat   Shift+Length: duplicate" in f.strings() and "All" in f.strings(), "the hint, and All's box",
+          str(f.strings()[:12]))
+    red = rgb(ui.read_theme("themeDefault"), "frameColors", 0)
+    check(f.count_color(red, (2, 60, 76, 92)) > 100 and f.count_color(red, GRID) == 0, "the red frame is on All, on no step")
+    u.press(UP)
+    check(u.var("allRows") == 1, "Up again stays on All")
+    kept, table = grid(), []
+    for to in (31, 16, 14, 32, 64):
+        u.jog(to - max(lengths()))
+        table.append((value("Length"), lengths()[:4]))
+    check(table == [("31", [31, 31, 16, 12]), ("16", [16, 16, 16, 12]), ("14", [14, 14, 14, 12]), ("32", [32, 32, 16, 12]),
+                    ("64", [64, 64, 16, 12])], "Length on All: the longest rows follow, CP and RS keep theirs", str(table))
+    u.jog(-32)
+    fx = bytes(u.m.read(s + S_FX, 8 * 512))
+    accents = bytes(u.m.read(s + S_ACCENT, 8 * 16))
+    for column in (2, 3, 4):                     # nothing for a step here
+        u.select(column)
+        u.jog(3)
+        u.pad(20)
+        u.press(BUTTON[column])
+        u.hold(BUTTON[column])
+        check(u.var("heldOpen") == 0, f"button {column + 1} held on All opens no list")
+        u.let_go(BUTTON[column])
+    for key in (FX1, FX2):
+        u.hold(key)
+        check(u.var("heldOpen") == 0, "an FX key held on All opens no list")
+        u.let_go(key)
+    u.press(NOTE)
+    u.press(NOTE, shift=True)
+    u.press(DELETE)
+    u.press(BUTTON[0], shift=True)
+    check(grid() == kept and bytes(u.m.read(s + S_FX, 8 * 512)) == fx and bytes(u.m.read(s + S_ACCENT, 8 * 16)) == accents
+          and u.var("soloRows") == 0 and lengths()[:4] == [32, 32, 16, 12],
+          "Velocity, the FX, Note, Delete and Shift + Row do nothing on All")
+    u.press(RIGHT)
+    check(u.var("stepAt") // 16 == 1, "Right on All: the next 16 steps", str(u.var("stepAt")))
+    u.press(LEFT)
+    u.select(1)
+    before = {t: [n[:3] for n in v] for t, v in pattern_steps(u).items()}
+    u.press(BUTTON[1], shift=True)
+    f = shot("58_all_duplicated")
+    check(lengths()[:4] == [64, 64, 16, 12] and u.var("stepAt") == 32 and "33-48" in f.strings(),
+          "Duplicate on All: 64, CP and RS as they were, at step 33", f"{lengths()} {u.var('stepAt')}")
+    check({t: [n[:3] for n in v] for t, v in pattern_steps(u).items()} == before, "the pattern plays the same")
+    u.press(DOWN)
+    check(u.var("allRows") == 0 and value("Row") == "KD", "Down: back on row 1")
+    u.press(BUTTON[1], shift=True)
+    check(u.m.r8(s + S_ROWS + ROW_LENGTH + 4) == 1 and lengths()[0] == 64, "on a row Shift + Length is Mute")
+    u.press(BUTTON[1], shift=True)
+    u.select(0)
+    seen = []
+    for act in (lambda: u.pad(0), lambda: u.pad(8), lambda: u.press(BUTTON[0]), lambda: u.press(BUTTON[0]), lambda: u.jog(-1)):
+        act()
+        seen.append(value("Row"))
+    check(seen == ["All", "SH", "All", "KD", "All"], "Row's pads, button and jog have All first", str(seen))
+    f = shot("59_all_from_row_8")
+    check("Rows 1-4 of 8" in f.strings(), "All shows the first rows")
+
+    # Fill keeps it; opened again, a row on All's Length follows and the shorter ones don't. Cancel puts the steps back
+    u.to_page(BEAT)
+    u.select(3)
+    u.pad(3)                                     # 16: CP is as long as the beat now
+    u.press(BUTTON[7])
+    filled = pattern_steps(u)
+    check(u.var("opened") == 0 and filled != untouched, "Fill")
+    u.open_trtot()
+    check(lengths()[:4] == [16, 16, 16, 12] and value("Length") == "16", "opened again: 16, RS 12", str(lengths()))
+    u.select(3)
+    u.pad(7)
+    check(lengths()[:4] == [32, 32, 32, 12], "CP, cut to the beat's length before, follows it now", str(lengths()))
+    u.press(BUTTON[6])
+    check(pattern_steps(u) == filled, "Cancel puts the steps back")
+
+
 def rgb(t: dict, role: str, i: int | None = None) -> int:
     c = t[role] if i is None else t[role][i]
     return int(c[1:], 16) if c.startswith("#") else 0
@@ -567,6 +781,57 @@ def themes(axf: Path, source: Path, shots: Path) -> None:
         want = 100 * u.var("column") + 1
         check(bool(frame) and abs(frame[0] - want) <= 1, "  the red frame starts where CE's does", f"{frame[:4]}, want {want}")
         u.press(BUTTON[6])
+
+
+def every_theme(axf: Path, source: Path, shots: Path) -> None:
+    """Hits, accents, the hits past a row's length and the Kit page's row show on CE's three themes and on every theme
+    of its card, as drawn. On Monokai, Retro and Cyberpunk2077 the Kit page's row was its text's own color, and most
+    of the card's themes hid the hits past a row's length (2026-12-23)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = next(f for f in projects.make_all(source, Path(tmp)) if f.name == "TT1 PERC")
+        u = TrUi(axf, folder)
+        check(u.start_project("TT1 PERC"), "TT1 PERC opens for the card's themes")
+    shot, m = shot_fn(u, shots), u.m
+    files = sorted((Path(__file__).resolve().parents[2] / "sd-card/System/Themes").glob("*.json"))
+    u.r.sd.dirs.add("/System/Themes")
+    for f in files:
+        u.r.sd.files[f"/System/Themes/{f.name}"] = f.read_bytes()
+    m.call(m.addr("_ZN12ThemeManager10scanThemesEv"), max_insns=300_000_000)
+    count = m.call(m.addr("_ZN12ThemeManager13getThemeCountEv")) & 0xFF
+    names = m.call(m.addr("_ZN12ThemeManager13getThemeNamesEv"))
+    check(len(files) > 0 and count == 3 + len(files), "CE finds every theme on its card", f"{count}, {len(files)} files")
+    u.open_trtot()
+    u.to_page(STEPS)
+    u.select(1)
+    u.pad(1)                                 # the row's 8 steps: 9 to 16 repeat them
+    for step in (1, 2):                      # a hit on step 1, an accent on step 2
+        while u.r.shoot() and "--" not in (v := labels(u.r.shoot()))[v.index("Velocity") + 1]:
+            u.press(DELETE)
+        for _ in range(step):
+            u.press(NOTE)
+        u.press(RIGHT)
+    for index in range(count):
+        name = m.cstr(m.r32(names + 4 * index))
+        done = m.call(m.addr("_ZN12ThemeManager10applyThemeEh"), index, max_insns=300_000_000) & 0xFF
+        u.to_page(STEPS)
+        f = shot(f"41_{index:02}_{name}_steps")
+        foot = 92 + 74 - 8                   # inside a bar, at its foot
+        at = [f.pixel(76 + i * 45 + 20, foot) for i in (0, 1, 8, 9)]
+        cells = [f.pixel(76 + i * 45 + 1, 96) for i in (0, 1, 8, 9)]
+        apart = sum(abs((at[0] >> k & 0xFF) - (at[1] >> k & 0xFF)) for k in (0, 8, 16))
+        check(done == 1 and min(contrast(a, c) for a, c in zip(at[:2], cells)) > 2 and apart > 130,
+              f"{name}: a hit and an accent show, and not as the same", f"{at[0]:06X}, {at[1]:06X} on {cells[0]:06X}")
+        check(min(contrast(a, c) for a, c in zip(at[2:], cells[2:])) > 1.25 and at[2] != at[0],
+              "  past the row's length they show, not as hits", f"{at[2]:06X} on {cells[2]:06X}")
+        u.to_page(KIT)
+        f = shot(f"41_{index:02}_{name}_kit")
+        y = 58 + 34 + u.var("kitAt") * 36
+        line, panel = f.pixel(700, y + 4), f.pixel(700, y + 76)
+        own = [(text, c) for x, ty, _, text, c in f.texts if y <= ty < y + 33 and text.strip() and x < 795]
+        faint = {text: f"{c:06X}" for text, c in own if contrast(c, line) <= 2}
+        check(len(own) >= 5 and not faint and line != panel, "  Kit: the row stands out, and all its texts show",
+              f"{faint} on {line:06X}; {len(own)} texts, panel {panel:06X}")
+    u.press(BUTTON[6])
 
 
 def library(u: TrUi, shot) -> None:
@@ -672,7 +937,7 @@ def library(u: TrUi, shot) -> None:
 
 
 # each boots its own unit, so run_tests.py runs them side by side
-PARTS = {"page4": buttons_page4, "main": main_flow, "themes": themes, "card": every_theme}
+PARTS = {"page4": buttons_page4, "main": main_flow, "themes": themes, "card": every_theme, "length": length_flow}
 
 
 def run(axf: Path, source: Path, out: Path, parts: list[str]) -> None:
@@ -701,54 +966,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-def every_theme(axf: Path, source: Path, shots: Path) -> None:
-    """Hits, accents, the hits past a row's length and the Kit page's row show on CE's three themes and on every theme
-    of its card, as drawn. On Monokai, Retro and Cyberpunk2077 the Kit page's row was its text's own color, and most
-    of the card's themes hid the hits past a row's length (2026-12-23)."""
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = next(f for f in projects.make_all(source, Path(tmp)) if f.name == "TT1 PERC")
-        u = TrUi(axf, folder)
-        check(u.start_project("TT1 PERC"), "TT1 PERC opens for the card's themes")
-    shot, m = shot_fn(u, shots), u.m
-    files = sorted((Path(__file__).resolve().parents[2] / "sd-card/System/Themes").glob("*.json"))
-    u.r.sd.dirs.add("/System/Themes")
-    for f in files:
-        u.r.sd.files[f"/System/Themes/{f.name}"] = f.read_bytes()
-    m.call(m.addr("_ZN12ThemeManager10scanThemesEv"), max_insns=300_000_000)
-    count = m.call(m.addr("_ZN12ThemeManager13getThemeCountEv")) & 0xFF
-    names = m.call(m.addr("_ZN12ThemeManager13getThemeNamesEv"))
-    check(len(files) > 0 and count == 3 + len(files), "CE finds every theme on its card", f"{count}, {len(files)} files")
-    u.open_trtot()
-    u.to_page(STEPS)
-    u.select(1)
-    u.pad(1)                                 # the row's 8 steps: 9 to 16 repeat them
-    for step in (1, 2):                      # a hit on step 1, an accent on step 2
-        while u.r.shoot() and "--" not in (v := labels(u.r.shoot()))[v.index("Velocity") + 1]:
-            u.press(DELETE)
-        for _ in range(step):
-            u.press(NOTE)
-        u.press(RIGHT)
-    for index in range(count):
-        name = m.cstr(m.r32(names + 4 * index))
-        done = m.call(m.addr("_ZN12ThemeManager10applyThemeEh"), index, max_insns=300_000_000) & 0xFF
-        u.to_page(STEPS)
-        f = shot(f"41_{index:02}_{name}_steps")
-        foot = 92 + 74 - 8                   # inside a bar, at its foot
-        at = [f.pixel(76 + i * 45 + 20, foot) for i in (0, 1, 8, 9)]
-        cells = [f.pixel(76 + i * 45 + 1, 96) for i in (0, 1, 8, 9)]
-        apart = sum(abs((at[0] >> k & 0xFF) - (at[1] >> k & 0xFF)) for k in (0, 8, 16))
-        check(done == 1 and min(contrast(a, c) for a, c in zip(at[:2], cells)) > 2 and apart > 130,
-              f"{name}: a hit and an accent show, and not as the same", f"{at[0]:06X}, {at[1]:06X} on {cells[0]:06X}")
-        check(min(contrast(a, c) for a, c in zip(at[2:], cells[2:])) > 1.25 and at[2] != at[0],
-              "  past the row's length they show, not as hits", f"{at[2]:06X} on {cells[2]:06X}")
-        u.to_page(KIT)
-        f = shot(f"41_{index:02}_{name}_kit")
-        y = 58 + 34 + u.var("kitAt") * 36
-        line, panel = f.pixel(700, y + 4), f.pixel(700, y + 76)
-        own = [(text, c) for x, ty, _, text, c in f.texts if y <= ty < y + 33 and text.strip() and x < 795]
-        faint = {text: f"{c:06X}" for text, c in own if contrast(c, line) <= 2}
-        check(len(own) >= 5 and not faint and line != panel, "  Kit: the row stands out, and all its texts show",
-              f"{faint} on {line:06X}; {len(own)} texts, panel {panel:06X}")
-    u.press(BUTTON[6])
-
-

@@ -235,6 +235,102 @@ void testKeys()
     check(longest(s) == 100, "the longest row");
 }
 
+// The beat's Length and Duplicate (the plan's 4.13)
+void testBeatLength()
+{
+    Settings s;
+    uint8_t own[kRows];
+    setDefaults(s);
+    const uint8_t lengths[kRows] = { 32, 32, 16, 12, 16, 16, 32, 32 };
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        s.row[r].length = lengths[r];
+        for (uint8_t i = 0; i < kMaxLength; i++)
+        {
+            s.step[r][i] = static_cast<uint8_t>(1 + (r * 31 + i) % 100);
+        }
+    }
+    static Settings start;
+    start = s;
+    takeOwnLengths(s, own);
+    check(own[0] == 0 && own[2] == 16 && own[3] == 12, "the longest rows follow, shorter ones have their own");
+
+    bool ok = true;
+    for (int n = 1; n <= kMaxLength; n++) // every Length, from the rows as they are after the last one
+    {
+        for (int down = 0; down < 2; down++)
+        {
+            const int to = down ? kMaxLength + 1 - n : n;
+            setBeatLength(s, own, static_cast<uint8_t>(to));
+            ok = ok && longest(s) == to;
+            for (uint8_t r = 0; r < kRows; r++)
+            {
+                const int kept = lengths[r] < 32 ? lengths[r] : to;
+                ok = ok && s.row[r].length == (kept < to ? kept : to);
+            }
+        }
+    }
+    check(ok, "every Length: the longest rows at it, shorter ones at their own or cut to it");
+    setBeatLength(s, own, 14);
+    check(s.row[2].length == 14 && s.row[3].length == 12, "32 to 14: the 16 is cut, the 12 stays");
+    setBeatLength(s, own, 32);
+    check(memcmp(&s, &start, sizeof(s)) == 0, "back at 32: every row and every step as it was");
+    setBeatLength(s, own, 0);
+    check(longest(s) == 1, "0 is 1");
+    setBeatLength(s, own, 255);
+    check(longest(s) == kMaxLength, "past 128 is 128");
+
+    setBeatLength(s, own, 14);
+    setRowLength(s, own, 3, 10);
+    setBeatLength(s, own, 32);
+    check(s.row[3].length == 10 && s.row[2].length == 16, "a row's own Length changed while another is cut: both kept");
+    setRowLength(s, own, 0, 48);
+    check(longest(s) == 48 && s.row[1].length == 32 && own[1] == 32 && own[0] == 0, "a row past the beat makes it longer");
+    setRowLength(s, own, 3, 48);
+    setBeatLength(s, own, 64);
+    check(s.row[3].length == 64 && s.row[0].length == 64 && s.row[1].length == 32, "a row brought to the beat's follows it");
+
+    s = start;
+    setAccent(s, 0, 3, true);
+    s.step[0][5] = 40 | kMuted;
+    s.fx[0][7][0] = 4;
+    s.fx[0][7][1] = 50;
+    setAccent(s, 0, 32 + 6, true); // kept past the end: replaced
+    s.fx[0][32 + 9][2] = 7;
+    static Settings before;
+    before = s;
+    takeOwnLengths(s, own);
+    check(canDuplicate(s) && duplicateBeat(s, own), "Duplicate at 32");
+    ok = true;
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        const bool full = lengths[r] == 32;
+        ok = ok && s.row[r].length == (full ? 64 : lengths[r]);
+        for (int i = 0; i < kMaxLength; i++)
+        {
+            const uint8_t from = static_cast<uint8_t>(full && i >= 32 && i < 64 ? i - 32 : i);
+            ok = ok && s.step[r][i] == before.step[r][from] && memcmp(s.fx[r][i], before.fx[r][from], 4) == 0 &&
+                 accentAt(s, r, static_cast<uint8_t>(i)) == accentAt(before, r, from);
+        }
+        for (int k = 0; k < 2 * kMaxLength; k++) // what the pattern plays at each step
+        {
+            const int a = k % before.row[r].length;
+            const int b = k % s.row[r].length;
+            ok = ok && s.step[r][b] == before.step[r][a];
+        }
+    }
+    check(ok, "Duplicate: the longest rows copied whole, shorter ones as they were, and the same beat plays");
+    check(own[0] == 0 && own[3] == 12, "the copied rows follow Length");
+    check(duplicateBeat(s, own) && longest(s) == 128, "again: 128");
+    before = s;
+    check(!canDuplicate(s) && !duplicateBeat(s, own) && memcmp(&s, &before, sizeof(s)) == 0, "not past 128");
+    setBeatLength(s, own, 65);
+    check(!canDuplicate(s), "65 is too long");
+    setBeatLength(s, own, 17);
+    check(duplicateBeat(s, own) && s.row[0].length == 34 && s.row[2].length == 16 && s.step[0][17] == s.step[0][0],
+          "an odd length: 17 to 34");
+}
+
 // ---- the kit -----------------------------------------------------------------------------------
 
 void testKit()
@@ -576,6 +672,7 @@ int main()
 {
     testVectors();
     testKeys();
+    testBeatLength();
     testKit();
     testBeats();
     testAccentVolume();

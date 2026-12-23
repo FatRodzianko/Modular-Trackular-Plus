@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>TR T0T: Steps</title><desc>The Steps page on All: Length 32, the longest rows'</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E3E3E"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="480" fill="#4B4B4B"/>
+<rect x="0" y="0" width="800" height="28" fill="#B9B9BA"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="val" x="9" y="13" font-size="17" font-weight="700" fill="#000000" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pattern 01</text>
+<text class="val" x="280" y="13" font-size="17" font-weight="700" fill="#000000" text-anchor="start" dominant-baseline="central" xml:space="preserve">  0m:00s </text>
+<rect x="377.8" y="7" width="4" height="12" fill="#000000"/>
+<rect x="384.8" y="7" width="4" height="12" fill="#000000"/>
+<text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#000000" text-anchor="start" dominant-baseline="central" xml:space="preserve">P01.00</text>
+<rect x="0" y="32" width="800" height="389" fill="#4B4B4B"/>
+<rect x="0" y="29" width="799" height="26" fill="#B9B9BA"/>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#000000" text-anchor="start" dominant-baseline="central" xml:space="preserve"> TR T0T: Steps</text>
+<text class="lbl" x="792" y="41" font-size="14" font-weight="300" fill="#000000" text-anchor="end" dominant-baseline="central" xml:space="preserve">Length: the whole beat   Shift+Length: duplicate</text>
+<rect x="1" y="425" width="797" height="54" fill="#4B4B4B"/>
+<line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#717171" stroke-width="1"/>
+<line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#717171" stroke-width="1"/>
+<line x1="300.5" y1="438.5" x2="300.5" y2="479" stroke="#717171" stroke-width="1"/>
+<line x1="400.5" y1="438.5" x2="400.5" y2="479" stroke="#717171" stroke-width="1"/>
+<line x1="500.5" y1="438.5" x2="500.5" y2="479" stroke="#717171" stroke-width="1"/>
+<line x1="600.5" y1="438.5" x2="600.5" y2="479" stroke="#717171" stroke-width="1"/>
+<line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#717171" stroke-width="1"/>
+<rect x="1" y="58" width="797" height="364" fill="#3E3E3E"/>
+<rect x="76" y="62" width="86" height="16" fill="#6E6E6E"/>
+<text class="val" x="82" y="70" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-16</text>
+<rect x="166" y="62" width="86" height="16" fill="#303030"/>
+<text class="val" x="172" y="70" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">17-32</text>
+<text class="val" x="792" y="70" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">Rows 1-4 of 8</text>
+<text class="val" x="97" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">1</text>
+<text class="val" x="142" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">2</text>
+<text class="val" x="187" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">3</text>
+<text class="val" x="232" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">4</text>
+<text class="val" x="277" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">5</text>
+<text class="val" x="322" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">6</text>
+<text class="val" x="367" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">7</text>
+<text class="val" x="412" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">8</text>
+<text class="val" x="457" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">9</text>
+<text class="val" x="502" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">10</text>
+<text class="val" x="547" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">11</text>
+<text class="val" x="592" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">12</text>
+<text class="val" x="637" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">13</text>
+<text class="val" x="682" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">14</text>
+<text class="val" x="727" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">15</text>
+<text class="val" x="772" y="83" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">16</text>
+<rect x="4" y="92" width="68" height="76" fill="#454545"/>
+<text class="val" x="10" y="108" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">KD</text>
+<text class="val" x="10" y="130" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1</text>
+<text class="val" x="10" y="148" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Len 32</text>
+<rect x="76" y="92" width="42" height="76" fill="#303030"/>
+<rect x="80" y="110" width="34" height="54" fill="#FEF749"/>
+<rect x="121" y="92" width="42" height="76" fill="#303030"/>
+<rect x="166" y="92" width="42" height="76" fill="#303030"/>
+<rect x="211" y="92" width="42" height="76" fill="#303030"/>
+<rect x="256" y="92" width="42" height="76" fill="#454545"/>
+<rect x="260" y="110" width="34" height="54" fill="#C9C9CA"/>
+<rect x="301" y="92" width="42" height="76" fill="#454545"/>
+<rect x="346" y="92" width="42" height="76" fill="#454545"/>
+<rect x="391" y="92" width="42" height="76" fill="#454545"/>
+<rect x="436" y="92" width="42" height="76" fill="#303030"/>
+<rect x="440" y="110" width="34" height="54" fill="#C9C9CA"/>
+<rect x="481" y="92" width="42" height="76" fill="#303030"/>
+<rect x="526" y="92" width="42" height="76" fill="#303030"/>
+<rect x="571" y="92" width="42" height="76" fill="#303030"/>
+<rect x="616" y="92" width="42" height="76" fill="#454545"/>
+<rect x="620" y="110" width="34" height="54" fill="#C9C9CA"/>
+<rect x="661" y="92" width="42" height="76" fill="#454545"/>
+<rect x="706" y="92" width="42" height="76" fill="#454545"/>
+<rect x="751" y="92" width="42" height="76" fill="#454545"/>
+<rect x="4" y="174" width="68" height="76" fill="#454545"/>
+<text class="val" x="10" y="190" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">SN</text>
+<text class="val" x="10" y="212" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1</text>
+<text class="val" x="10" y="230" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Len 32</text>
+<rect x="76" y="174" width="42" height="76" fill="#303030"/>
+<rect x="121" y="174" width="42" height="76" fill="#303030"/>
+<rect x="166" y="174" width="42" height="76" fill="#303030"/>
+<rect x="211" y="174" width="42" height="76" fill="#303030"/>
+<rect x="256" y="174" width="42" height="76" fill="#454545"/>
+<rect x="260" y="192" width="34" height="54" fill="#C9C9CA"/>
+<rect x="301" y="174" width="42" height="76" fill="#454545"/>
+<rect x="346" y="174" width="42" height="76" fill="#454545"/>
+<rect x="391" y="174" width="42" height="76" fill="#454545"/>
+<rect x="436" y="174" width="42" height="76" fill="#303030"/>
+<rect x="481" y="174" width="42" height="76" fill="#303030"/>
+<rect x="526" y="174" width="42" height="76" fill="#303030"/>
+<rect x="571" y="174" width="42" height="76" fill="#303030"/>
+<rect x="616" y="174" width="42" height="76" fill="#454545"/>
+<rect x="620" y="192" width="34" height="54" fill="#FEF749"/>
+<rect x="661" y="174" width="42" height="76" fill="#454545"/>
+<rect x="706" y="174" width="42" height="76" fill="#454545"/>
+<rect x="751" y="174" width="42" height="76" fill="#454545"/>
+<rect x="4" y="256" width="68" height="76" fill="#454545"/>
+<text class="val" x="10" y="272" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CP</text>
+<text class="val" x="10" y="294" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1</text>
+<text class="val" x="10" y="312" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Len 16</text>
+<rect x="76" y="256" width="42" height="76" fill="#303030"/>
+<rect x="121" y="256" width="42" height="76" fill="#303030"/>
+<rect x="166" y="256" width="42" height="76" fill="#303030"/>
+<rect x="211" y="256" width="42" height="76" fill="#303030"/>
+<rect x="256" y="256" width="42" height="76" fill="#454545"/>
+<rect x="301" y="256" width="42" height="76" fill="#454545"/>
+<rect x="346" y="256" width="42" height="76" fill="#454545"/>
+<rect x="391" y="256" width="42" height="76" fill="#454545"/>
+<rect x="436" y="256" width="42" height="76" fill="#303030"/>
+<rect x="481" y="256" width="42" height="76" fill="#303030"/>
+<rect x="526" y="256" width="42" height="76" fill="#303030"/>
+<rect x="571" y="256" width="42" height="76" fill="#303030"/>
+<rect x="616" y="256" width="42" height="76" fill="#454545"/>
+<rect x="620" y="274" width="34" height="54" fill="#C9C9CA"/>
+<rect x="661" y="256" width="42" height="76" fill="#454545"/>
+<rect x="706" y="256" width="42" height="76" fill="#454545"/>
+<rect x="751" y="256" width="42" height="76" fill="#454545"/>
+<rect x="755" y="291" width="34" height="37" fill="#C9C9CA"/>
+<rect x="4" y="338" width="68" height="76" fill="#454545"/>
+<text class="val" x="10" y="354" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RS</text>
+<text class="val" x="10" y="376" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1</text>
+<text class="val" x="10" y="394" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Len 12</text>
+<rect x="76" y="338" width="42" height="76" fill="#303030"/>
+<rect x="121" y="338" width="42" height="76" fill="#303030"/>
+<rect x="166" y="338" width="42" height="76" fill="#303030"/>
+<rect x="170" y="373" width="34" height="37" fill="#C9C9CA"/>
+<rect x="211" y="338" width="42" height="76" fill="#303030"/>
+<rect x="256" y="338" width="42" height="76" fill="#454545"/>
+<rect x="301" y="338" width="42" height="76" fill="#454545"/>
+<rect x="346" y="338" width="42" height="76" fill="#454545"/>
+<rect x="350" y="373" width="34" height="37" fill="#C9C9CA"/>
+<rect x="391" y="338" width="42" height="76" fill="#454545"/>
+<rect x="436" y="338" width="42" height="76" fill="#303030"/>
+<rect x="440" y="373" width="34" height="37" fill="#C9C9CA"/>
+<rect x="481" y="338" width="42" height="76" fill="#303030"/>
+<rect x="526" y="338" width="42" height="76" fill="#303030"/>
+<rect x="571" y="338" width="42" height="76" fill="#303030"/>
+<rect x="575" y="373" width="34" height="37" fill="#C9C9CA"/>
+<rect x="616" y="338" width="42" height="76" fill="#454545"/>
+<rect x="661" y="338" width="42" height="76" fill="#454545"/>
+<rect x="706" y="338" width="42" height="76" fill="#454545"/>
+<rect x="710" y="373" width="34" height="37" fill="#6E6E6E"/>
+<rect x="751" y="338" width="42" height="76" fill="#454545"/>
+<rect x="794" y="92" width="3" height="322" fill="#7E7E7E"/>
+<rect x="794.5" y="92" width="2" height="161" fill="#292929"/>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Row</text>
+<text class="val" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">All</text>
+<text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Length</text>
+<text class="val" x="150" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">32</text>
+<text class="lbl" x="250" y="441" font-size="14" font-weight="400" fill="#303030" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Velocity</text>
+<text class="val" x="250" y="461" font-size="17" font-weight="300" fill="#303030" text-anchor="middle" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#303030" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fx 1</text>
+<text class="val" x="350" y="461" font-size="17" font-weight="300" fill="#303030" text-anchor="middle" dominant-baseline="central" xml:space="preserve">----</text>
+<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#303030" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fx 2</text>
+<text class="val" x="450" y="461" font-size="17" font-weight="300" fill="#303030" text-anchor="middle" dominant-baseline="central" xml:space="preserve">----</text>
+<text class="lbl" x="550" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">More</text>
+<circle cx="530.5" cy="463" r="3" fill="#6E6E6E"/>
+<circle cx="543.5" cy="463" r="3" fill="#FFFFFF"/>
+<circle cx="556.5" cy="463" r="3" fill="#6E6E6E"/>
+<circle cx="569.5" cy="463" r="3" fill="#6E6E6E"/>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
+<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fill</text>
+<rect x="101" y="423" width="97" height="55" fill="none" stroke="#DD2020" stroke-width="1.5"/>
+<rect x="4" y="62" width="68" height="26" fill="#303030"/>
+<text class="val" x="10" y="75" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">All</text>
+<text class="val" x="69" y="75" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">32</text>
+<rect x="3" y="61" width="70" height="28" fill="none" stroke="#DD2020" stroke-width="1.5"/>
+</svg>

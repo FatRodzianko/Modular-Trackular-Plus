@@ -1,7 +1,8 @@
 # TR T0T: plan
 
-Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.2 (13.2, 13.3, 17); not
-merged into `modular` yet. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
+Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.2 (13.2, 13.3, 17). The whole
+beat's Length, Show and Duplicate (4.13), the theme colors (4.14) and Arp Fill 1.3 came after that run: not on the unit
+yet. Not merged into `modular` yet. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The draft user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
 is Arp Fill's idea for drums: a drum machine inside CE's Fill popup that writes its beat into the pattern.
@@ -410,6 +411,91 @@ setting to change it.
   constructor writes its value before `main`, when SDRAM isn't up, and the settings are in SDRAM. `test_step0.py`
   checks its address.
 
+### 4.13 The whole beat's Length, and every step in the preview (2026-12-23; approved as drawn, built)
+
+Asked for before release: set the length of the whole beat, on the Beat and the Steps pages, and see the steps past
+16 on the Beat page. Mockups: `trtot-ui/length-*.svg` (`tools/docs/mockups_trtot_length.py`).
+
+**Beat page** (`length-beat`, `length-beat2`, `length-beat16`, `length-beatrows`): two columns under the preview,
+which keeps its width.
+
+- **Length** (column 3): 1-128, the whole beat's. The jog, the button and the pads work as on the Steps page's Length
+  (4 steps a pad). Up raises it, Down lowers it.
+- **Show** (column 4): which 16 steps the preview shows, up to the longest row. The word is the Library page's. The
+  jog, the button, Up and Down, and the pads (the first pad 1-16, the second 17-32) change it. Shift + Left and Right
+  do too, as on the Steps page. Picking a beat goes back to 1-16. It edits nothing.
+- The preview gets the Steps page's strip of boxes (1-16, 17-32...). Its rows go from 40 to 38 px apart for it.
+- A row shorter than the longest shows its repeats in gray, as on the Steps page. Today they aren't drawn, and steps
+  17-32 of a 16-step row would look silent.
+
+**Steps page** (`length-steps1`, `length-steps`, `length-steps16`, `length-steps64`):
+
+- **All** above row 1, as on the Kit page: Up from row 1, Row's first value, or Row's first pad. Its box is in the
+  empty corner at the strip's left, so the four rows keep their height. The page still opens on a row.
+- On All, **Length** is the whole beat's. Left and Right go 16 steps at a time. Velocity, Fx 1, Fx 2, Note, Shift + Note,
+  Delete, FX1 and FX2 do nothing, and the three columns are gray. Shift + Row does nothing; Shift + Length is Duplicate (below).
+
+**Both pages:**
+
+- Length always shows a number: the longest row's, which is how long the beat is. (The first draft showed "Mixed" when
+  the rows differed, and the first turn made them all the same: the user's question of 2026-12-23 took it out.)
+- It works as CE's pattern Length does with Track Length on. The rows as long as the beat follow it. A shorter row
+  keeps its own length and repeats. A row can't be longer than the beat: 32 with rows of 12 and 16, turned to 14,
+  gives 12 and 14; turned back up, the 16 comes back. The rows' own lengths are kept in RAM while TR T0T is open
+  (8 bytes): a new `mods.bin` field isn't needed. After that a row cut to the beat's length follows it.
+- A row's own Length works as today: past the beat's it makes the beat longer, and the other rows keep theirs.
+- Shorter: the steps past the end stay in memory and come back if Length goes up again, until the project is opened
+  again or another beat is picked. A saved project or beat holds only the steps within the length (as today, 9.2).
+- Longer: the new steps are empty, or what was there before, as a row's Length does today.
+- **Duplicate** (the user's, 2026-12-23; `length-dup-*`): CE's Duplicate Pattern (`Sequencer::duplicatePattern`) for the
+  beat. The Length doubles and the second half is a copy of the first: hits, velocities, accents, mutes and FX. It's
+  Shift + Length wherever Length is the whole beat's: the Beat page, and All on the Steps page. While Shift is held the
+  button reads "Duplicate", "Beat" (CE's reads "Duplicate", "Pattern"); a hint at the top right says so. On a row,
+  Shift + Length stays Mute.
+  - The rows as long as the beat get the copy. Shorter rows keep their length and repeat, as short tracks do when CE's
+    Duplicate runs with Track Length on. The pattern Fill writes is the same until a step is changed.
+  - Past 64 steps it's gray and does nothing: 128 is the longest. CE refuses there too, with a message.
+  - The page goes to where the copy starts (Show on Beat, the steps on All), as the mockups show after it.
+  - It replaces steps kept past the end. Length turned back takes the copy off; Cancel undoes it in the pattern.
+- It's an edit, so Beat shows Custom, as after any change on the Steps page. A beat picked afterwards brings its own
+  length. Speed stays apart: 16 steps at Half still fill 32.
+- It's the beat's length, not CE's pattern Length, which doesn't change.
+
+**Decision D10** (the user's, 2026-12-23): Length adds empty steps; a copy comes from Duplicate.
+
+**Cost**, measured on the MT build of 2026-12-23: the Steps page's fullest frame +80 B, the Beat page's +0.8 KB (10.1);
+flash 1.5 KB and 24 B of DTCM, the color fixes and Arp Fill 1.3 included (10.2). No change to `mods.bin`, the kit and
+beat files, the interrupt's code or the System folder.
+
+**Build order**, after approval:
+
+1. Finish the Arp Fill 1.3 merge and the theme colors (17), each its own commit, so this lands on a tested base.
+2. `trtot.cpp`: `setBeatLength` and `duplicateBeat`, with host tests: every length, rows that follow and rows that
+   keep theirs, down and up again, the encoded record.
+3. `trtotCe.cpp`, Steps: the All state, its box, Row, Length, the keys that do nothing on it, the pads.
+4. `trtotCe.cpp`, Beat: Length, Show, the strip, the gray repeats, Shift + Left and Right.
+5. Tests: `test_trtot_screen.py` (both pages in all 16 themes, 128 steps, the byte counts), `test_trtot_keys.py`
+   (every key and pad on All and on the two columns, stopped and playing), `test_trtot.py` (the pattern written after
+   House 3 at 16 against the model, a save and a power-on), Length turned while playing.
+6. User page and its mockups: Beat, Steps, and every other picture of those pages.
+7. MT and recorder images, the memory and static-init checks, the release tier, then one device list with its projects,
+   Arp Fill 1.3's and the theme colors' checks in the same list.
+
+### 4.14 Colors on the card's themes (2026-12-23; after the TT8 run)
+
+Only CE's three built-in themes had been checked. On the 13 in the card's `System/Themes`, some things couldn't be told
+apart. The user saw this list after the change was made, and kept it. The rules, in `trtotCe.cpp` and mirrored in
+`tools/docs/cethemes.py`:
+
+- An accent is the theme's yellow, or the text's color where the hits are nearly that yellow (the three channels'
+  differences add up to 130 or less), as on Crimson.
+- A repeat past a row's length is a label's background, or the text of an inactive label if that's brighter. The first
+  was the cells' own color on most of them (Retro, Crimson).
+- The Kit page's row is a tenth of the way from the panel to the text. CE's lit button is the text's own color on
+  Monokai, Retro and Cyberpunk2077, so the row's texts vanished.
+
+`test_trtot_screen.py --parts card` measures all three on each of the 16 themes.
+
 ### 4.9 Humanize (asked for as a later step; not built)
 
 Shift + Velocity on the Steps page, the third button, kept free for it. A percentage for each row (0-100 %):
@@ -693,6 +779,9 @@ full page), and an accent's bar is drawn yellow whole instead of a cap on a whit
 **Measured again** on the MT build of 2026-12-22 (4.8, 4.10 to 4.12 in): Steps 6,788 B, with the Fx list held 7,584 B,
 with a row soloed as well 7,612 B (560 under the limit); Beat 5,660 B. No control left out.
 
+**And with 4.13** (the MT build of 2026-12-23): Steps 6,868 B, with the Fx list held 7,664 B, with a row soloed as well
+7,692 B (480 under the limit), on All 6,820 B, on steps 113-128 6,992 B; Beat 6,496 B, on steps 17-32. No control left out.
+
 ### 10.2 Totals (planned)
 
 Flash +35 to 45 KB (Arp Fill 1.1 was +37 KB; TR T0T copies its popup code, D1). SDRAM about +41 KB: the
@@ -721,6 +810,9 @@ recorder build has SDRAM 513,844 free, DTCM 4,944, ITCM 31,936.
 
 With 4.8 and 4.10 to 4.12 (2026-12-22): MT has flash 14,988,428 B free, SDRAM 516,148, DTCM 5,000, ITCM 31,968. The
 recorder build has flash 14,979,972, SDRAM 513,492, DTCM 4,864 (floor 4,096), ITCM 31,936.
+
+With Arp Fill 1.3, the theme colors and 4.13 (2026-12-23): MT has flash 14,983,520 B free, SDRAM 516,116, DTCM 4,976,
+ITCM 31,968. The recorder build: RECORDER_FIGURES.
 
 ## 11. Off = CE
 
@@ -811,6 +903,12 @@ For 4.11 and 4.12 (2026-12-22), a fourth:
   at 80 (14.40 dB) in Config, and a new Fill writes `V 80`; the Library's delete question; the pages on Monochrome.
   All of it walked in the emulator with CE's own Config screen (15 times Down from the top of Project Settings to
   TR T0T, 20 from 60 to 80).
+
+For 4.13, 4.14 and Arp Fill 1.3 beside it (2026-12-23), a fifth:
+
+- **"TT9 Length"** (PERC on the parts, samples 1-8, instrument 12 a Beat Slice; TR T0T and Arp Fill on): House 3's Show, its
+  Length down to 16 and back while it plays, House 1 duplicated; on Steps, All with CP at 12, Duplicate and Fill; a pad
+  held in each mod; Crimson and Monokai.
 
 ### 13.2 The device run (2026-12-20)
 
@@ -944,10 +1042,21 @@ and failure messages, "Kit, Accent", Sample accent and its setting, an empty sam
   covers the three built-in themes, decimal numbers in all three Numbering modes, and a full card.
 - 13.1's TT8 steps walked on the recorder image, each with the result its step gives.
 
+With Arp Fill 1.3 merged in (`modular` 3343ca8), 4.13 and 4.14 built (2026-12-23):
+
+- The merge: `previewNote` in `mtSequencer` was each mod's own and is one now, under either mod; `functPads` gives a pad
+  to the mod whose popup is open. `test_trtot_keys.py` looks for Arp Fill's border in its new color.
+- On an image of the merge and the colors alone, before 4.13: `test_step0.py`, TR T0T's pattern, pads and listen tests, the
+  screen test with all 16 themes, and Arp Fill's pads test: 0 failures.
+- Host tests: test_trtot 128 checks, the registry 496, test_arpfill 157, 0 failures. `mem_budget.py` ok and
+  `test_static_init.py` PASS on the MT build; `check_mockups.py` 156 images, 0 failures.
+- `test_trtot_screen.py --parts length`: 64 checks, 0 failures. It turns Length on both pages, Show, Duplicate, the keys that
+  do nothing on All, and compares the pattern written with the beat's own text.
+- RELEASE_TIER_RESULT
+
 Not checked:
 
-- With Arp Fill 1.3 (`modular` 3343ca8), which merged after these images were built: neither in the emulator nor on the
-  unit.
+- 4.13, 4.14 and Arp Fill 1.3 beside TR T0T on the unit.
 - How the previewed sounds and a cut Roll sound: the emulator shows only the notes and note-offs.
 - Which PERC notes sound which drum beyond the engine's section names and CE's pad pairs, and which note of
   each pair is the harder hit (D5).

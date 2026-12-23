@@ -146,45 +146,74 @@ BEATS = ["Custom"] + list(READY)       # tools/docs/trtot_beats.py, in its order
 SPEEDS = ["Normal", "Half", "Quarter", "Triplet", "Half trip"]
 LAYOUTS = ["Own tracks", "Fewest"]
 HOUSE = READY["House 1"][1]
+DUPLICATE = "Shift+Length: duplicate"   # the hint on Beat, and on the Steps page's All
 
 
-def preview(s: Screen, beat: dict[str, str], name: str, speed: str) -> None:
-    """The mod's control on the Beat page: the picked beat's rows, as the Steps page will show them"""
+def beat_length(beat: dict[str, str]) -> int:
+    return max(len(v) for v in beat.values())
+
+
+def box_text(page: int) -> str:
+    return f"{page * 16 + 1}-{page * 16 + 16}"
+
+
+def preview(s: Screen, beat: dict[str, str], name: str, speed: str, page: int = 0, mark: bool = True) -> None:
+    """The mod's control on the Beat page: the 16 steps Show says, as the Steps page shows them"""
     x0, y0, w = column_x(3), LIST_Y, COL * 5 - 3
     s.cover(x0, y0, w, LIST_H, R.panel)
-    length = max(len(v) for v in beat.values())
+    length = beat_length(beat)
     stretch = {"Normal": 1, "Half": 2, "Quarter": 4}.get(speed)
-    s.text(x0 + 12, y0 + 16, name, 4, R.text, kind="val")
+    s.text(x0 + 12, y0 + 14, name, 4, R.text, kind="val")
     fills = f"{length} steps" if stretch == 1 else f"{length} steps, filled over {length * stretch}"
-    s.text(x0 + w - 12, y0 + 16, fills, 1, R.small, "end", kind="val")
+    s.text(x0 + w - 12, y0 + 14, fills, 1, R.small, "end", kind="val")
     cell = (w - 60) / 16
+    for p in range((length + 15) // 16):
+        s.rect(x0 + 48 + p * 90, y0 + 30, 86, 16, R.repeat if p == page else R.beat)
+        s.text(x0 + 54 + p * 90, y0 + 38, box_text(p), 5, R.text if p == page else R.number, kind="val")
     for r, row in enumerate(ROW_ORDER):
-        y = y0 + 40 + r * 40
-        s.text(x0 + 12, y + 15, row, 3, R.text if row in beat else R.off, kind="val")
+        y = y0 + 54 + r * 38
+        steps = beat.get(row, "-" * length)
+        s.text(x0 + 12, y + 14, row, 3, R.text if row in beat else R.off, kind="val")
         for i in range(16):
             x = x0 + 48 + i * cell
             s.rect(x, y, cell - 3, 30, R.beat if (i // 4) % 2 == 0 else R.cell)
-            v = VEL.get(beat.get(row, "-" * 16)[i], 0)
+            n = page * 16 + i
+            v = VEL.get(steps[n % len(steps)], 0)
             if v:
                 h = 26 * v // 100
-                s.rect(x + 2, y + 28 - h, cell - 7, h, R.hit)
-    s.mark(x0 + 2, y0 + 2, w - 4, LIST_H - 4)
+                s.rect(x + 2, y + 28 - h, cell - 7, h, R.repeat if n >= len(steps) else R.hit)
+    if mark:
+        s.mark(x0 + 2, y0 + 2, w - 4, LIST_H - 4)
 
 
-def beat_page(title: str, framed: int, speed: str = "Normal", layout: str = "Own tracks") -> Screen:
-    s = popup(title, "Beat")
-    clist(s, 0, BEATS, 1, kind="val")
+def beat_page(title: str, framed: int, speed: str = "Normal", layout: str = "Own tracks", name: str = "House 1",
+              beat: dict[str, str] | None = None, page: int = 0, shift: bool = False, news: bool = False) -> Screen:
+    """page: the 16 steps shown. shift: the key held, so Length reads Duplicate. news: only Length, Show and the boxes marked"""
+    beat = beat or READY[name][1]
+    s = popup(title, "Beat", DUPLICATE)
+    clist(s, 0, BEATS, BEATS.index(name), kind="val")
     clist(s, 1, SPEEDS, SPEEDS.index(speed))
     clist(s, 2, LAYOUTS, LAYOUTS.index(layout), width=1)
-    preview(s, HOUSE, "House 1", speed)
-    label(s, 0, "Beat", "House 1")
+    preview(s, beat, name, speed, page, not news)
+    label(s, 0, "Beat", name)
     label(s, 1, "Speed", speed, kind2="lbl")
     label(s, 2, "Layout", "Own" if layout == "Own tracks" else "Fewest", kind2="lbl")
-    for i in (3, 4):
-        s.button(i, "")
+    if shift:
+        label(s, 3, "Duplicate", "Beat", kind2="lbl")
+    else:
+        label(s, 3, "Length", str(beat_length(beat)))
+    label(s, 4, "Show", box_text(page))
     common_buttons(s, "Beat")
-    frame_column(s, framed)
-    mark_page(s)
+    if framed < 3:
+        frame_column(s, framed)
+    else:
+        s.frame(column_x(framed), 423, COL - 3, 55)
+    if news:
+        s.mark(COL * 3 + 4, 430, COL * 2 - 8, 44, pad=0)
+        s.mark(column_x(3) + 44, LIST_Y + 27, (beat_length(beat) + 15) // 16 * 90 + 4, 22, pad=0)
+        s.mark(560, 31, 238, 22, pad=0)
+    else:
+        mark_page(s)
     return s
 
 
@@ -194,15 +223,21 @@ STRIP_Y, NUM_Y, LANE_Y, LANE_H = 58, 82, 92, 82
 
 
 def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], framed: int,
-               held: bool = False, shift: bool = False, solo: str = "", mute: str = "") -> Screen:
-    """shift: the key held, so Row and Length read Solo and Mute. solo, mute: that row, or none"""
-    s = popup(title, "Steps", "" if held or solo else "Solo: only to listen   Mute: left out by Fill" if shift
+               held: bool = False, shift: bool = False, solo: str = "", mute: str = "", on_all: bool = False) -> Screen:
+    """shift: the key held, so Row and Length read Solo and Mute. solo, mute: that row, or none. on_all: the cursor on
+    All, `cursor` not on a shown row"""
+    s = popup(title, "Steps", f"Length: the whole beat   {DUPLICATE}" if on_all else "" if held or solo else "Solo: only to listen   Mute: left out by Fill" if shift
               else "Note, or Velocity past 100: accent   Shift+Note: mute")
     if solo:
         warning(s, f"Solo: {solo}" + ("   Shift+Row: off" if cursor[0] == solo else ""))
     s.cover(1, LIST_Y, 797, LIST_H, R.panel)
     longest = max(len(v) for v in BEAT.values())
     pages = (longest + 15) // 16
+    s.rect(4, STRIP_Y + 4, 68, 26, R.beat if on_all else R.cell)      # All, above row 1
+    s.text(10, STRIP_Y + 17, "All", 3, R.text if on_all else R.small)
+    s.text(69, STRIP_Y + 17, str(longest), 5, R.small, "end", kind="val")
+    if on_all:
+        s.frame(3, STRIP_Y + 3, 70, 28)
     # the strip: a box a page of 16 steps, the shown one lit; which rows are shown at the right
     for p in range(pages):
         x = LANE_X + p * 90
@@ -259,6 +294,18 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
     # which row is shown, of all: a scroll bar at the right edge
     s.rect(794, LANE_Y, 3, 4 * LANE_H - 6, R.track)
     s.rect(794.5, LANE_Y + (4 * LANE_H - 6) * first_row / len(ROW_ORDER), 2, (4 * LANE_H - 6) / 2, R.thumb)
+
+    if on_all:
+        label(s, 0, "Row", "All")
+        label(s, 1, *(("Duplicate", "Beat") if shift else ("Length", str(longest))))
+        for i, (name, none) in enumerate((("Velocity", "--"), ("Fx 1", "----"), ("Fx 2", "----"))):
+            s.button(2 + i, name, none, 1, color=GREY_33, color2=GREY_57, font2=2, kind2="val")
+        common_buttons(s, "Steps")
+        s.frame(column_x(framed), 423, COL - 3, 55)
+        s.mark(3, STRIP_Y + 3, 70, 28)
+        s.mark(400, 31, 398, 22, pad=0)
+        s.mark(4, 430, COL * 2 - 8, 44, pad=0)
+        return s
 
     row, n = cursor
     v = hits(row)[n]
@@ -442,6 +489,19 @@ def main() -> None:
           "TR T0T's Beat page with Speed on Half: the same beat, filled over twice the steps")
     write("trtot-layout.svg", beat_page(f"{NAME}: Beat, Layout", 2, layout="Fewest"),
           "TR T0T's Beat page with Layout on Fewest tracks")
+    write("trtot-show.svg", beat_page(f"{NAME}: Beat, steps 17-32", 4, name="House 3", page=1, news=True),
+          "TR T0T's Beat page on House 3, 32 steps, with Show on 17-32: the preview's second 16 steps")
+    write("trtot-length.svg", beat_page(f"{NAME}: Beat, Length 16", 3, name="Custom", news=True,
+                                        beat={r: v[:16] for r, v in READY["House 3"][1].items()}),
+          "TR T0T's Beat page: House 3 with Length turned down from 32 to 16, so Beat says Custom")
+    write("trtot-duplicate.svg", beat_page(f"{NAME}: Beat, Shift held", 3, shift=True, news=True),
+          "TR T0T's Beat page on House 1 with Shift held: the Length button reads Duplicate, Beat")
+    write("trtot-duplicated.svg", beat_page(f"{NAME}: Beat, duplicated", 3, name="Custom", page=1, news=True,
+                                            beat={r: v * 2 for r, v in HOUSE.items()}),
+          "After Duplicate: Length 32, and the preview shows steps 17-32, a copy of 1-16")
+    write("trtot-all.svg", steps_page(f"{NAME}: Steps, All", 0, 0, ("CH", 0), 1, on_all=True),
+          "TR T0T's Steps page with the cursor on All, above row 1: Length 32 is the whole beat's; CP is 16 steps long "
+          "and RS 12")
     write("trtot-steps.svg", steps_page(f"{NAME}: Steps", 0, 0, ("SN", 12), 2),
           "TR T0T's Steps page: rows 1-4 (KD, SN, CP, RS), steps 1-16; the cursor on SN step 13, an accent, Velocity "
           "selected; RS is 12 steps long, so its steps 13-16 show its repeat in grey")

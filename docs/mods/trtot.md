@@ -1,6 +1,7 @@
 # TR T0T
 
-> **Draft (2026-12-23).** TR T0T isn't in a release yet. Everything on this page has run on the unit.
+> **Draft (2026-12-23).** TR T0T isn't in a release yet. Everything on this page has run on the unit except the whole
+> beat's Length, Show, Duplicate and All.
 
 **TR T0T** is a drum machine inside the Tracker. Build a kit from your instruments, start from a
 ready-made beat or your own, edit each drum's steps on a grid, then press **Fill** to write the beat into
@@ -54,7 +55,8 @@ Your kit and beat are saved with the project. Kits and beats you save in the
 
 ![TR T0T's Beat page: Beat House 1, Speed Normal, Layout Own tracks, and the beat's preview](img/trtot-beat.svg)
 
-*The Beat page. Beat is selected, on **House 1**. At the right, a preview of its rows. Marked: the page.*
+*The Beat page. Beat is selected, on **House 1**. At the right, a preview of its rows, 16 steps at a time. Marked: the
+page.*
 
 - **Beat**: **Custom** is your own. Then the ready-made beats (see [the list](#the-ready-made-beats)),
   then the ones you saved in the Library. Picking one copies it in, ready to change; once you change it,
@@ -76,6 +78,50 @@ Your kit and beat are saved with the project. Kits and beats you save in the
 
 *Layout on **Fewest**.*
 
+- **Length**: how many steps the whole beat has, 1 to 128. Turn the jog wheel or press **Up** and **Down**; the pads set
+  it 4 steps a pad, as on the Steps page. See [below](#length-the-whole-beat).
+- **Show**: which 16 steps the preview shows. The boxes above the preview say which, too. Turn the jog wheel, press
+  **Up** and **Down** or a pad (the first pad is 1-16, the second 17-32), or hold **Shift** and press **Left** or
+  **Right**. It only changes what you see. A row shorter than the beat shows its repeats in gray.
+
+![The Beat page on House 3 with Show on 17-32: the second box is lit and the preview shows the second 16 steps](img/trtot-show.svg)
+
+*House 3 has 32 steps. **Show** is on 17-32. Marked: Length and Show, the boxes above the preview, and the reminder at
+the top right.*
+
+### Length: the whole beat
+
+**Length** on the Beat page is the length of the whole beat. The same Length is on the Steps page when the cursor is on
+[**All**](#all-the-whole-beat).
+
+![The Beat page after House 3's Length went from 32 to 16: Beat says Custom, 16 steps, one box above the preview](img/trtot-length.svg)
+
+*House 3 turned down from 32 to 16 steps. It's an edit, so Beat says **Custom**. Marked: as above.*
+
+- It always shows the longest row's length. The rows that are that long follow it. A shorter row keeps its own length
+  and keeps repeating, as a short track does with [Variable Track Length](tracklength.md); it's cut only when the beat
+  gets shorter than the row.
+- **Shorter**: the steps past the end are kept, and come back if you turn Length up again. They go when you pick another
+  beat, open the project again or use Duplicate. Rows that were cut get their own length back too, until you close
+  TR T0T.
+- **Longer**: the new steps are empty. For a copy of the beat, use **Duplicate**.
+- Picking a beat brings its own length. The pattern's Length doesn't change.
+
+**Shift + Length** is **Duplicate**, as CE's Duplicate Pattern: the beat gets twice as long, and the second half is a copy
+of the first, with its velocities, accents, mutes and FX, for you to change. It sounds the same until you do. Rows
+shorter than the beat keep their length and keep repeating. The page goes to where the copy starts. To take the copy
+off, turn Length back down.
+
+![The Beat page on House 1 with Shift held: the Length button reads Duplicate, Beat](img/trtot-duplicate.svg)
+
+*Shift held on House 1, 16 steps: Length's button reads **Duplicate**, Beat.*
+
+![The Beat page after Duplicate: 32 steps, showing 17-32, the same hits as before](img/trtot-duplicated.svg)
+
+*After it: 32 steps, and the preview shows 17-32, the copy.*
+
+A beat of more than 64 steps can't be duplicated, because 128 is the longest: the button is gray.
+
 A track plays one sound at a time. With **Fewest**, a hat right after the kick on the same track cuts the
 kick's tail if they're samples. Use **Own tracks** when that matters.
 
@@ -93,7 +139,7 @@ The page shows four of the kit's rows and 16 steps at a time.
 - **Left** and **Right** move along the steps. Past step 16 the next 16 show; the boxes at the top show
   which. Up to 128 steps.
 - **Shift + Left** and **Shift + Right** jump 16 steps at a time.
-- **Up** and **Down** move to the row above or below; the rows scroll.
+- **Up** and **Down** move to the row above or below; the rows scroll. Above row 1 is [**All**](#all-the-whole-beat).
 - **Note** goes round: a hit, then an accent, then nothing. The line at the top right says so. An accent plays the row's accent sound (see
   [Accent sounds](#accent-sounds)), or the row's own sound, louder, if it has none.
 - **Shift + Note** mutes a hit: it stays on the grid, drawn as an outline, but Fill doesn't write it.
@@ -102,8 +148,9 @@ The page shows four of the kit's rows and 16 steps at a time.
 
 The columns work on the row and step under the cursor:
 
-- **Row**: which row. The same as Up and Down.
-- **Length**: how many steps this row has, 1 to 128. A row shorter than the longest keeps repeating; past
+- **Row**: which row, or **All**. The same as Up and Down. The first pad is All, the second row 1.
+- **Length**: how many steps this row has, 1 to 128. Longer than the beat, it makes the beat longer, and the other rows
+  keep theirs. A row shorter than the longest keeps repeating; past
   its length its steps show in gray, as they'll play there. The pads work as on CE's Length button, 4 steps a
   pad: the first pad (top left) is 4 steps, the 4th 16, the 8th 32, the 16th 64 and the 32nd 128. The pads after
   that do nothing. The jog wheel sets the lengths in between.
@@ -125,9 +172,24 @@ is muted (an outline). The cursor is on SH step 27, which has a Roll; Fx 1 is se
 
 *FX1 held: CE's Fx list. Let go and turn the jog wheel to set the Roll's value.*
 
+### All: the whole beat
+
+Press **Up** on row 1, or turn **Row** to **All**. The box at the top left has the red frame then.
+
+![The Steps page on All: Row says All, Length 32; CP's length is 16 and RS's 12](img/trtot-all.svg)
+
+*The cursor on **All**. The beat is 32 steps long; CP has 16 steps of its own and RS 12. Marked: All's box with the
+beat's length, the line at the top right, and Row and Length.*
+
+- **Length** is the whole beat's, the same as on the Beat page ([above](#length-the-whole-beat)). Turned down to 16 here,
+  KD and SN go to 16, CP stays at 16 and RS at 12.
+- **Shift + Length** is **Duplicate**.
+- **Left** and **Right** go 16 steps at a time.
+- Velocity, Fx 1, Fx 2, **Note**, **Delete** and Solo do nothing on All: they're for one row.
+
 ### Solo and Mute
 
-Hold **Shift** on the Steps page: the first two buttons turn into **Solo** and **Mute**, for the row the
+Hold **Shift** on the Steps page with the cursor on a row: the first two buttons turn into **Solo** and **Mute**, for the row the
 cursor is on.
 
 ![The Steps page with Shift held: the buttons read Solo, Off and Mute, On; row CP is muted](img/trtot-mute.svg)

@@ -181,6 +181,18 @@ void setVelocity(Settings& s, uint8_t r, uint8_t i, uint8_t velocity);
 // The longest row's length: the Steps page's pages
 uint8_t longest(const Settings& s);
 
+// The beat's Length is the longest row's, as a pattern's is with Track Length on: the rows as long as the beat
+// follow it, a shorter one keeps its own and repeats, and none is longer than the beat. `own` is what each row
+// keeps (0: it follows), so a row the beat was cut below comes back with it. It isn't stored: takeOwnLengths()
+// reads it off the rows.
+void takeOwnLengths(const Settings& s, uint8_t (&own)[kRows]);
+void setBeatLength(Settings& s, const uint8_t (&own)[kRows], uint8_t length); // new steps: as they were, or empty
+void setRowLength(Settings& s, uint8_t (&own)[kRows], uint8_t r, uint8_t length);
+// CE's Duplicate Pattern for the beat: twice as long, the rows as long as it copied after themselves. False, and
+// nothing changes, past half of kMaxLength.
+bool canDuplicate(const Settings& s);
+bool duplicateBeat(Settings& s, uint8_t (&own)[kRows]);
+
 // ---- the kit -----------------------------------------------------------------------------------
 
 // A Name's default sound on an instrument of `kind`, for row r (slices: row n gets slice n). The PERC sound's

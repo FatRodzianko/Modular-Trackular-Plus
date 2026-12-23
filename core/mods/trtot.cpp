@@ -202,6 +202,67 @@ uint8_t longest(const Settings& s)
     return n;
 }
 
+void takeOwnLengths(const Settings& s, uint8_t (&own)[kRows])
+{
+    const uint8_t beat = longest(s);
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        own[r] = s.row[r].length < beat ? s.row[r].length : 0;
+    }
+}
+
+void setBeatLength(Settings& s, const uint8_t (&own)[kRows], uint8_t length)
+{
+    length = clampTo(length, 1, kMaxLength);
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        s.row[r].length = own[r] != 0 && own[r] < length ? own[r] : length;
+    }
+}
+
+void setRowLength(Settings& s, uint8_t (&own)[kRows], uint8_t r, uint8_t length)
+{
+    const uint8_t before = longest(s);
+    s.row[r].length = clampTo(length, 1, kMaxLength);
+    const uint8_t beat = longest(s);
+    if (beat != before) // the beat's length is another: every row's is what it plays now
+    {
+        takeOwnLengths(s, own);
+        return;
+    }
+    own[r] = s.row[r].length < beat ? s.row[r].length : 0;
+}
+
+bool canDuplicate(const Settings& s)
+{
+    return longest(s) <= kMaxLength / 2;
+}
+
+bool duplicateBeat(Settings& s, uint8_t (&own)[kRows])
+{
+    if (!canDuplicate(s))
+    {
+        return false;
+    }
+    const uint8_t beat = longest(s);
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        if (s.row[r].length != beat)
+        {
+            continue;
+        }
+        for (uint8_t i = 0; i < beat; i++)
+        {
+            s.step[r][beat + i] = s.step[r][i];
+            setAccent(s, r, static_cast<uint8_t>(beat + i), accentAt(s, r, i));
+            memcpy(s.fx[r][beat + i], s.fx[r][i], 4);
+        }
+        s.row[r].length = static_cast<uint8_t>(2 * beat);
+    }
+    takeOwnLengths(s, own);
+    return true;
+}
+
 // ---- the kit -----------------------------------------------------------------------------------
 
 uint8_t defaultSound(uint8_t name, uint8_t kind, uint8_t r, uint8_t slices)

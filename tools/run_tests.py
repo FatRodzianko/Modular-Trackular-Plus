@@ -264,7 +264,7 @@ def jobs_for(args, projects):
         # TR T0T's pages as CE's display code draws them, after the Pattern screen was left once, the 4th page of
         # buttons, the Library on the card and the fullest Steps page against the frame's
         # limit; and every theme on CE's card. Parts that each boot
-        for part, which in (("", "page4,main"), (" themes", "themes"), (" card", "card")):
+        for part, which in (("", "page4,main"), (" themes", "themes"), (" card", "card"), (" length", "length")):
             jobs.append(Job(f"trtot screen{part}", e / "test_trtot_screen.py", mods, args.project, "--parts", which,
                             inputs=[mods, Path(args.project)]))
         # the Kit page's sound preview while stopped, and Solo and Mute while playing and through Fill and a save
@@ -280,7 +280,7 @@ def jobs_for(args, projects):
         jobs.append(Job("trtot", e / "test_trtot.py", mods, args.project, inputs=[mods, Path(args.project)]))
         # every button and three pads on each of TR T0T's pages and states, tapped, held and with Shift, stopped
         # and playing: it shares CE's hooks with Arp Fill
-        for places in ("0,1,2", "3,4,5", "6,7", "8,9", "10,11"):
+        for places in ("0,1,2", "3,4,5", "6,7", "8,9", "10,11", "12,13"):
             jobs.append(Job(f"trtot keys {places}", e / "test_trtot_keys.py", mods, args.project, "--places", places,
                             inputs=[mods, Path(args.project)]))
         # MIDI, pattern switches, saves, a file error, the card, USB storage and the power button with it open
