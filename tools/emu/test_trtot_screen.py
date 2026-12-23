@@ -33,6 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_trtot_test_projects as projects  # noqa: E402
 from test_arpfill_screen import Ui, labels, too_wide  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
+import cethemes as ui  # noqa: E402  (CE's themes from its source)
+
 REC, SHIFT, PATTERN, SONG = 28, 29, 22, 17
 NOTE, INSTRUMENT, FX1, FX2 = 18, 19, 20, 21
 UP, DELETE, LEFT, DOWN, RIGHT = 26, 27, 30, 31, 32
@@ -47,8 +50,11 @@ TITLES = ("Beat", "Steps", "Kit", "Library")
 GRID = (76, 92, 800, 420)               # the Steps page's lanes
 # Settings (trtot.h), byte offsets
 S_BEAT, S_SPEED, S_LAYOUT = 0, 1, 2
-S_ROWS = 4 + 2 * 33
-ROW_SIZE, ROW_LENGTH = 8, 4
+S_SAMPLE_ACCENT = 4
+S_NAMES = 5
+S_ROWS = S_NAMES + 2 * 33
+NUMBERING = 210                         # offsetof(strMtConfig, general.numberingMode)
+ROW_SIZE, ROW_LENGTH = 9, 4
 S_STEP = S_ROWS + 8 * ROW_SIZE
 S_ACCENT = S_STEP + 8 * 128
 S_FX = S_ACCENT + 8 * 16
@@ -227,7 +233,7 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     u.to_page(KIT)
     f = shot("2_kit")
     page_check(u, f, KIT, (("Row", "1"), ("Name", "KD"), ("Instrument", "--"), ("Sound", "--"), ("Track", "Auto")))
-    check(f.strings().count("No instrument") == 8 and "Note: edit the accent sound" in f.strings(),
+    check(f.strings().count("No instrument") == 8 and "Shift+Note: Preview Sound   Note: Switch to: Accent" in f.strings(),
           "a new kit: no instruments, and the hint", str(f.strings()))
     u.select(0)
     u.jog(-1)
@@ -274,10 +280,11 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     # The accent view and the held lists
     u.press(NOTE)
     f = shot("9_kit_accent")
-    check({"Acc. Instr.", "Acc. Sound"} <= set(labels(f)) and "Note: back to the normal sound" in f.strings(),
+    check({"Acc. Instr.", "Acc. Sound"} <= set(labels(f)) and "Shift+Note: Preview Sound   Note: Switch to: Normal" in f.strings(),
           "Note: the accent sound's labels and hint", str(labels(f)))
     u.press(NOTE)
     f = u.r.shoot()
+    check("All" in f.strings() and "every row" in f.strings(), "the table starts with All, every row")
     check({"Instrument", "Sound"} <= set(labels(f)), "Note again: back to the normal sound", str(labels(f)))
     u.select(0)
     u.jog(1)                                   # Row 1
@@ -290,12 +297,23 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     f = shot("11_kit_sounds")
     check("C5 Kick" in f.strings(), "Sound held: the notes with their PERC part", str(f.strings()[:40]))
     u.let_go(BUTTON[3])
+    u.select(0)
+    u.hold(BUTTON[0])
+    f = shot("11b_kit_rows")
+    check("Row" in [t.strip() for t in f.strings()] and "1 KD Kick" in f.strings() and f.strings().count("All") == 2,
+          "Row held: All, then the rows", str(f.strings()[-16:]))
+    u.jog(-1)
+    u.let_go(BUTTON[0])
+    f = shot("11c_kit_all")
+    check(u.var("kitAt") == 0 and "All" in labels(f), "the jog in the list picks All", str(labels(f)))
+    u.press(BUTTON[0])
+    check(u.var("kitAt") == 1, "a tap on Row goes one row on", str(u.var("kitAt")))
 
     # The Steps page
     u.to_page(STEPS)
     f = shot("12_steps")
-    page_check(u, f, STEPS, (("Row", "KD"), ("Length", "16"), ("Velocity", "100"), ("FX 1", "----"), ("FX 2", "----")))
-    check("Note: hit, accent, off   Shift+Note: mute" in f.strings() and "Rows 1-4 of 8" in f.strings(),
+    page_check(u, f, STEPS, (("Row", "KD"), ("Length", "16"), ("Velocity", "100"), ("Fx 1", "----"), ("Fx 2", "----")))
+    check("Note, or Velocity past 100: accent   Shift+Note: mute" in f.strings() and "Rows 1-4 of 8" in f.strings(),
           "the hint and the rows shown", str(f.strings()[:30]))
     bars = f.count_color(0xFFFFFF, GRID)
     check(bars > 1000, "House 1's hits are drawn as bars", f"{bars} white pixels")
@@ -307,6 +325,25 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     f = u.r.shoot()
     check("--" in labels(f), "Note again: no hit", str(labels(f)))
     u.press(NOTE)
+    # the Velocity column reaches the accent too: the one after 100
+    value = lambda: labels(u.r.shoot())[labels(u.r.shoot()).index("Velocity") + 1]
+    u.select(2)
+    seen = []
+    for delta in (1, 1, -1, -1, 1, 1):
+        u.jog(delta)
+        seen.append(value())
+    check(seen == ["Acc 100", "Acc 100", "100", "99", "100", "Acc 100"], "the jog: past 100 is the accent", str(seen))
+    seen = []
+    for _ in range(3):
+        u.press(BUTTON[2])
+        seen.append(value())
+    check(seen == ["--", "100", "Acc 100"], "Velocity's button goes round through the accent", str(seen))
+    seen = []
+    for pad in (0, 10, 46, 47):
+        u.pad(pad)
+        seen.append(value())
+    check(seen == ["--", "21", "98", "100"], "the pads, as CE's Volume column: none, 21 from none, 98, 100", str(seen))
+    u.jog(-1)
     u.press(NOTE, shift=True)
     f = shot("14_steps_muted")
     check("Muted" in labels(f), "Shift + Note: muted", str(labels(f)))
@@ -323,6 +360,8 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     check(u.var("stepAt") == 15, "Shift + Right stops at the longest row's last step (16)", str(u.var("stepAt")))
     u.press(LEFT, shift=True)
     check(u.var("stepAt") == 0, "Shift + Left: back to step 1", str(u.var("stepAt")))
+    solo_and_mute(u, shot)
+    numbers(u, shot)
     u.hold(FX1)
     f = shot("16_steps_fx_list")
     check("Fx" in [t.strip() for t in f.strings()] and "R - Roll" in f.strings(), "FX1 held: CE's Fx list",
@@ -361,6 +400,14 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
         f = shot(f"19_steps_fullest_held_{key}")
         print(f"    Steps at its fullest, a list held: {f.bytes} bytes")
         u.let_go(key)
+    u.press(BUTTON[0], shift=True)               # a soloed row, the rest silent: the colours change per row
+    f = shot("19b_steps_fullest_solo")
+    print(f"    Steps at its fullest, a row soloed: {f.bytes} bytes")
+    u.hold(FX1)
+    f = shot("19c_steps_fullest_solo_held")
+    print(f"    Steps at its fullest, a row soloed, a list held: {f.bytes} bytes")
+    u.let_go(FX1)
+    u.press(BUTTON[0], shift=True)
     u.to_page(BEAT)
     f = shot("20_beat_fullest")
     print(f"    Beat at its fullest: {f.bytes} bytes")
@@ -398,6 +445,116 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     u.press(BUTTON[at.get("Redo", 1)])
     u.loops(10)
     check(pattern_steps(u) == filled, "Redo puts it back")
+
+
+def solo_and_mute(u: TrUi, shot) -> None:
+    """Shift on the Steps page: Row is Solo, Length is Mute, and each is drawn"""
+    u.r.press(SHIFT)
+    u.loops(6)
+    f = shot("15b_steps_shift")
+    names = labels(f)
+    check("Solo" in names and "Mute" in names and names.count("Off") == 2 and "Row" not in names and "Length" not in names,
+          "Shift held: Solo and Mute, both Off", str(names))
+    u.r.release(SHIFT)
+    u.loops(6)
+    check({"Row", "Length"} <= set(labels(u.r.shoot())), "let go: Row and Length again")
+    column, row = u.var("column"), u.var("rowAt")
+    u.press(BUTTON[0], shift=True)
+    f = shot("15c_steps_solo")
+    check(u.var("soloRows") == 1 << row and "Solo" in f.strings() and any(t.startswith("Solo: CH") for t in f.strings()),
+          "Shift + Row: CH soloed, said at the top and by its name", f"{u.var('soloRows')} {f.strings()[:24]}")
+    check(u.var("column") == column, "the frame stays where it was")
+    u.press(BUTTON[0], shift=True)
+    u.press(BUTTON[1], shift=True)
+    f = shot("15d_steps_mute")
+    check(u.var("soloRows") == 0 and "Mute" in f.strings(), "Solo off, Shift + Length: CH muted", str(f.strings()[:24]))
+    check(f.count_color(YELLOW, (4, 92, 72, 420)) == 0, "Mute under its name isn't yellow: it's the theme's red")
+    u.press(BUTTON[1], shift=True)
+    check("Mute" not in u.r.shoot().strings(), "and unmuted")
+
+
+def numbers(u: TrUi, shot) -> None:
+    """Lengths and steps are decimal, from 1, in each of Config's Numbering modes: like Fill's own values"""
+    mode = u.m.addr("mtConfig") + NUMBERING
+    was = u.m.r8(mode)
+    length, strip, steps, head = "16", "1-16", ["1", "10", "11", "16"], "16 steps"
+    for number, name in ((2, "Hexadecimal"), (0, "Decimal, steps from 0"), (1, "Decimal, steps from 1")):
+        u.m.write(mode, bytes((number,)))
+        u.to_page(BEAT)
+        f = shot(f"15e_numbers_{number}_beat")
+        beat = head in f.strings()
+        u.to_page(STEPS)
+        f = shot(f"15e_numbers_{number}_steps")
+        row = [t for x, y, _, t, _ in sorted(f.texts, key=lambda t: t[0]) if abs(y - 83) <= 8 and 76 <= x < 795 and t
+               and "-" not in t and not t.startswith("Rows")]
+        got = [row[0], row[9], row[10], row[15]] if len(row) == 16 else row
+        texts = labels(f)
+        check(beat and got == steps and strip in f.strings() and f.strings().count(f"Len {length}") == 4
+              and texts[texts.index("Length") + 1] == length and any(t.startswith("Rows ") and t.endswith(" of 8") for t in f.strings()),
+              f"{name}: Length {length}, {strip}, {head}", f"{got}, {texts}, {f.strings()[:14]}")
+        check(not too_wide(u, f), "  and it fits")
+    u.m.write(mode, bytes((was,)))
+
+
+def rgb(t: dict, role: str, i: int | None = None) -> int:
+    c = t[role] if i is None else t[role][i]
+    return int(c[1:], 16) if c.startswith("#") else 0
+
+
+def themes(axf: Path, source: Path, shots: Path) -> None:
+    """Every color TR T0T draws with is the theme's: CE's three built-in ones, read from Themes.cpp"""
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = next(f for f in projects.make_all(source, Path(tmp)) if f.name == "TT1 PERC")
+        u = TrUi(axf, folder)
+        check(u.start_project("TT1 PERC"), "TT1 PERC opens for the themes")
+    shot = shot_fn(u, shots)
+    apply = u.m.addr("_ZN12ThemeManager10applyThemeEh")
+    for index, name in ((1, "themeWhiteout"), (2, "themeAnniversary"), (0, "themeDefault")):
+        t = ui.read_theme(name)
+        u.m.call(apply, index, max_insns=300_000_000)
+        u.press(SONG)                        # CE's lists take their colors when their screen is made
+        u.loops(6)
+        u.press(PATTERN)
+        u.loops(6)
+        u.open_trtot()
+        u.to_page(BEAT)
+        u.select(0)
+        u.jog(-100)
+        u.jog(1)                             # House 1
+        f = shot(f"40_{name}_beat")
+        panel, other, beat = rgb(t, "activeBarColors", 4), rgb(t, "patternTrackerColors", 11), rgb(t, "patternTrackerColors", 12)
+        check(f.pixel(310, 390) == panel == f.pixel(780, 80), f"{name}, Beat: the preview's panel is a bar's",
+              f"{f.pixel(310, 390):06X}, want {panel:06X}")
+        dots = {f.pixel(x, 463) for x in range(520, 581)}
+        check({rgb(t, "moreButtonColors", 2), rgb(t, "moreButtonColors", 3)} <= dots, "  the dots are More's",
+              str([hex(c) for c in dots]))
+        u.to_page(STEPS)
+        f = shot(f"40_{name}_steps")
+        cells = [f.pixel(76 + i * 45 + 2, 96) for i in (1, 5, 9, 13)]
+        check(cells == [beat, other, beat, other] and beat != other, "  Steps: the cells are the pattern's rows, in turn by 4",
+              str([hex(c) for c in cells]))
+        colors = {text: color for _, _, _, text, color in f.texts}
+        check(colors.get("Note, or Velocity past 100: accent   Shift+Note: mute") == rgb(t, "topBarLabelColors", 0)
+              and colors.get("Rows 1-4 of 8") == rgb(t, "activeLabelsColors", 0), "  the hint is the title's color",
+              str(colors.get("Rows 1-4 of 8")))
+        check(f.count_color(rgb(t, "activeBarColors", 0), GRID) > 1000, "  the hits are a bar's level")
+        u.press(BUTTON[0], shift=True)
+        f = shot(f"40_{name}_solo")
+        yellow = rgb(t, "yellow")
+        line = next(((x, text, color) for x, y, _, text, color in f.texts if text.startswith("Solo: ") and y < 56), None)
+        check(line is not None and line[2] == 0 and f.count_color(yellow, (400, 30, 800, 54)) > 1000,
+              "  the Solo line is black on yellow", str(line))
+        u.press(BUTTON[0], shift=True)
+        u.to_page(KIT)
+        f = shot(f"40_{name}_kit")
+        kit = u.var("kitAt")
+        at = 58 + 34 + kit * 36 + 4
+        check(f.pixel(700, at) == rgb(t, "highlightedButtonLabelsColors", 1) and f.pixel(700, at + 72) == panel,
+              "  Kit: the row's line, on the panel", f"{f.pixel(700, at):06X}, {f.pixel(700, at + 72):06X}")
+        frame = [x for x in range(0, 500) if f.pixel(x, 440) == rgb(t, "frameColors", 0)]
+        want = 100 * u.var("column") + 1
+        check(bool(frame) and abs(frame[0] - want) <= 1, "  the red frame starts where CE's does", f"{frame[:4]}, want {want}")
+        u.press(BUTTON[6])
 
 
 def library(u: TrUi, shot) -> None:
@@ -446,7 +603,7 @@ def library(u: TrUi, shot) -> None:
     u.loops(40)
     u.to_page(KIT)
     f = shot("33_kit_loaded")
-    check(f.strings().count("S1 PERC") == 8, "Load puts the saved kit back", str(f.strings()[-60:]))
+    check(f.strings().count("S1 PERC") == 9, "Load puts the saved kit back: 8 rows, and All shows the one they share", str(f.strings()[-60:]))
 
     # the saved beat in the Beat list, after the ready-made ones
     u.to_page(BEAT)
@@ -455,18 +612,51 @@ def library(u: TrUi, shot) -> None:
     f = shot("34_beat_saved")
     check("tt beat" in labels(f), "the Beat list ends with the saved beat", str(labels(f)))
 
-    # Delete asks, and Yes deletes
+    # a file gone from the card, then a card with no room: CE's words for it
+    kept = bytes(u.r.sd.files["Mods/TR T0T/Kits/tt kit one.ttk"])
+    u.to_page(LIBRARY)
+    u.select(0)
+    u.jog(-1)
+    u.select(1)
+    del u.r.sd.files["Mods/TR T0T/Kits/tt kit one.ttk"]
+    u.press(BUTTON[2])
+    u.loops(20)
+    f = shot("34b_library_load_failed")
+    check("Load failed" in f.strings(), "a file that's gone: Load failed", str(f.strings()[-12:]))
+    u.r.sd.files["Mods/TR T0T/Kits/tt kit one.ttk"] = kept
+    u.loops(1200)                              # the message goes, then the page reads the card again
+    u.m.call(u.m.addr("_ZN4mods5trtot11cardChangedEv"))
+    u.loops(20)
+    u.r.sd.full = True
+    u.press(BUTTON[3])
+    u.type_name("tt no room")
+    u.press(BUTTON[7])
+    u.loops(20)
+    f = shot("34c_library_save_failed")
+    u.r.sd.full = False
+    check("Save failed" in f.strings() and u.library() == ["Beats/tt beat.ttb", "Kits/tt kit one.ttk"],
+          "a full card: Save failed, and no file is left of it", f"{f.strings()[-12:]}, {u.library()}")
+    u.loops(1200)
+
+    # Delete asks as CE does, Cancel keeps it and Delete deletes
     u.to_page(LIBRARY)
     u.select(0)
     u.jog(-1)
     u.select(1)
     u.press(DELETE)
     f = shot("35_library_delete")
-    check("Do you want to delete file:" in f.strings() and "tt kit one" in f.strings(), "Delete asks, with the name",
-          str(f.strings()[-12:]))
+    check("Do you want to delete file:" in f.strings() and '"tt kit one"?' in f.strings()
+          and sorted(labels(f)) == ["Cancel", "Delete"], "Delete asks, with the name in quotes, Cancel and Delete",
+          f"{f.strings()[-12:]}, {labels(f)}")
+    lit = ui.read_theme("themeDefault")["highlightedButtonLabelsColors"][1]
+    check(f.pixel(615, 430) == int(lit[1:], 16) == f.pixel(715, 430), "the two buttons lit as CE's", hex(f.pixel(615, 430)))
+    u.press(BUTTON[6])
+    u.loops(4)
+    check(u.library() == ["Beats/tt beat.ttb", "Kits/tt kit one.ttk"] and "More" in labels(u.r.shoot()), "Cancel keeps it")
+    u.press(DELETE)
     u.press(BUTTON[7])
     u.loops(40)
-    check(u.library() == ["Beats/tt beat.ttb"], "Yes deletes the kit", str(u.library()))
+    check(u.library() == ["Beats/tt beat.ttb"], "Delete deletes the kit", str(u.library()))
 
 
 def run(axf: Path, source: Path, out: Path) -> None:
@@ -475,6 +665,7 @@ def run(axf: Path, source: Path, out: Path) -> None:
     shots.mkdir(parents=True, exist_ok=True)
     buttons_page4(axf, source, shots)
     main_flow(axf, source, shots)
+    themes(axf, source, shots)
 
 
 def main() -> int:

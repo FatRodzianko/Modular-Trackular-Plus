@@ -5344,13 +5344,10 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
         return;
     }
 #endif
-#if MT_HAS_TRTOT // MT: a pad picks a value of TR T0T's column
+#if MT_HAS_TRTOT // MT: a pad picks a value of TR T0T's column, and on its Kit page plays the sound while held
     if (PTE->fillState == 3)
     {
-        if (state == buttonPress)
-        {
-            mods::trtot::pad(pad);
-        }
+        mods::trtot::pad(pad, state);
         return;
     }
 #endif

@@ -39,9 +39,10 @@ PLAY, CANCEL, FILL = ak.PLAY, ak.CANCEL, ak.FILL
 DOWN, INSERT = ak.DOWN, ak.INSERT
 TRTOT_BUTTON = 2                         # its button on page 3 in "TT1 PERC", the only mod button on
 PLACES = TITLES + ("the name keyboard", "the delete question", "Kit, the instrument list held",
-                   "Kit, the sound list held", "Steps, the Fx list held", "Kit, the accent sound")
-PLACE_PAGE = (BEAT, STEPS, KIT, LIBRARY, LIBRARY, LIBRARY, KIT, KIT, STEPS, KIT)
-HELD_BY = {6: INSTRUMENT, 7: BUTTON[3], 8: FX1}
+                   "Kit, the sound list held", "Steps, the Fx list held", "Kit, the accent sound", "Kit, the Row list held",
+                   "Steps, a row soloed and muted")
+PLACE_PAGE = (BEAT, STEPS, KIT, LIBRARY, LIBRARY, LIBRARY, KIT, KIT, STEPS, KIT, KIT, STEPS)
+HELD_BY = {6: INSTRUMENT, 7: BUTTON[3], 8: FX1, 10: BUTTON[0]}
 DIALOG_NAME, DIALOG_DELETE = 1, 3        # trtotCe.cpp's Dialog
 
 failures = 0
@@ -150,6 +151,10 @@ def enter(k: Keys, place: int) -> None:
     elif place == 9:
         k.tap(NOTE)
         check("Acc. Instr." in labels(u.r.shoot()), "the accent view is up")
+    elif place == 11:
+        k.tap(BUTTON[0], True)
+        k.tap(BUTTON[1], True)
+        check("Solo: KD   Shift+Row: off" in u.r.shoot().strings() and u.var("soloRows") == 1, "KD is soloed and muted")
 
 
 class Case:
@@ -181,7 +186,7 @@ class Case:
             now = k.pattern()
             if opened:
                 page, dialog = m.r8(k.page), m.r8(k.dialog)
-                want = "Kit, accent" if TITLES[page] == "Kit" and k.u.var("accentView") else TITLES[page]
+                want = "Kit, Accent" if TITLES[page] == "Kit" and k.u.var("accentView") else TITLES[page]
                 check(dialog != 0 or title(frame) == want, f"{name}: the title is the page's",
                       f"{title(frame)!r}, want {want!r}")
                 check(dialog != 0 or {"More", "Cancel", "Fill"} <= set(labels(frame)), f"{name}: TR T0T's labels",

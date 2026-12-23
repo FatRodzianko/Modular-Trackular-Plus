@@ -2,9 +2,9 @@
 """Writes core/mods/tests/trtot_vectors.inc: random kits and beats and what the plan's model (trtot_model.py)
 writes for each, for the firmware's host test (test_trtot.cpp) to match.
 
-Each vector is a run of int16 values: speed, layout, first track, Middle C, the 16 tracks' region lengths, then
-each of the 8 rows: name, instrument (0 none, else CE's + 1), its kind, slices and sample (0/1), sound, track,
-length, accent instrument, its kind, slices and sample, accent sound, the steps (length of them), the accents
+Each vector is a run of int16 values: speed, layout, first track, Middle C, Sample accent, the 16 tracks' region
+lengths, then each of the 8 rows: name, instrument (0 none, else CE's + 1), its kind, slices, sample (0/1) and Volume, sound, track,
+length, accent instrument, its kind, slices, sample and Volume, accent sound, the steps (length of them), the accents
 (length of 0/1), the FX count and each FX (step, then its 4 bytes). Then what the model gives: the 8 rows' Plays
 on and tracks (-1 none), the hits left out, the tracks written (a 16-bit mask, as two bytes, low first), how
 many steps are written and each (track, step, note, instrument, V, m, then the 4 FX bytes). The list ends with
@@ -29,7 +29,8 @@ def instruments(rng: random.Random) -> list[Instrument]:
     for i in range(67):
         if i < 48:
             kind = rng.choice([NOTE, NOTE, BEAT_SLICE, SLICE])
-            out.append(Instrument(kind, rng.randrange(1, 49) if kind in (BEAT_SLICE, SLICE) else 0, True))
+            out.append(Instrument(kind, rng.randrange(1, 49) if kind in (BEAT_SLICE, SLICE) else 0, True,
+                                  rng.choice([50, 50, 0, 1, 100, rng.randrange(0, 101)])))
         elif i < 64:
             out.append(Instrument(MIDI, 0, False))
         else:
@@ -73,14 +74,15 @@ def main() -> None:
         layout = rng.choice([OWN, FEWEST])
         t0 = rng.choice([0, 0, 0, rng.randrange(TRACKS)])
         middle_c = rng.randrange(4)
+        sample_accent = rng.choice([10, 10, 0, 50, rng.randrange(0, 51)])
         full = rng.choice([16, 16, 32, 64, rng.randrange(1, 129)])
         region = [rng.choice([full, full, full, rng.randrange(0, full + 1)]) for _ in range(TRACKS)]
-        values += [speed, layout, t0, middle_c] + region
+        values += [speed, layout, t0, middle_c, sample_accent] + region
         for row in rows:
             def info(i: int) -> list[int]:
                 if i == 0:
-                    return [0, 0, 0]
-                return [inst[i - 1].kind, inst[i - 1].slices, int(inst[i - 1].sample)]
+                    return [0, 0, 0, 0]
+                return [inst[i - 1].kind, inst[i - 1].slices, int(inst[i - 1].sample), inst[i - 1].volume]
             values += [row.name, row.instrument] + info(row.instrument) + [row.sound, row.track, row.length]
             values += [row.accent_instrument] + info(row.accent_instrument) + [row.accent_sound]
             values += row.steps[:row.length] + [int(a) for a in row.accents[:row.length]]
@@ -88,7 +90,7 @@ def main() -> None:
             values.append(len(fx))
             for i, f in fx:
                 values += [i, *f]
-        status, track, left_out, out = fill(rows, inst, speed, layout, t0, region, middle_c)
+        status, track, left_out, out = fill(rows, inst, speed, layout, t0, region, middle_c, sample_accent)
         mask = sum(1 << t for t in out)
         values += status + track + [left_out, mask & 0xFF, mask >> 8]
         steps = [(t, s, w) for t in sorted(out) for s, w in sorted(out[t].items())]

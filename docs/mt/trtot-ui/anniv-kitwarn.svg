@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>TR T0T: Kit</title><desc>The Kit page with its warning, anniv</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="28" fill="#000000"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="val" x="9" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pattern 01</text>
+<text class="val" x="280" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">  0m:00s </text>
+<rect x="377.8" y="7" width="4" height="12" fill="#FFFFFF"/>
+<rect x="384.8" y="7" width="4" height="12" fill="#FFFFFF"/>
+<text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">P01.00</text>
+<rect x="0" y="32" width="800" height="389" fill="#000000"/>
+<rect x="0" y="29" width="799" height="26" fill="#000000"/>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> TR T0T: Kit</text>
+<rect x="506.8" y="32" width="291.2" height="19" fill="#FEF749"/>
+<text class="lbl" x="792" y="41" font-size="14" font-weight="300" fill="#000000" text-anchor="end" dominant-baseline="central" xml:space="preserve">Samples don't play on tracks 9-16</text>
+<rect x="1" y="425" width="797" height="54" fill="#000000"/>
+<line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#000000" stroke-width="1"/>
+<line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#000000" stroke-width="1"/>
+<line x1="300.5" y1="438.5" x2="300.5" y2="479" stroke="#000000" stroke-width="1"/>
+<line x1="400.5" y1="438.5" x2="400.5" y2="479" stroke="#000000" stroke-width="1"/>
+<line x1="500.5" y1="438.5" x2="500.5" y2="479" stroke="#000000" stroke-width="1"/>
+<line x1="600.5" y1="438.5" x2="600.5" y2="479" stroke="#000000" stroke-width="1"/>
+<line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#000000" stroke-width="1"/>
+<rect x="1" y="58" width="797" height="364" fill="#000000"/>
+<text class="lbl" x="14" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Row</text>
+<text class="lbl" x="44" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Name</text>
+<text class="lbl" x="176" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Instrument</text>
+<text class="lbl" x="262" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Sound</text>
+<text class="lbl" x="362" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Accent</text>
+<text class="lbl" x="462" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track</text>
+<text class="lbl" x="520" y="74" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Plays on</text>
+<line x1="4" y1="88.5" x2="794" y2="88.5" stroke="#6E6E6E" stroke-width="1"/>
+<rect x="4" y="200" width="790" height="33" fill="#292929"/>
+<text class="lbl" x="14" y="108" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">All</text>
+<text class="lbl" x="50" y="108" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">every row</text>
+<text class="val" x="176" y="108" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="14" y="144" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1</text>
+<text class="val" x="44" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">KD Kick</text>
+<text class="val" x="176" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 1</text>
+<text class="val" x="362" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track 7</text>
+<text class="val" x="14" y="180" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">2</text>
+<text class="val" x="44" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">SN Snare</text>
+<text class="val" x="176" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 2</text>
+<text class="val" x="362" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track 8</text>
+<text class="val" x="14" y="216" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">3</text>
+<text class="val" x="44" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CP Clap</text>
+<text class="val" x="176" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 3</text>
+<text class="val" x="362" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="216" font-size="14" font-weight="300" fill="#FEF749" text-anchor="start" dominant-baseline="central" xml:space="preserve">Not filled: 9-16</text>
+<text class="val" x="14" y="252" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">4</text>
+<text class="val" x="44" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RS Rimshot</text>
+<text class="val" x="176" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 4</text>
+<text class="val" x="362" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="252" font-size="14" font-weight="300" fill="#FEF749" text-anchor="start" dominant-baseline="central" xml:space="preserve">Not filled: 9-16</text>
+<text class="val" x="14" y="288" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">5</text>
+<text class="val" x="44" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CH Closed hat</text>
+<text class="val" x="176" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 5</text>
+<text class="val" x="362" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="288" font-size="14" font-weight="300" fill="#FEF749" text-anchor="start" dominant-baseline="central" xml:space="preserve">Not filled: 9-16</text>
+<text class="val" x="14" y="324" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">6</text>
+<text class="val" x="44" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">OH Open hat</text>
+<text class="val" x="176" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 6</text>
+<text class="val" x="362" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="324" font-size="14" font-weight="300" fill="#FEF749" text-anchor="start" dominant-baseline="central" xml:space="preserve">Not filled: 9-16</text>
+<text class="val" x="14" y="360" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">7</text>
+<text class="val" x="44" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RD Ride</text>
+<text class="val" x="176" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 7</text>
+<text class="val" x="362" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="360" font-size="14" font-weight="300" fill="#FEF749" text-anchor="start" dominant-baseline="central" xml:space="preserve">Not filled: 9-16</text>
+<text class="val" x="14" y="396" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">8</text>
+<text class="val" x="44" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">SH Shaker</text>
+<text class="val" x="176" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12 Breaks</text>
+<text class="val" x="262" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Slice 8</text>
+<text class="val" x="362" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="520" y="396" font-size="14" font-weight="300" fill="#FEF749" text-anchor="start" dominant-baseline="central" xml:space="preserve">Not filled: 9-16</text>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Row</text>
+<text class="val" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">3</text>
+<text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Name</text>
+<text class="val" x="150" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">CP</text>
+<text class="lbl" x="250" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Instrument</text>
+<text class="val" x="250" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">12</text>
+<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Sound</text>
+<text class="val" x="350" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Slice 3</text>
+<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Track</text>
+<text class="val" x="450" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="lbl" x="550" y="441" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">More</text>
+<circle cx="530.5" cy="463" r="3" fill="#6E6E6E"/>
+<circle cx="543.5" cy="463" r="3" fill="#6E6E6E"/>
+<circle cx="556.5" cy="463" r="3" fill="#FFFFFF"/>
+<circle cx="569.5" cy="463" r="3" fill="#6E6E6E"/>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
+<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fill</text>
+<rect x="301" y="423" width="97" height="55" fill="none" stroke="#DD2020" stroke-width="1.5"/>
+</svg>

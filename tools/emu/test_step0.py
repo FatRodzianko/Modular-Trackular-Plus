@@ -94,12 +94,13 @@ def test_menu(m: Machine) -> None:
     # defines menuProjectArpfill between menuProjectSwing and menuProjectHumanize.
     pnemqol = "menuProjectPnemqol" in m.elf.symbols
     arpfill = "menuProjectArpfill" in m.elf.symbols
+    trtot = "menuProjectTrtot" in m.elf.symbols
     after_mods = ["menuProjectSwing"] + (["menuProjectArpfill"] if arpfill else []) \
-        + ["menuProjectHumanize", "menuProjectMasterfx"] + (["menuProjectPnemqol"] if pnemqol else [])
+        + ["menuProjectHumanize"] + (["menuProjectTrtot"] if trtot else []) + ["menuProjectMasterfx"] + (["menuProjectPnemqol"] if pnemqol else [])
     want = 12 + len(after_mods)
     check(len(project_children) == want and len(group_names(m, project)) == want,
           "Project Settings has CE's 11 items plus Mods, Global Swing, "
-          + ("Arp Fill, " if arpfill else "") + "Humanize, Master FX"
+          + ("Arp Fill, " if arpfill else "") + "Humanize, " + ("TR T0T, " if trtot else "") + "Master FX"
           + (" and PNEM QoL" if pnemqol else ""), f"{len(project_children)} items")
     if pnemqol:
         check(project_children[want - 1:want] == [m.addr("menuProjectPnemqol")]
@@ -117,6 +118,15 @@ def test_menu(m: Machine) -> None:
               and group_children(m, arp_group) == [m.addr("melArpfillBar"), m.addr("melArpfillRests"),
                                                     m.addr("melArpfillPlace")],
               "Arp Fill's group: Bar length, Rests and ties, then Note placement", str(group_names(m, arp_group)))
+    if trtot:
+        tt_group = m.addr("menuProjectTrtot")
+        item = m.addr("melTrtotAccent")
+        setup, value = m.r32(item + 16), m.addr("_ZN4mods5trtot16sampleAccentMenuE")
+        check(group_names(m, tt_group) == ["Sample accent"] and group_children(m, tt_group) == [item]
+              and m.r32(setup) == value and m.r8(setup + 4) == 51, "TR T0T's group: Sample accent, 51 values",
+              str(group_names(m, tt_group)))
+        # the item's constructor writes the value before main has set SDRAM up: it has to be in RAM
+        check(0x20000000 <= value < 0x20300000, "its value isn't in SDRAM", hex(value))
     check(m.r32(project_mods) == MENU_TYPE_GROUP and m.r32(project_mods + 4) == project,
           "a group inside Project Settings")
     pm_children = group_children(m, project_mods)
@@ -236,6 +246,7 @@ class FakeSd:
         self.files = CardFiles()
         self.dirs = CardDirs()
         self.handles: dict[int, list] = {}   # id -> [path, mode, position]
+        self.full = False                    # a card with no room: every write fails
         self.next_handle = 0x100
         self.unexpected: list[str] = []
         self.calls: list[str] = []
@@ -332,6 +343,8 @@ class FakeSd:
 
     def write_file(self):
         data, n, h = self.m.arg(1), self.m.arg(2), self.m.arg(3)
+        if self.full:
+            return 0
         path = self.handles[h][0]
         self.files[path] += self.m.read(data, n)
         return n

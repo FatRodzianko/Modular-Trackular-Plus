@@ -67,7 +67,7 @@ Many `core/` files are CRLF in the blob and a few are mixed; keep each file's st
 
 Tests stay under 75 % of the CPU unless the user says otherwise. `tools/emu/cpu_limit.py` enforces it for anything that imports `machine.py` and for `tools/run_tests.py`; anything else long-running has to hold to it too.
 
-Before planning a mod's tests, read `docs/mt/PAST_FAILURES.md`. Before any device test, `tools/run_tests.py --tier release`, then the steps in `docs/mt/DEVICE_TEST_LADDER.md`. A pass doesn't mean safe on the unit: say what ran, what didn't, and the risk.
+Before planning a mod's tests, read `docs/mt/PAST_FAILURES.md`. Before any device test, `tools/run_tests.py --tier release`, then the steps in `docs/mt/DEVICE_TEST_LADDER.md`. When the only firmware change since the last full release pass is screen text in `core/mods` (string literals, no formats, paths or copies), `--tier text` takes the release tier's place: `tools/text_tier.py` checks that and refuses anything else. A pass doesn't mean safe on the unit: say what ran, what didn't, and the risk.
 
 The rigs start as the unit does (`tools/emu/machine.py`'s power-on mode): `ResetISR` from flash, all RAM junk, SDRAM locked until `main` sets it up. A test that fails only with junk (`MT_JUNK_SEED=none` gives zeros) has found a read before a write: find out what the firmware does with it before changing the test or the rig.
 

@@ -272,6 +272,15 @@ cMenuItem melHumanizeMidi(menuProjectHumanize, "MIDI velocity", humanizeMidiDesc
 cMenuItem melHumanizeSample(menuProjectHumanize, "Sample volume", humanizeSampleDesc, menuTypeItemListValues, &humanizeSampleSetup);
 #endif
 
+#if MT_HAS_TRTOT // MT: Project Settings -> TR T0T
+cMenuGroup menuProjectTrtot(menuProject, "TR T0T");
+const char trtotAccentDesc[] = { "How loud an accent is on a sample, when the row has no accent sound. The number is "
+                                 "its V on a sample at 0 dB. A sample set louder or quieter moves it by as much. " };
+const strItemTypeListTextWithAction trtotAccentSetup{ &mods::trtot::sampleAccentMenu, mods::trtot::kSampleAccents,
+                                                      mods::trtot::kSampleAccentTexts, mods::trtot::sampleAccentChanged };
+cMenuItem melTrtotAccent(menuProjectTrtot, "Sample accent", trtotAccentDesc, menuTypeItemListTextWithAction, &trtotAccentSetup);
+#endif
+
 #if MT_HAS_MASTERFX // MT: Project Settings -> Master FX
 cMenuGroup menuProjectMasterfx(menuProject, "Master FX");
 const char masterfxReverbDesc[] = { "The Master reverb for this project: Stock is CE's own, the rest are "

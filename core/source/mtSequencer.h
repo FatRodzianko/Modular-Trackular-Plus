@@ -631,6 +631,10 @@ class Sequencer
     void initAfterReadConfig();
     void tick(float intervalSeconds);
 
+#if MT_HAS_TRTOT // MT: TR T0T's Kit page plays a row's sound, only while stopped
+    void previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note, uint8_t fxType, uint8_t fxValue);
+    void previewNoteOff();
+#endif
     bool isPlay(void);
     bool isRec(void);
 

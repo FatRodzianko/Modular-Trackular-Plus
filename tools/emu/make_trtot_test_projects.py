@@ -15,6 +15,12 @@ From a project (read only) whose instruments 1-8 are one-shot samples, writes in
 - "TT4 Buttons": TT1 with Humanize, Copy to New, Variable Track Length, Visualizer and Arp Fill on too: six
   mod buttons, so the Pattern screen's buttons have a 4th page with TR T0T on it.
 
+- "TT5 Listen" and "TT6 Slices": TT1 and TT2 under new names, for the run after 2026-12-20's (13.1). The rigs
+  don't use them.
+- "TT7 Pads": the pads as CE's (the plan's 4.10) on every kind of instrument in one project: the parts on
+  PERC, instruments 1-8 the source's, 12 a Beat Slice sample as TT2's, and 13 the same sample in Slice mode.
+- "TT8 Accents": TT2 under a new name, for the accent's level on a sample and the screen changes (4.11, 4.12).
+
 TR T0T On in each project's mods.bin, with no TR T0T record, so its settings are the defaults. The other
 mods' switches are Off unless named. Pads, Scale and Root at CE's defaults; each part's macros its engine's
 Init patch's. Side files (*.bin) and Workspace patches (*.patch) of the source are removed.
@@ -36,6 +42,7 @@ MOD_COUNT = 20                          # Mod::kCount
 MOD_HUMANIZE, MOD_VISUALIZER, MOD_COPYPATTERN, MOD_TRACKLEN, MOD_ARPFILL, MOD_TRTOT = 1, 5, 9, 12, 18, 19
 PERC_NOTES = tuple(range(60, 72)) + (48, 57, 72)  # C5 to B5, then C4, A4 and C6 (trtot.cpp's kPercSound)
 SLICE_SAMPLE = 11                       # instrument 12's slot (0-based)
+PLAY_MODE_SLICE = 4                     # strInstrument::playMode, CE's playModeSlice
 SLOT_MACROS, MACROS = af.SLOT_MACROS, af.MACROS
 
 
@@ -62,7 +69,8 @@ def perc_pattern() -> bytes:
     return bytes(data)
 
 
-def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slice_sample: bool = False) -> Path:
+def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slice_sample: bool = False,
+         slice_mode: bool = False) -> Path:
     folder = out / "Projects" / name
     if folder.exists():
         shutil.rmtree(folder)
@@ -96,6 +104,15 @@ def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slic
                 f.unlink()
             file = "12 TT break.pti"
             (instruments / file).write_bytes(sl.pti(template.read_bytes(), "TT break", 2 * sl.RATE, False))
+    if slice_mode:  # instrument 13: instrument 12's sample and slices, in Slice mode
+        instruments = folder / "instruments"
+        for f in instruments.glob("*.pti"):
+            if int(f.name.split()[0]) == 13:
+                f.unlink()
+        twelve = next(f for f in instruments.glob("*.pti") if int(f.name.split()[0]) - 1 == SLICE_SAMPLE)
+        data = bytearray(sl.pti(twelve.read_bytes(), "TT slices", 2 * sl.RATE, False))
+        data[sl.PTI_HEADER + sl.PLAY_MODE] = PLAY_MODE_SLICE
+        (instruments / "13 TT slices.pti").write_bytes(bytes(data))
     return folder
 
 
@@ -107,11 +124,26 @@ def make_all(source: Path, out: Path) -> list[Path]:
                  (MOD_HUMANIZE, MOD_COPYPATTERN, MOD_TRACKLEN, MOD_VISUALIZER, MOD_ARPFILL, MOD_TRTOT))]
 
 
+def make_second_run(source: Path, out: Path) -> list[Path]:
+    return [make(source, out, "TT5 Listen", 0x40, "PERC", (MOD_TRTOT,)),
+            make(source, out, "TT6 Slices", 0x40, "ACD", (MOD_TRTOT,), slice_sample=True)]
+
+
+def make_third_run(source: Path, out: Path) -> list[Path]:
+    return [make(source, out, "TT7 Pads", 0x40, "PERC", (MOD_TRTOT,), slice_sample=True, slice_mode=True)]
+
+
+def make_fourth_run(source: Path, out: Path) -> list[Path]:
+    return [make(source, out, "TT8 Accents", 0x40, "ACD", (MOD_TRTOT,), slice_sample=True)]
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
-    for folder in make_all(Path(sys.argv[1]), Path(sys.argv[2])):
+    source, out = Path(sys.argv[1]), Path(sys.argv[2])
+    for folder in make_all(source, out) + make_second_run(source, out) + make_third_run(source, out) \
+            + make_fourth_run(source, out):
         print(f"wrote {folder}")
     return 0
 

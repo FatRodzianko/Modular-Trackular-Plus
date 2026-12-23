@@ -1,7 +1,6 @@
 # Modular-Trackular mods. SPDX-License-Identifier: MIT
-"""The TR T0T mod's mockups (docs/mods/trtot.md; the plan is docs/mt/TRTOT_PLAN.md). PLAN STAGE: nothing is
-built yet, so every TR T0T string is new (check_mockups.py reports them as not found until the firmware has
-them), and the layout is the plan's, to be checked against the firmware's own frames (screen_rig.py) at build.
+"""The TR T0T mod's mockups (docs/mods/trtot.md; the plan is docs/mt/TRTOT_PLAN.md). The layout is the
+firmware's, checked against the frames test_trtot_screen.py saves.
 
 TR T0T's pages are CE's Fill popup, as Arp Fill's are (core/interface/patternEditor/gPatternEdit.cpp:
 showFillPopup, initDisplayControls; core/mods/arpfillCe.cpp): the title label at y 28, the columns' lists at
@@ -16,16 +15,19 @@ The PERC voices' names are the engine's section names as the Tracker+ host shows
 """
 from __future__ import annotations
 
+from cethemes import ORIGINAL, Roles
 from mockups_arpfill import (CHANCE, FX_LONG, FX_ROW, FX_SHORT, LIST_H, LIST_Y, MACRO_A, ROLL, SAMPLES, clist,
                              column_x, config_screen, cover, frame_column, fx_text, label)
 from mockups_synths import write
 from trtot_beats import P as READY
 from patternscreen import CURSOR_ROW, OFFSET, POS_Y, STEP_H, TRACK_W, Pattern, Step, pattern_screen
 from svgscreen import (BLACK, COL, GREEN, GREY_08, GREY_0A, GREY_12, GREY_22, GREY_33, GREY_57, GREY_77, GREY_90,
-                       RED, WHITE, YELLOW, Screen)
+                       RED, WHITE, Screen, text_width)
 
 NAME = "TR T0T"
 PAGES = ["Beat", "Steps", "Kit", "Library"]
+R = Roles(ORIGINAL)                    # the default theme's color for each part
+MORE = ORIGINAL["moreButtonColors"]
 
 # ---- the example kit and beat --------------------------------------------------------------------------
 # The default kit (the names the ready-made beats use most) on Synth 1 with PERC. A row: its two-letter name,
@@ -81,9 +83,16 @@ def popup(title: str, page: str, hint: str = "") -> Screen:
     s.rect(0, 28, 799, 27, GREY_08)
     s.text(4, 28 + 13, f" {NAME}: {page}", 4, WHITE)
     if hint:
-        s.text(792, 41, hint, 1, GREY_77, "end")
+        s.text(792, 41, hint, 1, R.hint, "end")
     s.bottom_bar()
     return s
+
+
+def warning(s: Screen, text: str) -> None:
+    """The Solo line and the Kit page's warning: black on yellow, at the title's right"""
+    w = text_width(text, 1)
+    s.rect(792 - w - 8, 32, w + 14, 19, R.yellow)
+    s.text(792, 41, text, 1, BLACK, "end", kind="val")
 
 
 def common_buttons(s: Screen, page: str) -> None:
@@ -91,7 +100,7 @@ def common_buttons(s: Screen, page: str) -> None:
     n = len(PAGES)
     for d in range(n):
         cx = COL * 5 + COL / 2 - 6.5 * (n - 1) + 13 * d
-        s.parts.append(f'<circle cx="{cx:g}" cy="463" r="3" fill="{GREY_77 if d == PAGES.index(page) else GREY_22}"/>')
+        s.parts.append(f'<circle cx="{cx:g}" cy="463" r="3" fill="{MORE[2] if d == PAGES.index(page) else MORE[3]}"/>')
     label(s, 6, "Cancel")
     label(s, 7, "Fill")
 
@@ -142,23 +151,23 @@ HOUSE = READY["House 1"][1]
 def preview(s: Screen, beat: dict[str, str], name: str, speed: str) -> None:
     """The mod's control on the Beat page: the picked beat's rows, as the Steps page will show them"""
     x0, y0, w = column_x(3), LIST_Y, COL * 5 - 3
-    s.cover(x0, y0, w, LIST_H, GREY_0A)
+    s.cover(x0, y0, w, LIST_H, R.panel)
     length = max(len(v) for v in beat.values())
     stretch = {"Normal": 1, "Half": 2, "Quarter": 4}.get(speed)
-    s.text(x0 + 12, y0 + 16, name, 4, WHITE, kind="val")
+    s.text(x0 + 12, y0 + 16, name, 4, R.text, kind="val")
     fills = f"{length} steps" if stretch == 1 else f"{length} steps, filled over {length * stretch}"
-    s.text(x0 + w - 12, y0 + 16, fills, 1, GREY_90, "end", kind="val")
+    s.text(x0 + w - 12, y0 + 16, fills, 1, R.small, "end", kind="val")
     cell = (w - 60) / 16
     for r, row in enumerate(ROW_ORDER):
         y = y0 + 40 + r * 40
-        s.text(x0 + 12, y + 15, row, 3, WHITE if row in beat else GREY_57, kind="val")
+        s.text(x0 + 12, y + 15, row, 3, R.text if row in beat else R.off, kind="val")
         for i in range(16):
             x = x0 + 48 + i * cell
-            s.rect(x, y, cell - 3, 30, GREY_12 if (i // 4) % 2 == 0 else GREY_08)
+            s.rect(x, y, cell - 3, 30, R.beat if (i // 4) % 2 == 0 else R.cell)
             v = VEL.get(beat.get(row, "-" * 16)[i], 0)
             if v:
                 h = 26 * v // 100
-                s.rect(x + 2, y + 28 - h, cell - 7, h, WHITE)
+                s.rect(x + 2, y + 28 - h, cell - 7, h, R.hit)
     s.mark(x0 + 2, y0 + 2, w - 4, LIST_H - 4)
 
 
@@ -185,74 +194,96 @@ STRIP_Y, NUM_Y, LANE_Y, LANE_H = 58, 82, 92, 82
 
 
 def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], framed: int,
-               held: bool = False) -> Screen:
-    s = popup(title, "Steps", "" if held else "Note: hit, accent, off   Shift+Note: mute")
-    s.cover(1, LIST_Y, 797, LIST_H, GREY_0A)
+               held: bool = False, shift: bool = False, solo: str = "", mute: str = "") -> Screen:
+    """shift: the key held, so Row and Length read Solo and Mute. solo, mute: that row, or none"""
+    s = popup(title, "Steps", "" if held or solo else "Solo: only to listen   Mute: left out by Fill" if shift
+              else "Note, or Velocity past 100: accent   Shift+Note: mute")
+    if solo:
+        warning(s, f"Solo: {solo}" + ("   Shift+Row: off" if cursor[0] == solo else ""))
+    s.cover(1, LIST_Y, 797, LIST_H, R.panel)
     longest = max(len(v) for v in BEAT.values())
     pages = (longest + 15) // 16
     # the strip: a box a page of 16 steps, the shown one lit; which rows are shown at the right
     for p in range(pages):
         x = LANE_X + p * 90
-        s.rect(x, STRIP_Y + 4, 86, 16, GREY_33 if p == page else GREY_12)
-        s.text(x + 6, STRIP_Y + 12, f"{p * 16 + 1}-{p * 16 + 16}", 5, WHITE if p == page else GREY_57, kind="val")
-    s.text(792, STRIP_Y + 12, f"Rows {first_row + 1}-{first_row + 4} of {len(ROW_ORDER)}", 5, GREY_90, "end",
+        s.rect(x, STRIP_Y + 4, 86, 16, R.repeat if p == page else R.beat)
+        s.text(x + 6, STRIP_Y + 12, f"{p * 16 + 1}-{p * 16 + 16}", 5, R.text if p == page else R.number, kind="val")
+    s.text(792, STRIP_Y + 12, f"Rows {first_row + 1}-{first_row + 4} of {len(ROW_ORDER)}", 5, R.small, "end",
            kind="val")
     cut = 12 if held else 16                     # the held list covers the last four steps
     for i in range(cut):
         s.text(LANE_X + i * CELL_W + (CELL_W - 3) / 2, NUM_Y + 1, str(page * 16 + i + 1), 5,
-               GREY_77 if i % 4 == 0 else GREY_57, "middle", kind="val")
+               R.small if i % 4 == 0 else R.number, "middle", kind="val")
     for k in range(4):
         r = first_row + k
         row = ROW_ORDER[r]
         name, full, inst = PERC_KIT[r][0], PERC_KIT[r][1], PERC_KIT[r][3]
         y = LANE_Y + k * LANE_H
         on_cursor = row == cursor[0]
-        s.rect(4, y, 68, LANE_H - 6, GREY_12 if on_cursor else GREY_08)
-        s.text(10, y + 16, name, 4, WHITE if on_cursor else GREY_90, kind="val")
-        s.text(10, y + 38, inst, 5, GREY_77, kind="val")
-        s.text(10, y + 56, f"Len {len(BEAT[row])}", 5, GREY_77, kind="val")
+        alone = row == solo
+        silent = not alone if solo else row == mute
+        s.rect(4, y, 68, LANE_H - 6, R.yellow if alone else R.beat if on_cursor else R.cell)
+        s.text(10, y + 16, name, 4, BLACK if alone else R.off if silent else R.text if on_cursor else R.small,
+               kind="val")
+        if alone:
+            s.text(10, y + 38, "Solo", 5, BLACK)
+        elif row == mute:
+            s.text(10, y + 38, "Mute", 5, RED)
+        else:
+            s.text(10, y + 38, inst, 5, R.small, kind="val")
+        s.text(10, y + 56, f"Len {len(BEAT[row])}", 5, BLACK if alone else R.small, kind="val")
         vel = hits(row)
         length = len(vel)
         for i in range(cut):
             n = page * 16 + i
             x = LANE_X + i * CELL_W
             ch = LANE_H - 6
-            s.rect(x, y, CELL_W - 3, ch, GREY_12 if (n // 4) % 2 == 0 else GREY_08)
-            past = n >= length
+            s.rect(x, y, CELL_W - 3, ch, R.beat if (n // 4) % 2 == 0 else R.cell)
+            past = n >= length or silent
             v = vel[n % length]
             muted = (row, n % length) in MUTED
             fxs = STEP_FX.get((row, n % length), [])
             if v:
                 h = (ch - 22) * v // 100
                 if muted:
-                    s.outline(x + 4.5, y + ch - h - 3.5, CELL_W - 12, h, GREY_77)
-                elif accent(row, n):             # an accent: its bar yellow (grey 57 past the row's length)
-                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, GREY_57 if past else YELLOW)
+                    s.outline(x + 4.5, y + ch - h - 3.5, CELL_W - 12, h, R.small)
+                elif accent(row, n):             # an accent: its bar yellow
+                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.yellow)
                 else:
-                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, GREY_33 if past else WHITE)
+                    s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.hit)
             for j, (t, _) in enumerate(fxs):
                 letter = FX_LONG[FX_SHORT.index(FX_ROW[t])][0]
-                s.text(x + 5 + 12 * j, y + 9, letter, 5, GREY_57 if past else GREY_90, kind="val")
+                s.text(x + 5 + 12 * j, y + 9, letter, 5, R.off if past else R.small, kind="val")
             if on_cursor and n == cursor[1]:
                 s.frame(x - 2, y - 2, CELL_W + 1, ch + 4)
     # which row is shown, of all: a scroll bar at the right edge
-    s.rect(794, LANE_Y, 3, 4 * LANE_H - 6, BLACK)
-    s.rect(794.5, LANE_Y + (4 * LANE_H - 6) * first_row / len(ROW_ORDER), 2, (4 * LANE_H - 6) / 2, GREY_57)
+    s.rect(794, LANE_Y, 3, 4 * LANE_H - 6, R.track)
+    s.rect(794.5, LANE_Y + (4 * LANE_H - 6) * first_row / len(ROW_ORDER), 2, (4 * LANE_H - 6) / 2, R.thumb)
 
     row, n = cursor
     v = hits(row)[n]
     fxs = STEP_FX.get((row, n), [])
     fx1 = fx_text(*fxs[0]) if fxs else "----"
-    label(s, 0, "Row", row)
-    label(s, 1, "Length", str(len(BEAT[row])))
+    if shift:
+        label(s, 0, "Solo", "On" if row == solo else "Off")
+        label(s, 1, "Mute", "On" if row == mute else "Off")
+    else:
+        label(s, 0, "Row", row)
+        label(s, 1, "Length", str(len(BEAT[row])))
     label(s, 2, "Velocity", "Muted" if (row, n) in MUTED else (f"Acc {v}" if accent(row, n) else str(v) if v else "--"))
-    label(s, 3, "FX 1", fx1)
-    label(s, 4, "FX 2", "----")
+    label(s, 3, "Fx 1", fx1)
+    label(s, 4, "Fx 2", "----")
     common_buttons(s, "Steps")
-    s.frame(column_x(framed), 423, COL - 1, 55)
+    s.frame(column_x(framed), 423, COL - 3, 55)
     if held:
         rows = [r[:21] for r in FX_LONG]
         held_list(s, "Fx", rows, FX_SHORT.index(FX_ROW[fxs[0][0]]) if fxs else 0, lines=15)
+        return s
+    if shift or solo:                            # what Shift changes: its two buttons and the rows' names
+        s.mark(400, 30, 398, 23)
+        if shift:
+            s.mark(2, 427, COL * 2 - 4, 50)
+        s.mark(3, LANE_Y + LANE_H * (ROW_ORDER.index(solo or mute or row) - first_row) - 1, 70, LANE_H - 4)
         return s
     mark_page(s)
     return s
@@ -265,31 +296,38 @@ HEAD = ["Row", "Name", "Instrument", "Sound", "Accent", "Track", "Plays on"]
 
 def kit_page(title: str, kit: list[tuple], tracks: list[str], plays: list[tuple[str, bool]], selected: int,
              framed: int, held: str = "", warn: str = "", accent_view: bool = False) -> Screen:
-    hint = "Note: back to the normal sound" if accent_view else "Note: edit the accent sound"
-    s = popup(title, "Kit, accent" if accent_view else "Kit", warn or ("" if held else hint))
-    if warn:                                     # the warning in the title's place, in yellow
-        s.parts.pop()
-        s.text(792, 41, warn, 1, YELLOW, "end")
-    s.cover(1, LIST_Y, 797, LIST_H, GREY_0A)
+    hint = "Shift+Note: Preview Sound   Note: Switch to: " + ("Normal" if accent_view else "Accent")
+    s = popup(title, "Kit, Accent" if accent_view else "Kit", "" if held or warn else hint)
+    if warn:
+        warning(s, warn)
+    s.cover(1, LIST_Y, 797, LIST_H, R.panel)
     for c, h in enumerate(HEAD):
         if held and c == 6:
             continue
         lit = accent_view and c == 4
-        s.text(TABLE_X[c], LIST_Y + 16, h, 5, WHITE if lit else GREY_77)
-    s.line(4, LIST_Y + 30.5, 794, LIST_Y + 30.5, GREY_33)
+        s.text(TABLE_X[c], LIST_Y + 16, h, 5, R.text if lit else R.small)
+    s.line(4, LIST_Y + 30.5, 794, LIST_Y + 30.5, R.repeat)
+    for line in range(9):                        # All, then the rows; on All every line is lit
+        if selected < 0 or line == selected + 1:
+            s.rect(4, LIST_Y + 34 + line * 36, 790, 33, R.line)
+    s.text(TABLE_X[0], LIST_Y + 50, "All", 3, R.text)
+    s.text(TABLE_X[1] + 6, LIST_Y + 50, "every row", 1, R.small)
+    if len({k[2] for k in kit}) == 1:
+        s.text(TABLE_X[2], LIST_Y + 50, kit[0][2], 1, R.small, kind="val")
     for r, (short, full, inst, _, sound, _, acc) in enumerate(kit):
-        y = LIST_Y + 38 + r * 40
-        if r == selected:
-            s.rect(4, y - 4, 790, 36, GREY_22)
+        y = LIST_Y + 34 + (r + 1) * 36 + 2
         cells = [str(r + 1), f"{short} {full}", inst, sound, acc, tracks[r]]
         for c, text in enumerate(cells):
-            s.text(TABLE_X[c], y + 14, text, 1 if c else 3, GREY_77 if text == "--" else WHITE, kind="val")
+            s.text(TABLE_X[c], y + 14, text, 1 if c else 3, R.small if text == "--" else R.text, kind="val")
         text, bad = plays[r]
         if not held:
-            s.text(TABLE_X[6], y + 14, text, 1, YELLOW if bad else GREY_90, kind="val")
-    label(s, 0, "Row", str(selected + 1))
-    label(s, 1, "Name", kit[selected][0])
-    if accent_view:
+            s.text(TABLE_X[6], y + 14, text, 1, R.yellow if bad else R.small, kind="val")
+    label(s, 0, "Row", "All" if selected < 0 else str(selected + 1))
+    label(s, 1, "Name", "--" if selected < 0 else kit[selected][0])
+    if selected < 0:
+        label(s, 2, "Instrument", kit[0][3])
+        label(s, 3, "Sound", "--")
+    elif accent_view:
         label(s, 2, "Acc. Instr.", kit[selected][3])
         label(s, 3, "Acc. Sound", kit[selected][6])
     else:
@@ -297,11 +335,18 @@ def kit_page(title: str, kit: list[tuple], tracks: list[str], plays: list[tuple[
         label(s, 3, "Sound", kit[selected][4])
     label(s, 4, "Track", tracks[selected])
     common_buttons(s, "Kit")
-    s.frame(column_x(framed), 423, COL - 1, 55)
+    s.frame(column_x(framed), 423, COL - 3, 55)
+    if held == "row":
+        held_list(s, "Row", ["All"] + [f"{i + 1} {k[0]} {k[1]}" for i, k in enumerate(kit)], selected + 1, lines=9)
+        return s
     if held == "instrument":
         rows = ["--"] + [f"Synth {n} (PERC)" if n == 1 else f"Synth {n} (ACD)" for n in (1, 2, 3)] \
             + [f"{n}. {t}" for n, t in [(12, "Breaks")] + SAMPLES] + [f"{48 + n}. MIDI Channel {n}" for n in range(1, 17)]
         held_list(s, "Instruments", rows, 1)
+        return s
+    if held == "sound" and kit[selected][2] == "M10":  # General MIDI's names, from F#3 Closed hat on
+        rows = [f"{note_name(n)} {GM_NAMES.get(n, '')}".strip() for n in range(128)]
+        held_list(s, "Sound", rows, GM[kit[selected][0]][0])
         return s
     if held == "sound":
         notes = ["C5", "C#5", "D5", "D#5", "E5", "F5", "F#5", "G5", "G#5", "A5", "A#5", "B5", "C6"]
@@ -312,6 +357,30 @@ def kit_page(title: str, kit: list[tuple], tracks: list[str], plays: list[tuple[
     mark_page(s)
     return s
 
+
+# The default kit on MIDI instrument 10, each row on General MIDI's drum note for its name (trtot.cpp's kGmSound):
+# the note as the pattern shows it (CE's mtNotes, 60 = C5); the Sound list adds the drum's name. No accent sounds.
+GM = {"KD": (36, "Kick"), "SN": (38, "Snare"), "CP": (39, "Clap"), "RS": (37, "Rimshot"), "CH": (42, "Closed hat"),
+      "OH": (46, "Open hat"), "RD": (51, "Ride"), "SH": (70, "Maracas")}
+NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+# General MIDI's drum map from 35 (trtotCe.cpp's kGmNames)
+GM_NAMES = dict(enumerate([
+    "Kick 2", "Kick", "Rimshot", "Snare", "Clap", "Snare 2", "Low floor tom", "Closed hat", "High floor tom",
+    "Pedal hat", "Low tom", "Open hat", "Low mid tom", "High mid tom", "Crash", "High tom", "Ride", "China",
+    "Ride bell", "Tambourine", "Splash", "Cowbell", "Crash 2", "Vibraslap", "Ride 2", "High bongo", "Low bongo",
+    "Mute high conga", "Open high conga", "Low conga", "High timbale", "Low timbale", "High agogo", "Low agogo",
+    "Cabasa", "Maracas", "Short whistle", "Long whistle", "Short guiro", "Long guiro", "Claves",
+    "High wood block", "Low wood block", "Mute cuica", "Open cuica", "Mute triangle", "Open triangle"], 35))
+
+
+def note_name(n: int) -> str:
+    return f"{NOTE_NAMES[n % 12]}{n // 12}"
+
+
+MIDI_KIT = [(short, full, "M10", "M10", note_name(GM[short][0]), note_name(GM[short][0]), "--")
+            for short, full, *_ in PERC_KIT]
 
 BREAKS_KIT = [(short, full, "12 Breaks", "12", f"Slice {i + 1}", "", "--") for i, (short, full, *_) in enumerate(PERC_KIT)]
 
@@ -378,10 +447,21 @@ def main() -> None:
           "selected; RS is 12 steps long, so its steps 13-16 show its repeat in grey")
     write("trtot-steps2.svg", steps_page(f"{NAME}: Steps, rows 5-8, steps 17-32", 4, 1, ("SH", 26), 3),
           "TR T0T's Steps page scrolled to rows 5-8 and steps 17-32: CH and OH are 16 steps long, so all of theirs is "
-          "grey here; RD's step 29 is muted; the cursor on SH step 27 with a Roll, FX 1 selected")
+          "grey here; RD's step 29 is muted; the cursor on SH step 27 with a Roll, Fx 1 selected")
     write("trtot-fxlist.svg", steps_page(f"{NAME}: Steps, the Fx list", 4, 1, ("SH", 26), 3, held=True),
           "TR T0T's Steps page with FX1 held: CE's Fx list, on Roll")
+    write("trtot-mute.svg", steps_page(f"{NAME}: Steps, Shift held, CP muted", 0, 0, ("CP", 12), 2, shift=True,
+                                       mute="CP"),
+          "TR T0T's Steps page with Shift held: the first two buttons read Solo, Off, and Mute, On; the cursor's row, "
+          "CP, is muted, its name and bars grey and Mute under its name")
+    write("trtot-solo.svg", steps_page(f"{NAME}: Steps, SN soloed", 0, 0, ("SN", 12), 2, solo="SN"),
+          "TR T0T's Steps page with SN soloed: its name box yellow with Solo in it, the other rows' bars grey, and "
+          "Solo: SN at the top")
     own_tracks = ["Auto"] * 8
+    write("trtot-kitrows.svg", kit_page(f"{NAME}: Kit, the Row list", PERC_KIT, own_tracks,
+                                        [(f"Track {i + 1}", False) for i in range(8)], -1, 0, held="row"),
+          "TR T0T's Kit page with the Row button held: the list has All, then the eight rows; All is picked, so "
+          "every line of the table is lit")
     write("trtot-kitaccent.svg", kit_page(f"{NAME}: Kit, the accent sounds", PERC_KIT, own_tracks,
                                           [(f"Track {i + 1}", False) for i in range(8)], 4, 3, accent_view=True),
           "TR T0T's Kit page after Note: the Instrument and Sound buttons set row 5's accent sound, closed hat F5")
@@ -400,6 +480,14 @@ def main() -> None:
                                         warn_plays, 2, 4, warn="Samples don't play on tracks 9-16"),
           "TR T0T's Kit page with a Beat Slice sample on every row and the cursor on track 7: rows 3-8 would land "
           "on tracks 9-16, where samples don't play, so they aren't filled")
+    write("trtot-kitmidi.svg", kit_page(f"{NAME}: Kit, a MIDI kit", MIDI_KIT, own_tracks,
+                                        [(f"Track {i + 1}", False) for i in range(8)], 4, 3),
+          "TR T0T's Kit page with every row on MIDI instrument 10: each sound is the note the pattern will show, "
+          "as the pattern will show it; row 5, CH, selected, Sound F#3")
+    write("trtot-soundmidi.svg", kit_page(f"{NAME}: Kit, a MIDI kit's Sound list", MIDI_KIT, own_tracks,
+                                          [(f"Track {i + 1}", False) for i in range(8)], 4, 3, held="sound"),
+          "TR T0T's Kit page on MIDI instrument 10 with the Sound button held: each note with General MIDI's "
+          "name for the drum it plays; row 5's F#3 Closed hat picked")
     write("trtot-library.svg", library_page(), "TR T0T's Library page: the kits saved on the card")
     write("trtot-after-own.svg", after_screen(f"{NAME}: after Fill, Own tracks", "own", mic_vol=True),
           "After Fill with Layout Own tracks, in the Volume view: KD, SN, CH and OH on tracks 1-4")

@@ -36,6 +36,7 @@
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
 #include "Tracker.h"
+#include "util_math.h"
 
 #ifdef FEATURE_SYNTH
 #include "Synth.h"
@@ -81,7 +82,7 @@ enum Page : uint8_t
 };
 
 const char* const kPageTitles[kPages] = { " TR T0T: Beat", " TR T0T: Steps", " TR T0T: Kit", " TR T0T: Library" };
-constexpr char kKitAccentTitle[] = " TR T0T: Kit, accent";
+constexpr char kKitAccentTitle[] = " TR T0T: Kit, Accent";
 
 enum Item : uint8_t
 {
@@ -156,6 +157,7 @@ int16_t columnX(uint8_t c)
 MT_SDRAM(uint16_t) framePlaces[kColumns][4];
 MT_SDRAM(const uint16_t*) savedPlaces[12];
 uint16_t savedPlacesCount = 0;
+uint8_t savedDots = 0; // CE's pages of buttons, under its More
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
@@ -170,6 +172,20 @@ uint8_t stepAt = 0;
 uint8_t firstRow = 0;        // the first of the four rows shown
 uint8_t kitAt = 1;           // the Kit page's row: 0 All, 1-8
 bool accentView = false;     // the Kit page's Instrument and Sound set the accent sound
+uint8_t soloRows = 0;        // the rows heard alone (bit r), none: every row. Only for listening: Fill writes them all
+bool shiftShown = false;     // the Steps page shows Shift's buttons: Solo and Mute
+bool playShown = false;      // the Kit page's hint is the playing one
+uint32_t heardSound = 0;     // the Kit page's sound as update() last saw it (soundNow)
+uint32_t hearSince = 0;
+enum Hear : uint8_t
+{
+    hearNone,
+    hearSoon, // once the jog rests
+    hearing,
+    hearHeld // a pad's: until it's let go, as CE's pads play
+};
+uint8_t hear = hearNone;
+uint8_t hearPage = 0; // the page then: coming to the Kit page plays nothing
 bool libraryBeats = false;   // the Library shows the beats
 uint8_t libraryKit = 0;      // the Library page's picks
 uint8_t libraryBeat = 0;
@@ -194,12 +210,15 @@ constexpr uint8_t kNotHeld = 255;
 constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
 constexpr uint8_t kFx1Key = 9;
 constexpr uint8_t kFx2Key = 10;
+constexpr uint8_t kRowColumn = 0; // the Steps page's: Solo with Shift
+constexpr uint8_t kLengthColumn = 1; // and Mute
 constexpr uint8_t kFx1Column = 3;
 constexpr uint8_t kFx2Column = 4;
 constexpr uint8_t kInstrColumn = 2;
 constexpr uint8_t kSoundColumn = 3;
 uint8_t heldBy = kNotHeld;
 bool heldOpen = false;
+uint8_t heldPad = 255; // the pad held down, as CE lights it
 bool heldWasOn = false; // the frame was there already: a tap is one value on
 uint32_t heldSince = 0;
 
@@ -238,6 +257,7 @@ enum Job : uint8_t
 uint8_t job = jobNone;
 bool jobKits = true;
 MT_SDRAM(char) jobName[kNameSize];
+MT_SDRAM(char) questionText[kNameSize + 3]; // the delete question's name, in quotes: the popup keeps the pointer
 // What a save writes, taken when it's asked for: the card may be busy for a while
 constexpr size_t kJobDataSize = kBeatFileMax > kKitFileSize ? kBeatFileMax : kKitFileSize;
 MT_SDRAM(uint8_t) jobData[kJobDataSize];
@@ -251,12 +271,16 @@ MT_SDRAM(const char*) beatRows[1 + kBeats + kLibraryMax];
 MT_SDRAM(const char*) instrumentRows[1 + kTotalInstrumentsCount]; // --, then CE's Instrument popup's order
 MT_SDRAM(const char*) soundRows[128];
 MT_SDRAM(char) soundTexts[128][20];
+MT_SDRAM(const char*) kitRows[1 + kRows]; // Row's held list: All, then the rows
+MT_SDRAM(char) kitTexts[kRows][24];
 MT_SDRAM(const char*) libraryKitRows[kLibraryMax];
 MT_SDRAM(const char*) libraryBeatRows[kLibraryMax];
 uint8_t soundKind = 255; // what soundRows hold now
 uint8_t soundSlices = 0;
+uint8_t soundMiddleC = 255;
 
 const char* const kShowRows[2] = { "Kits", "Beats" };
+const char* const kOnOff[2] = { "Off", "On" };
 const char* const kLayoutRows[kLayouts] = { "Own tracks", "Fewest" };
 const char* const kLayoutShort[kLayouts] = { "Own", "Fewest" };
 MT_SDRAM(const char*) speedRows[kSpeeds];
@@ -286,6 +310,20 @@ Settings& s()
 uint32_t nowMs()
 {
     return Tracker::getInstance()->getPlatform()->getTimer()->millis();
+}
+
+// Lengths and steps are always decimal, steps from 1: they're counts and places in a beat, not pattern rows.
+// CE's Numbering mode covers only pattern numbers, rows, the pattern's Length and the song position; Fill's
+// own values and Step jump are decimal in every mode.
+const char* lengthText(char* out, size_t size, int length)
+{
+    snprintf(out, size, "%d", length);
+    return out;
+}
+
+const char* stepText(char* out, size_t size, int step)
+{
+    return lengthText(out, size, step + 1);
 }
 
 const char* noteText(int16_t note)
@@ -384,9 +422,15 @@ void readInstruments()
         in.kind = kindNote;
         in.slices = 0;
         in.sample = isSampleInstrument(i);
+        in.volume = 0;
         if (in.sample)
         {
             const strInstrument& ce = mtProject.instrument[i];
+            // an empty slot's Volume is 0, but a sample loaded into it later starts at 0 dB: V 0 would leave it silent
+            constexpr uint8_t kNewSampleVolume = 50; // defaultInstrumentParams.volume
+            in.volume = !ce.isActive                           ? kNewSampleVolume
+                        : ce.volume <= MAX_INSTRUMENT_VOLUME ? ce.volume
+                                                               : MAX_INSTRUMENT_VOLUME;
             if (ce.playMode == playModeBeatSlice || ce.playMode == playModeSlice)
             {
                 in.kind = ce.playMode == playModeBeatSlice ? kindBeatSlice : kindSlice;
@@ -528,6 +572,27 @@ uint16_t soundCount(const Instrument* in)
     return 128;
 }
 
+// A sound that's a note: the pads pick it as CE's note column does, and light its pads
+bool noteSound(const Instrument* in)
+{
+    return in != nullptr && in->kind != kindBeatSlice && in->kind != kindSlice;
+}
+
+// A note sound's note as the pattern shows it. A MIDI sound is the note the drum machine gets, so the
+// pattern's note allows for Config's Middle C (noteFor); the others are the note itself.
+int16_t shownNote(const Instrument& in, uint8_t sound)
+{
+    int16_t slice = -1;
+    return noteFor(in, sound, middleC(), slice);
+}
+
+// And back: the sound for a note the pads give
+uint8_t soundOfNote(const Instrument& in, int16_t note)
+{
+    const int sound = in.kind == kindMidi ? note - 12 * (static_cast<int>(middleC()) - 2) : note;
+    return static_cast<uint8_t>(clampTo(sound, 0, 127));
+}
+
 // A sound as the Kit page's table and labels show it (shortForm), or as its list has it
 void soundText(char* out, size_t size, const Instrument* in, uint8_t sound, bool shortForm)
 {
@@ -542,14 +607,16 @@ void soundText(char* out, size_t size, const Instrument* in, uint8_t sound, bool
         case kindSlice: snprintf(out, size, "Slice %d", sound + 1); return;
         case kindMidi:
         {
-            const char* name = gmName(sound);
+            // the note as the pattern shows it; the list adds General MIDI's name for what the drum machine
+            // plays (too wide for the table and the label)
+            const char* name = shortForm ? nullptr : gmName(sound);
             if (name != nullptr)
             {
-                snprintf(out, size, "%d %s", sound, name);
+                snprintf(out, size, "%s %s", noteText(shownNote(*in, sound)), name);
             }
             else
             {
-                snprintf(out, size, "%d", sound);
+                snprintf(out, size, "%s", noteText(shownNote(*in, sound)));
             }
             return;
         }
@@ -577,12 +644,13 @@ void soundText(char* out, size_t size, const Instrument* in, uint8_t sound, bool
 
 void buildSoundRows(const Instrument* in)
 {
-    if (in == nullptr || (in->kind == soundKind && in->slices == soundSlices))
+    if (in == nullptr || (in->kind == soundKind && in->slices == soundSlices && middleC() == soundMiddleC))
     {
         return;
     }
     soundKind = in->kind;
     soundSlices = in->slices;
+    soundMiddleC = middleC(); // a MIDI list's notes allow for it
     const uint16_t n = soundCount(in);
     for (uint16_t i = 0; i < n; i++)
     {
@@ -760,11 +828,19 @@ void restoreTrack(uint8_t t)
 
 // The beat into the pattern TR T0T opened on, wherever it is now: the tracks it writes cleared whole over the
 // region but for their hits, and the tracks it wrote before and doesn't now put back from the copy.
-void writeBeat()
+//
+// Muted rows write nothing. While it's the preview, Solo silences the rest, and a silent row's hits are
+// note-offs, which end a Roll that's still going; `kept` (Fill) ignores Solo and leaves those steps empty.
+uint8_t silentRows()
+{
+    return soloRows ? static_cast<uint8_t>(~soloRows) : mutedRows(s());
+}
+
+void writeBeat(bool kept = false)
 {
     place(s(), instruments, firstTrack, placement);
-    const uint16_t tracks =
-      fill(s(), instruments, middleC(), firstTrack, region, clearTrack, writeStep, nullptr, leftOutHits);
+    const uint16_t tracks = fill(s(), instruments, middleC(), firstTrack, region, clearTrack, writeStep, nullptr,
+                                 leftOutHits, kept ? mutedRows(s()) : silentRows(), !kept);
     for (uint8_t t = 0; t < kTracks; t++)
     {
         if (tracks >> t & 1)
@@ -1081,12 +1157,17 @@ void describe(Item item, uint8_t c, Column& col)
             col.at = st.layout;
             break;
         case itRow:
-            col.title = "Row";
-            col.value = shortName(st.row[rowAt].name);
+            col.title = shiftShown ? "Solo" : "Row";
+            col.value = shiftShown ? kOnOff[soloRows >> rowAt & 1] : shortName(st.row[rowAt].name);
             break;
         case itLength:
-            col.title = "Length";
-            snprintf(text, size, "%d", st.row[rowAt].length);
+            col.title = shiftShown ? "Mute" : "Length";
+            if (shiftShown)
+            {
+                col.value = kOnOff[st.row[rowAt].muted ? 1 : 0];
+                break;
+            }
+            lengthText(text, size, st.row[rowAt].length);
             break;
         case itVelocity:
         {
@@ -1114,7 +1195,7 @@ void describe(Item item, uint8_t c, Column& col)
         case itFx2:
         {
             const uint8_t which = item == itFx1 ? 0 : 1;
-            col.title = which ? "FX 2" : "FX 1";
+            col.title = which ? "Fx 2" : "Fx 1"; // as CE's Fill ("Fill Fx 1")
             if (fxFixed(which))
             {
                 col.value = "S";
@@ -1306,7 +1387,7 @@ bool change(Item item, int16_t delta)
             break;
         case itVelocity:
         {
-            const uint8_t v = stepValue() & static_cast<uint8_t>(~kMuted);
+            const uint8_t v = velocityValue(st, rowAt, rowStep()); // past 100 is the accent
             if (v == 0)
             {
                 if (delta <= 0)
@@ -1318,7 +1399,7 @@ bool change(Item item, int16_t delta)
             else
             {
                 const int to = v + delta;
-                setVelocity(st, rowAt, rowStep(), static_cast<uint8_t>(to < 1 ? 0 : (to > kMaxVelocity ? kMaxVelocity : to)));
+                setVelocity(st, rowAt, rowStep(), static_cast<uint8_t>(clampTo(to, 0, kAccentVelocity)));
             }
             break;
         }
@@ -1421,8 +1502,9 @@ bool change(Item item, int16_t delta)
     return true;
 }
 
-// The pads: a list's row, or a value spread over the 48 pads, as CE's Fill takes them. True if the beat
-// changes.
+// The pads, as CE takes them: a list's row, as in CE's Fill and its Instrument and Fx popups; Velocity and an
+// FX value as the pattern's Volume and FX columns; a sound's note as the pattern's note column, or a slice as
+// its Beat Slice notes and the Slice FX. True if the beat changes.
 bool changeByPad(uint8_t c, uint8_t padIndex)
 {
     if (padIndex >= kPads)
@@ -1440,14 +1522,24 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
         case itLayout: at = s().layout; count = kLayouts; break;
         case itRow: at = rowAt; count = kRows; break;
         case itLength:
+            // as CE's Length (setActualPatternLength): 4 steps a pad. Those past the longest row do nothing
             at = s().row[rowAt].length - 1;
+            to = mapClamped<int>(padIndex, 0, kPads - 1, 3, 191);
             count = kMaxLength;
             break;
         case itVelocity:
-            at = stepValue() & static_cast<uint8_t>(~kMuted);
-            to = (padIndex * 100 + (kPads - 1) / 2) / (kPads - 1);
-            count = 101;
-            break;
+        {
+            // as CE's Volume column (mapClamped(pad, 0, 47, 0, 100), rounded): the first pad none, the last 100.
+            // Set here: change()'s first step up from none is 100
+            to = (padIndex * kMaxVelocity + (kPads - 1) / 2) / (kPads - 1);
+            if (to == velocityValue(s(), rowAt, rowStep()))
+            {
+                return false;
+            }
+            setVelocity(s(), rowAt, rowStep(), static_cast<uint8_t>(to));
+            s().beat = 0; // Custom
+            return true;
+        }
         case itFx1:
         case itFx2:
         {
@@ -1474,15 +1566,21 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
         }
         case itKitRow: at = kitAt; count = kRows + 1; break;
         case itName: at = s().row[kitRow()].name; count = kNames; break;
-        case itInstr:
+        case itInstr: // as CE's Instrument popup: the first pad its list's first instrument; -- is the jog's
             at = instrumentRow(accentView ? s().row[kitRow()].accentInstrument : s().row[kitRow()].instrument);
+            to = padIndex + 1;
             count = 1 + kTotalInstrumentsCount;
             break;
         case itSound:
         {
             const Row& kit = s().row[kitRow()];
+            const Instrument* in = instrumentOf(accentView ? kit.accentInstrument : kit.instrument);
             at = accentView ? kit.accentSound : kit.sound;
-            count = soundCount(instrumentOf(accentView ? kit.accentInstrument : kit.instrument));
+            count = soundCount(in);
+            if (noteSound(in)) // the pad's note in the project's pad layout (Scale, Root note)
+            {
+                to = soundOfNote(*in, mtPadBoard.getNoteFromPad(static_cast<int8_t>(padIndex)));
+            } // a slice: the pad from the top left, as CE's Beat Slice notes and its Slice FX value
             break;
         }
         case itTrack: at = s().row[kitRow()].track; count = kTracks + 2; break;
@@ -1507,7 +1605,7 @@ bool atLast(Item item, uint8_t c)
         case itLayout: return s().layout + 1 >= kLayouts;
         case itRow: return rowAt + 1 >= kRows;
         case itLength: return s().row[rowAt].length >= kMaxLength;
-        case itVelocity: return (stepValue() & static_cast<uint8_t>(~kMuted)) >= kMaxVelocity;
+        case itVelocity: return velocityValue(s(), rowAt, rowStep()) >= kAccentVelocity;
         case itFx1:
         case itFx2:
         {
@@ -1544,19 +1642,28 @@ bool changeByButton(Item item, uint8_t c)
     return change(item, atLast(item, c) ? kToFirst : static_cast<int16_t>(1));
 }
 
-// ---- the mod's control: the Steps and Kit pages, the Beat page's preview, the page dots -----------
+// ---- the mod's control: the Steps and Kit pages, the Beat page's preview -----------
 
-constexpr uint32_t kGrey08 = 0x080808;
-constexpr uint32_t kGrey0A = 0x0A0A0A;
-constexpr uint32_t kGrey12 = 0x121212;
-constexpr uint32_t kGrey22 = 0x222222;
-constexpr uint32_t kGrey33 = 0x333333;
-constexpr uint32_t kGrey57 = 0x575757;
-constexpr uint32_t kGrey77 = 0x777777;
-constexpr uint32_t kGrey90 = 0x909090;
-constexpr uint32_t kWhite = 0xFFFFFF;
-constexpr uint32_t kBlack = 0x000000;
-constexpr uint32_t kYellow = 0xFEF749; // CE's instrument yellow
+// Every color is the theme's, by the role CE gives it, read when it's drawn: the panel is a bar's and a list's,
+// the cells the pattern's rows, in turn each 4 steps, the texts a label's name and value.
+const Theme& theme()
+{
+    return display.getTheme();
+}
+
+uint32_t panelColor() { return theme().activeBarColors[4]; }
+uint32_t cellColor(bool other) { return theme().patternTrackerColors[other ? 11 : 12]; }
+uint32_t textColor() { return theme().activeLabelsColors[3]; }
+uint32_t smallColor() { return theme().activeLabelsColors[0]; }
+uint32_t numberColor() { return theme().patternTrackerColors[16]; } // the pattern's row numbers'
+uint32_t hitColor() { return theme().activeBarColors[0]; }
+uint32_t repeatColor() { return theme().activeLabelsColors[1]; } // past the row's length, or not heard
+constexpr uint32_t kBlack = 0x000000; // on the theme's yellow
+
+uint32_t offColor() // half way to the panel, as CE dims a color (tracker.cpp, dimFx1Color)
+{
+    return ((smallColor() & 0xFEFEFE) >> 1) + ((panelColor() & 0xFEFEFE) >> 1);
+}
 
 // The display list is counted against the frame's 8,172 bytes (CLAUDE.md), so the rectangles go in RECTS
 // blocks with a colour word only where it changes, and the texts after them, grouped by colour the same way.
@@ -1588,6 +1695,32 @@ void rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
     API_VERTEX2F(x + w - 1, y + h - 1);
 }
 
+// The fade at a panel's foot, where the theme has one, as CE's lists and bars draw it (Arp Fill's)
+void fade(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
+{
+    if (theme().bottomScreenShadow == 0)
+    {
+        return;
+    }
+    constexpr int16_t height = 12;
+    const int16_t top = static_cast<int16_t>(y + h + 2 - height); // it runs on under the panel
+    API_SAVE_CONTEXT();
+    API_SCISSOR_XY(x, top);
+    API_SCISSOR_SIZE(w, height);
+    API_CMD_GRADIENT(0, top, c, 0, top + height, 0x0);
+    API_RESTORE_CONTEXT();
+}
+
+// A page's panel, with the RECTS block open after it
+void beginPanel(int16_t x, int16_t w)
+{
+    beginRects();
+    rect(x, kListY, w, kListH, panelColor());
+    API_END();
+    fade(x, kListY, w, kListH, panelColor());
+    beginRects();
+}
+
 void outline(int16_t x, int16_t y, int16_t w, int16_t h, int16_t line, uint32_t c)
 {
     rect(x, y, w, line, c);
@@ -1607,6 +1740,22 @@ constexpr uint8_t kFont14Bold = 2; // 14 Bold
 constexpr uint8_t kFont17Bold = 3; // 17 Bold
 constexpr uint8_t kFont12 = 4;     // 12 Regular
 
+// At the right of the title bar: a hint, or black on yellow what the user has to notice (yellow alone can't be read
+// on a light title bar)
+void titleHint(const char* str)
+{
+    drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY, str, theme().topBarLabelColors[0]);
+}
+
+void titleWarning(const char* str)
+{
+    const int16_t w = static_cast<int16_t>(getTextWidth(&fonts[kFont14], str, static_cast<uint16_t>(strlen(str))));
+    beginRects();
+    rect(static_cast<int16_t>(792 - w - 8), 32, static_cast<int16_t>(w + 14), 19, theme().yellow);
+    API_END();
+    drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY, str, kBlack);
+}
+
 // The Steps page (the plan's 4.4)
 constexpr int16_t kLaneX = 76;
 constexpr int16_t kCellW = 45;
@@ -1617,6 +1766,7 @@ constexpr int16_t kLaneH = 82;
 
 // The Kit page's table (4.5)
 constexpr int16_t kTableX[7] = { 14, 44, 176, 262, 362, 462, 520 };
+constexpr int16_t kKitLine = 36; // a line: All and 8 rows fill the height
 const char* const kTableHead[7] = { "Row", "Name", "Instrument", "Sound", "Accent", "Track", "Plays on" };
 
 // Plays on, and whether it's a warning
@@ -1628,12 +1778,18 @@ const char* playsOn(uint8_t r, char* out, size_t size, bool& bad)
         case statusOff: return "Off";
         case statusNoInstrument: return "No instrument";
         case statusNoHits: return "No hits";
-        case statusShared: snprintf(out, size, "Shared from %d", firstTrack + 1); return out;
+        case statusShared:
+            snprintf(out, size, "Shared from %d", firstTrack + 1);
+            return s().row[r].muted ? "Muted" : out;
         case statusSampleHigh: bad = true; return "Not filled: 9-16";
         case statusNoTrack: bad = true; return "Not filled: no track";
         default: break;
     }
     const int8_t t = placement.track[r];
+    if (s().row[r].muted)
+    {
+        return "Muted";
+    }
     if (t < 0 || region[t] == 0) // the track isn't shown (Max tracks), or ends before the region
     {
         bad = true;
@@ -1692,31 +1848,19 @@ class cTrTotView : public cDisplayControl
             return;
         }
         lastColor = 0xFFFFFFFF;
-        dots();
         switch (page)
         {
-            case pageBeat: preview(); break;
+            case pageBeat:
+                preview();
+                soloHint();
+                break;
             case pageSteps: steps(); break;
             case pageKit: kitTable(); break;
-            default: break;
+            default: soloHint(); break;
         }
     }
 
   private:
-    void dots()
-    {
-        API_LINE_WIDTH(48); // a 3 pixel radius
-        API_BEGIN(RECTS);
-        for (uint8_t d = 0; d < kPages; d++)
-        {
-            const int16_t cx = static_cast<int16_t>((kColumnWidth * 11 - 13 * (kPages - 1) + 26 * d) / 2);
-            color(d == page ? kGrey77 : kGrey22);
-            API_VERTEX2F(cx, 463);
-            API_VERTEX2F(cx, 463);
-        }
-        API_END();
-    }
-
     // The Beat page: the kit's rows of the picked beat, first 16 steps, and the steps it fills at this Speed
     void preview()
     {
@@ -1724,14 +1868,13 @@ class cTrTotView : public cDisplayControl
         const int16_t x0 = columnX(3);
         constexpr int16_t w = kColumnWidth * 5 - 3;
         constexpr int16_t cell = (w - 60) / 16;
-        beginRects();
-        rect(x0, kListY, w, kListH, kGrey0A);
+        beginPanel(x0, w);
         for (uint8_t r = 0; r < kRows; r++)
         {
             const int16_t y = static_cast<int16_t>(kListY + 40 + r * 40);
             for (uint8_t i = 0; i < 16; i++)
             {
-                rect(static_cast<int16_t>(x0 + 48 + i * cell), y, cell - 3, 30, (i / 4) % 2 == 0 ? kGrey12 : kGrey08);
+                rect(static_cast<int16_t>(x0 + 48 + i * cell), y, cell - 3, 30, cellColor((i / 4) % 2 != 0));
             }
         }
         for (uint8_t r = 0; r < kRows; r++)
@@ -1744,33 +1887,61 @@ class cTrTotView : public cDisplayControl
                 {
                     const int16_t h = static_cast<int16_t>(26 * v / 100);
                     rect(static_cast<int16_t>(x0 + 48 + i * cell + 2), static_cast<int16_t>(y + 28 - h), cell - 7, h,
-                         kWhite);
+                         hitColor());
                 }
             }
         }
         API_END();
 
-        drawText(x0 + 12, kListY + 16, kFont17Bold, OPT_CENTERY, beatText(), kWhite);
+        drawText(x0 + 12, kListY + 16, kFont17Bold, OPT_CENTERY, beatText(), textColor());
         char t[40];
         const uint8_t length = longest(st);
         static const uint8_t kNum[kSpeeds] = { 1, 2, 4, 4, 8 };
         static const uint8_t kDen[kSpeeds] = { 1, 1, 1, 3, 3 };
         const uint8_t sp = st.speed < kSpeeds ? st.speed : 0;
         const int over = (length * kNum[sp] + kDen[sp] - 1) / kDen[sp];
+        char n[8];
+        char o[8];
+        lengthText(n, sizeof(n), length);
         if (over == length)
         {
-            snprintf(t, sizeof(t), "%d steps", length);
+            snprintf(t, sizeof(t), "%s steps", n);
         }
         else
         {
-            snprintf(t, sizeof(t), "%d steps, filled over %d", length, over);
+            snprintf(t, sizeof(t), "%s steps, filled over %s", n, lengthText(o, sizeof(o), over));
         }
-        drawText(x0 + w - 12, kListY + 16, kFont14, OPT_CENTERY | OPT_RIGHTX, t, kGrey90);
+        drawText(x0 + w - 12, kListY + 16, kFont14, OPT_CENTERY | OPT_RIGHTX, t, smallColor());
         for (uint8_t r = 0; r < kRows; r++)
         {
             drawText(x0 + 12, static_cast<int16_t>(kListY + 40 + r * 40 + 15), kFont14Bold, OPT_CENTERY,
-                     shortName(st.row[r].name), hasHits(st, r) ? kWhite : kGrey57);
+                     shortName(st.row[r].name), hasHits(st, r) ? textColor() : offColor());
         }
+    }
+
+    // While rows are soloed, on every page: which. False if none are.
+    static bool soloHint()
+    {
+        if (soloRows == 0)
+        {
+            return false;
+        }
+        char t[48] = "Solo:";
+        for (uint8_t r = 0; r < kRows; r++)
+        {
+            if (soloRows >> r & 1)
+            {
+                const size_t n = strlen(t);
+                snprintf(t + n, sizeof(t) - n, " %s", shortName(s().row[r].name));
+            }
+        }
+        if (page == pageSteps && (soloRows >> rowAt & 1))
+        {
+            const size_t n = strlen(t);
+            snprintf(t + n, sizeof(t) - n, "   Shift+Row: off");
+        }
+        titleWarning(t);
+        return true;
     }
 
     static int16_t cellX(uint8_t i)
@@ -1792,11 +1963,11 @@ class cTrTotView : public cDisplayControl
         const int16_t boxStep = pages <= 6 ? 90 : 76;
         const uint8_t cells = shownCells();
         constexpr int16_t ch = kLaneH - 6;
-        beginRects();
-        rect(1, kListY, 797, kListH, kGrey0A);
+        const uint8_t silent = silentRows();
+        beginPanel(1, 797);
         for (uint8_t p = 0; p < pages; p++)
         {
-            rect(static_cast<int16_t>(kLaneX + p * boxStep), kStripY + 4, boxStep - 4, 16, p == shownPage ? kGrey33 : kGrey12);
+            rect(static_cast<int16_t>(kLaneX + p * boxStep), kStripY + 4, boxStep - 4, 16, p == shownPage ? repeatColor() : cellColor(false));
         }
         // the lanes' cells, each group of 4 shaded, drawn by colour: a colour change costs a word
         for (uint8_t shade = 0; shade < 2; shade++)
@@ -1804,21 +1975,28 @@ class cTrTotView : public cDisplayControl
             for (uint8_t k = 0; k < 4; k++)
             {
                 const int16_t y = static_cast<int16_t>(kLaneY + k * kLaneH);
-                if ((firstRow + k == rowAt) == (shade == 0))
+                if ((firstRow + k == rowAt) == (shade == 0) && !(soloRows >> (firstRow + k) & 1))
                 {
-                    rect(4, y, 68, ch, shade == 0 ? kGrey12 : kGrey08);
+                    rect(4, y, 68, ch, cellColor(shade != 0));
                 }
                 for (uint8_t i = 0; i < cells; i++)
                 {
                     const uint8_t n = static_cast<uint8_t>(shownPage * 16 + i);
                     if ((n / 4) % 2 == shade)
                     {
-                        rect(cellX(i), y, kCellW - 3, ch, shade == 0 ? kGrey12 : kGrey08);
+                        rect(cellX(i), y, kCellW - 3, ch, cellColor(shade != 0));
                     }
                 }
             }
         }
-        // the hits: bars (white, grey past the row's length), then accents' bars yellow whole (a cap on top
+        for (uint8_t k = 0; k < 4; k++)
+        {
+            if (soloRows >> (firstRow + k) & 1)
+            {
+                rect(4, static_cast<int16_t>(kLaneY + k * kLaneH), 68, ch, theme().yellow);
+            }
+        }
+        // the hits: bars (gray past the row's length or in a silent row), then accents' bars yellow whole (a cap on top
         // of the bar cost a rectangle more each: the frame with a list held came within 250 bytes of the
         // limit in the rig, the plan's 10.1 fallback), then muted outlines
         for (uint8_t pass = 0; pass < 3; pass++)
@@ -1834,7 +2012,7 @@ class cTrTotView : public cDisplayControl
                     const uint8_t at = static_cast<uint8_t>(n % length);
                     const uint8_t v = st.step[r][at] & static_cast<uint8_t>(~kMuted);
                     const bool muted = (st.step[r][at] & kMuted) != 0;
-                    const bool past = n >= length;
+                    const bool past = n >= length || (silent >> r & 1);
                     if (v == 0)
                     {
                         continue;
@@ -1844,27 +2022,28 @@ class cTrTotView : public cDisplayControl
                     const bool accent = accentAt(st, r, at);
                     if (pass == 0 && !muted && !accent)
                     {
-                        rect(x + 4, y + ch - h - 4, kCellW - 11, h, past ? kGrey33 : kWhite);
+                        rect(x + 4, y + ch - h - 4, kCellW - 11, h, past ? repeatColor() : hitColor());
                     }
                     else if (pass == 1 && !muted && accent)
                     {
-                        rect(x + 4, y + ch - h - 4, kCellW - 11, h, past ? kGrey57 : kYellow);
+                        rect(x + 4, y + ch - h - 4, kCellW - 11, h, past ? repeatColor() : theme().yellow);
                     }
                     else if (pass == 2 && muted)
                     {
-                        outline(x + 4, y + ch - h - 4, kCellW - 11, h, 1, kGrey77);
+                        outline(x + 4, y + ch - h - 4, kCellW - 11, h, 1, smallColor());
                     }
                 }
             }
         }
         // which rows are shown: a scroll bar at the right edge
-        rect(794, kLaneY, 3, 4 * kLaneH - 6, kBlack);
-        rect(795, static_cast<int16_t>(kLaneY + (4 * kLaneH - 6) * firstRow / kRows), 2, (4 * kLaneH - 6) / 2, kGrey57);
+        rect(794, kLaneY, 3, 4 * kLaneH - 6, theme().activeListColors[6]);
+        rect(795, static_cast<int16_t>(kLaneY + (4 * kLaneH - 6) * firstRow / kRows), 2, (4 * kLaneH - 6) / 2,
+             theme().activeListColors[2]);
         if (rowAt >= firstRow && rowAt < firstRow + 4 && stepAt % 16 < cells)
         {
             outline(cellX(static_cast<uint8_t>(stepAt % 16)) - 2,
                     static_cast<int16_t>(kLaneY + (rowAt - firstRow) * kLaneH - 2), kCellW + 1, ch + 4, 2,
-                    display.getTheme().frameColors[0]);
+                    theme().frameColors[0]);
         }
         API_END();
 
@@ -1872,32 +2051,39 @@ class cTrTotView : public cDisplayControl
         char t[24];
         for (uint8_t p = 0; p < pages; p++)
         {
-            snprintf(t, sizeof(t), "%d-%d", p * 16 + 1, p * 16 + 16);
+            char last[8];
+            stepText(t, sizeof(t), p * 16);
+            const size_t n = strlen(t);
+            snprintf(t + n, sizeof(t) - n, "-%s", stepText(last, sizeof(last), p * 16 + 15));
             drawText(static_cast<int16_t>(kLaneX + p * boxStep + 6), kStripY + 12, kFont12, OPT_CENTERY, t,
-                     p == shownPage ? kWhite : kGrey57);
+                     p == shownPage ? textColor() : numberColor());
         }
         snprintf(t, sizeof(t), "Rows %d-%d of %d", firstRow + 1, firstRow + 4, kRows);
-        drawText(792, kStripY + 12, kFont12, OPT_CENTERY | OPT_RIGHTX, t, kGrey90);
+        drawText(792, kStripY + 12, kFont12, OPT_CENTERY | OPT_RIGHTX, t, smallColor());
         for (uint8_t i = 0; i < cells; i++)
         {
-            snprintf(t, sizeof(t), "%d", shownPage * 16 + i + 1);
+            stepText(t, sizeof(t), shownPage * 16 + i);
             drawText(static_cast<int16_t>(cellX(i) + (kCellW - 3) / 2), kNumY + 1, kFont12, OPT_CENTERX | OPT_CENTERY,
-                     t, i % 4 == 0 ? kGrey77 : kGrey57);
+                     t, i % 4 == 0 ? smallColor() : numberColor());
         }
         for (uint8_t k = 0; k < 4; k++)
         {
             const uint8_t r = static_cast<uint8_t>(firstRow + k);
             const int16_t y = static_cast<int16_t>(kLaneY + k * kLaneH);
-            drawText(10, y + 16, kFont17Bold, OPT_CENTERY, shortName(st.row[r].name), r == rowAt ? kWhite : kGrey90);
+            drawText(10, y + 16, kFont17Bold, OPT_CENTERY, shortName(st.row[r].name),
+                     soloRows >> r & 1 ? kBlack : silent >> r & 1 ? offColor() : r == rowAt ? textColor() : smallColor());
         }
         for (uint8_t k = 0; k < 4; k++)
         {
             const uint8_t r = static_cast<uint8_t>(firstRow + k);
             const int16_t y = static_cast<int16_t>(kLaneY + k * kLaneH);
-            instrumentShort(t, sizeof(t), st.row[r].instrument);
-            drawText(10, y + 38, kFont12, OPT_CENTERY, t, kGrey77);
-            snprintf(t, sizeof(t), "Len %d", st.row[r].length);
-            drawText(10, y + 56, kFont12, OPT_CENTERY, t, kGrey77);
+            const bool solo = soloRows >> r & 1;
+            instrumentShort(t, sizeof(t), st.row[r].instrument); // Solo or Mute in its place
+            drawText(10, y + 38, kFont12, OPT_CENTERY, solo ? "Solo" : st.row[r].muted ? "Mute" : t,
+                     solo ? kBlack : st.row[r].muted ? theme().red : smallColor());
+            memcpy(t, "Len ", 4);
+            lengthText(t + 4, sizeof(t) - 4, st.row[r].length);
+            drawText(10, y + 56, kFont12, OPT_CENTERY, t, solo ? kBlack : smallColor());
         }
         // a step's FX letters at the top of its cell, one text a cell ("R C"): a text each cost 1.1 KB more
         // on a full page (the rig's count, 2026-12-18)
@@ -1933,26 +2119,31 @@ class cTrTotView : public cDisplayControl
                     continue;
                 }
                 drawText(static_cast<int16_t>(cellX(i) + 5), y + 9, kFont12, OPT_CENTERY, letters,
-                         n >= length ? kGrey57 : kGrey90);
+                         n >= length || (silent >> r & 1) ? offColor() : smallColor());
             }
         }
-        if (!heldOpen) // the list's title is over it
+        if (!heldOpen && !soloHint()) // the list's title is over it
         {
-            drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY, "Note: hit, accent, off   Shift+Note: mute", kGrey77);
+            titleHint(shiftShown ? "Solo: only to listen   Mute: left out by Fill"
+                                 : "Note, or Velocity past 100: accent   Shift+Note: mute");
         }
+    }
+
+    static int16_t kitLineY(uint8_t line)
+    {
+        return static_cast<int16_t>(kListY + 34 + line * kKitLine);
     }
 
     void kitTable()
     {
         const Settings& st = s();
-        beginRects();
-        rect(1, kListY, 797, kListH, kGrey0A);
-        rect(4, kListY + 30, 790, 1, kGrey33);
-        for (uint8_t r = 0; r < kRows; r++)
+        beginPanel(1, 797);
+        rect(4, kListY + 30, 790, 1, repeatColor());
+        for (uint8_t line = 0; line <= kRows; line++) // All, then the rows
         {
-            if (kitAt == 0 || r == kitRow())
+            if (kitAt == 0 || line == kitAt)
             {
-                rect(4, static_cast<int16_t>(kListY + 38 + r * 40 - 4), 790, 36, kGrey22);
+                rect(4, kitLineY(line), 790, kKitLine - 3, theme().highlightedButtonLabelsColors[1]);
             }
         }
         API_END();
@@ -1964,25 +2155,38 @@ class cTrTotView : public cDisplayControl
                 continue;
             }
             drawText(kTableX[c], kListY + 16, kFont12, OPT_CENTERY, kTableHead[c],
-                     accentView && c == 4 ? kWhite : kGrey77);
+                     accentView && c == 4 ? textColor() : smallColor());
         }
         char t[40];
         char cut[40];
+        drawText(kTableX[0], kitLineY(0) + 16, kFont14Bold, OPT_CENTERY, "All", textColor());
+        drawText(kTableX[1] + 6, kitLineY(0) + 16, kFont14, OPT_CENTERY, "every row", smallColor());
+        bool same = st.row[0].instrument != 0;
+        for (const Row& row : st.row)
+        {
+            same = same && row.instrument == st.row[0].instrument;
+        }
+        if (same) // the one they share
+        {
+            instrumentLong(t, sizeof(t), st.row[0].instrument);
+            drawText(kTableX[2], kitLineY(0) + 16, kFont14, OPT_CENTERY,
+                     fitText(cut, sizeof(cut), t, kFont14, kTableX[3] - kTableX[2] - 6), smallColor());
+        }
         for (uint8_t r = 0; r < kRows; r++)
         {
             const Row& row = st.row[r];
-            const int16_t y = static_cast<int16_t>(kListY + 38 + r * 40 + 14);
+            const int16_t y = static_cast<int16_t>(kitLineY(static_cast<uint8_t>(r + 1)) + 16);
             snprintf(t, sizeof(t), "%d", r + 1);
-            drawText(kTableX[0], y, kFont14Bold, OPT_CENTERY, t, kWhite);
+            drawText(kTableX[0], y, kFont14Bold, OPT_CENTERY, t, textColor());
             snprintf(t, sizeof(t), "%s %s", shortName(row.name), longName(row.name));
             drawText(kTableX[1], y, kFont14, OPT_CENTERY, fitText(cut, sizeof(cut), t, kFont14, kTableX[2] - kTableX[1] - 6),
-                     kWhite);
+                     textColor());
             instrumentLong(t, sizeof(t), row.instrument);
             drawText(kTableX[2], y, kFont14, OPT_CENTERY, fitText(cut, sizeof(cut), t, kFont14, kTableX[3] - kTableX[2] - 6),
-                     row.instrument ? kWhite : kGrey77);
+                     row.instrument ? textColor() : smallColor());
             soundText(t, sizeof(t), instrumentOf(row.instrument), row.sound, true);
             drawText(kTableX[3], y, kFont14, OPT_CENTERY, fitText(cut, sizeof(cut), t, kFont14, kTableX[4] - kTableX[3] - 6),
-                     row.instrument ? kWhite : kGrey77);
+                     row.instrument ? textColor() : smallColor());
             soundText(t, sizeof(t), instrumentOf(row.accentInstrument), row.accentSound, true);
             if (row.accentInstrument && row.accentInstrument != row.instrument) // another instrument: its number first
             {
@@ -1993,7 +2197,7 @@ class cTrTotView : public cDisplayControl
                 memcpy(t, both, sizeof(t));
             }
             drawText(kTableX[4], y, kFont14, OPT_CENTERY, fitText(cut, sizeof(cut), t, kFont14, kTableX[5] - kTableX[4] - 6),
-                     row.accentInstrument ? kWhite : kGrey77);
+                     row.accentInstrument ? textColor() : smallColor());
             if (row.track == kTrackOff)
             {
                 snprintf(t, sizeof(t), "Off");
@@ -2006,25 +2210,26 @@ class cTrTotView : public cDisplayControl
             {
                 snprintf(t, sizeof(t), "%d", row.track - 1);
             }
-            drawText(kTableX[5], y, kFont14, OPT_CENTERY, t, kWhite);
+            drawText(kTableX[5], y, kFont14, OPT_CENTERY, t, textColor());
             if (!heldOpen)
             {
                 bool bad = false;
                 const char* plays = playsOn(r, t, sizeof(t), bad);
-                drawText(kTableX[6], y, kFont14, OPT_CENTERY, plays, bad ? kYellow : kGrey90);
+                drawText(kTableX[6], y, kFont14, OPT_CENTERY, plays, bad ? theme().yellow : smallColor());
             }
         }
-        if (!heldOpen)
+        if (!heldOpen && !soloHint())
         {
             const char* warn = kitWarning(t, sizeof(t));
             if (warn != nullptr)
             {
-                drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY, warn, kYellow);
+                titleWarning(warn);
             }
             else
             {
-                drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY,
-                         accentView ? "Note: back to the normal sound" : "Note: edit the accent sound", kGrey77);
+                titleHint(playShown ? (accentView ? "Note: Switch to: Normal" : "Note: Switch to: Accent")
+                                    : (accentView ? "Shift+Note: Preview Sound   Note: Switch to: Normal"
+                                                  : "Shift+Note: Preview Sound   Note: Switch to: Accent")); // only stopped
             }
         }
     }
@@ -2074,10 +2279,124 @@ void showFrame()
     display.refreshControl(e.frameControl);
 }
 
-// The pads: none lit, as on a list or a bar in CE's Fill. finish() gives the pads back to CE.
+void lightPad(int pad)
+{
+    if (pad >= 0 && pad < kPads)
+    {
+        padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, static_cast<uint8_t>(pad));
+    }
+}
+
+// A note's pads, as CE's note column lights them (lightUpPadBoard)
+void lightNotePads(int16_t note)
+{
+    uint8_t lit[kPads];
+    if (note >= 0 && note <= 127 && mtPadBoard.countPadsWithNote(static_cast<int8_t>(note), lit))
+    {
+        for (uint8_t i = 0; i < kPads; i++)
+        {
+            if (lit[i])
+            {
+                lightPad(i);
+            }
+        }
+    }
+}
+
+// The pads show the value the pads would set, as CE's pattern lights its columns (lightUpPadBoard) and its
+// Instrument and Fx popups their pick (lightUpPads): a sound's note, or its slices with the slice brighter;
+// the instrument; Velocity as CE's Volume; the FX value, or the FX while its list is held. A held list's row
+// too. Not the Beat page's lists, as CE's Fill lights none. finish() gives the pads back to CE.
 void lightPads()
 {
     padsBacklight.clearGlobalPads(1, 1, 0);
+    if (heldPad < kPads) // CE lit the pad pressed (functPads): it stays lit until it's let go
+    {
+        padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, heldPad);
+    }
+    if (dialog != dialogNone || column >= kColumns)
+    {
+        return;
+    }
+    const Row& kit = s().row[kitRow()];
+    switch (kItems[page][column])
+    {
+        case itSound:
+        {
+            const Instrument* in = instrumentOf(accentView ? kit.accentInstrument : kit.instrument);
+            const uint8_t sound = accentView ? kit.accentSound : kit.sound;
+            if (kitAt == 0 || in == nullptr)
+            {
+                break;
+            }
+            if (noteSound(in))
+            {
+                lightNotePads(shownNote(*in, sound));
+            }
+            else if (in->kind == kindBeatSlice) // as CE's note column on a Beat Slice instrument
+            {
+                for (uint8_t i = 0; i < in->slices && i < kPads; i++)
+                {
+                    lightPad(i);
+                }
+                if (sound < kPads)
+                {
+                    padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, sound);
+                }
+            }
+            else // as the Slice FX's value
+            {
+                lightPad(sound);
+            }
+            break;
+        }
+        case itInstr:
+        {
+            lightPad(instrumentRow(accentView ? kit.accentInstrument : kit.instrument) - 1); // as Instrument shows
+            break;
+        }
+        case itLength: // as CE's Length (lightUpPadBoard)
+            if (!shiftShown)
+            {
+                lightPad(mapClamped<int>(s().row[rowAt].length - 1, 3, 191, 0, kPads - 1));
+            }
+            break;
+        case itVelocity:
+        {
+            const uint8_t v = velocityValue(s(), rowAt, rowStep());
+            if (v > 0)
+            {
+                lightPad(((v > kMaxVelocity ? kMaxVelocity : v) * (kPads - 1) + kMaxVelocity / 2) / kMaxVelocity);
+            }
+            break;
+        }
+        case itFx1:
+        case itFx2:
+        {
+            const uint8_t which = kItems[page][column] == itFx1 ? 0 : 1;
+            const uint8_t* fx = stepFx(which);
+            uint8_t min = 0;
+            uint8_t max = 0;
+            if (pickingFx(kItems[page][column]))
+            {
+                lightPad(fxRow(fx[0]));
+            }
+            else if (fx[0] != 0 && !fxFixed(which) && fxRange(fx[0], min, max) && max > min && fx[1] >= min &&
+                     fx[1] <= max)
+            {
+                const int last = max - min < kPads - 1 ? max - min : kPads - 1;
+                lightPad(((fx[1] - min) * last * 2 + (max - min)) / (2 * (max - min)));
+            }
+            break;
+        }
+        case itKitRow:
+            if (heldOpen)
+            {
+                lightPad(kitAt);
+            }
+            break;
+        default: break;
+    }
 }
 
 void showPage()
@@ -2122,9 +2441,8 @@ void showPage()
         {
             fy = kLabelY;
             fh = kLabelH;
-            fw = kColumnWidth - 1;
         }
-        framePlaces[c][0] = static_cast<uint16_t>(listsPage() ? x : kColumnWidth * c);
+        framePlaces[c][0] = static_cast<uint16_t>(x);
         framePlaces[c][1] = static_cast<uint16_t>(fy);
         framePlaces[c][2] = static_cast<uint16_t>(fw);
         framePlaces[c][3] = static_cast<uint16_t>(fh);
@@ -2160,9 +2478,15 @@ void showPage()
     display.setControlText2(e.label[6], "");
     display.setControlText(e.label[7], "Fill");
     display.setControlText2(e.label[7], "");
+    // CE's dots under More, as its Pattern screen's pages have them (showActionButtonPage1Labels)
+    e.labelDataMore.dotIndicator.count = kPages;
+    e.labelDataMore.dotIndicator.current = page;
+    display.setControlData(e.label[5], &e.labelDataMore);
+    display.setAddControlStyle(e.label[5], controlStyleSpecialFx2);
+    display.setControlValue(e.label[5], 1); // More on the first of two lines, over the dots
     for (uint8_t c = 5; c < 8; c++)
     {
-        display.setControlColors(e.label[c], display.getTheme().activeLabelsColors);
+        display.setControlColors(e.label[c], c == 5 ? theme().moreButtonColors : theme().activeLabelsColors);
         display.refreshControl(e.label[c]);
     }
 
@@ -2266,14 +2590,21 @@ void showKeyboard(const char* name)
     bindDialog();
 }
 
-void showConfirm(const char* text1, const char* text2)
+// CE's confirm: the popup and two buttons, lit where CE lights them (showDeleteModLastWindow)
+void showConfirm(const char* text1, const char* text2, const char* no, const char* yes, bool lit)
 {
     cPatternEditor& e = editor();
     for (uint8_t i = 0; i < 8; i++)
     {
-        display.setControlText(e.label[i], i == 6 ? "No" : i == 7 ? "Yes" : "");
+        display.setControlText(e.label[i], i == 6 ? no : i == 7 ? yes : "");
         display.setControlText2(e.label[i], "");
         display.setControlValue(e.label[i], 0);
+        display.setRemoveControlStyle(e.label[i], controlStyleSpecialFx2); // More's dots
+        if (lit && i >= 6)
+        {
+            display.setControlColors(e.label[i], theme().highlightedButtonLabelsColors);
+            display.setAddControlStyle(e.label[i], controlStyleBackground);
+        }
         display.refreshControl(e.label[i]);
     }
     display.setControlValue(e.bgLabel, 255);
@@ -2341,7 +2672,7 @@ void checkName()
     {
         e.keyboardManager.deactivateKeyboard();
         dialog = dialogOverwrite;
-        showConfirm("This name already exists.", "Do you want to overwrite it?");
+        showConfirm("This name already exists.", "Do you want to overwrite it?", "No", "Yes", false);
         return;
     }
     queueJob(jobSave, dialogKits, jobName);
@@ -2354,7 +2685,8 @@ void askDelete()
     const uint8_t at = dialogKits ? libraryKit : libraryBeat;
     snprintf(jobName, kNameSize, "%s", dialogKits ? savedKits[at] : savedBeats[at]);
     dialog = dialogDelete;
-    showConfirm("Do you want to delete file:", jobName);
+    snprintf(questionText, sizeof(questionText), "\"%s\"?", jobName);
+    showConfirm("Do you want to delete file:", questionText, "Cancel", "Delete", true);
 }
 
 void confirmNo()
@@ -2411,13 +2743,74 @@ void runJob()
     readLibrary();
     if (!done)
     {
-        mtPopups.show(0, "Couldn't save");
+        mtPopups.show(0, "Save failed");
         return;
     }
     const int at = savedIndex(kits);
     uint8_t& pickAt = kits ? libraryKit : libraryBeat;
     const uint8_t count = kits ? savedKitsCount : savedBeatsCount;
     pickAt = static_cast<uint8_t>(at >= 0 ? at : (pickAt < count ? pickAt : (count ? count - 1 : 0)));
+}
+
+// ---- hearing a row's sound: the Kit page ------------------------------------------------------
+
+constexpr uint32_t kHearDelay = 80; // ms the jog rests before a sound plays
+constexpr uint32_t kHearFor = 800;  // ms to its note-off
+
+// The sound the Kit page is on, 0 for none or All
+uint32_t soundNow()
+{
+    const Row& kit = s().row[kitRow()];
+    const uint32_t instrument = accentView ? kit.accentInstrument : kit.instrument;
+    const uint32_t sound = accentView ? kit.accentSound : kit.sound;
+    return page != pageKit || kitAt == 0 || instrument == 0
+             ? 0
+             : kitAt | instrument << 4 | sound << 11 | (accentView ? 1u << 18 : 0u);
+}
+
+void playSound(uint32_t now)
+{
+    const uint8_t r = kitRow();
+    const uint8_t instrument = static_cast<uint8_t>((now >> 4 & 0x7F) - 1);
+    int16_t slice = -1;
+    const int16_t note = noteFor(instruments[instrument], static_cast<uint8_t>(now >> 11 & 0x7F), middleC(), slice);
+    const uint8_t track = placement.track[r] >= 0 ? static_cast<uint8_t>(placement.track[r]) : firstTrack;
+    sequencer.previewNote(track, instrument, static_cast<uint8_t>(note), slice >= 0 ? kFxSlice : kFxNone,
+                          static_cast<uint8_t>(slice >= 0 ? slice : 0));
+    hearSince = nowMs();
+}
+
+// Plays the sound when the cursor comes to a row or its sound changes, and when Shift + Note asks; only while
+// stopped. Coming to the page plays nothing. A pad on Instrument or Sound plays it while it's held (pad()).
+void hearKit()
+{
+    const uint32_t now = soundNow();
+    if (now != heardSound)
+    {
+        hear = now != 0 && hearPage == pageKit ? hearSoon : hear;
+        hearSince = nowMs();
+        heardSound = now;
+    }
+    hearPage = page;
+    if (now == 0 || sequencer.isPlay())
+    {
+        if (hear != hearNone)
+        {
+            sequencer.previewNoteOff(); // play() has ended it already: nothing then
+            hear = hearNone;
+        }
+        return;
+    }
+    if (hear == hearSoon && nowMs() - hearSince >= kHearDelay)
+    {
+        playSound(now);
+        hear = hearing;
+    }
+    else if (hear == hearing && nowMs() - hearSince >= kHearFor)
+    {
+        sequencer.previewNoteOff();
+        hear = hearNone;
+    }
 }
 
 // ---- the held lists ----------------------------------------------------------------------------
@@ -2446,6 +2839,7 @@ int16_t heldRow()
         case itFx1: return fxRow(stepFx(0)[0]);
         case itFx2: return fxRow(stepFx(1)[0]);
         case itSound: return accentView ? kit.accentSound : kit.sound;
+        case itKitRow: return kitAt;
         default: return instrumentRow(accentView ? kit.accentInstrument : kit.instrument);
     }
 }
@@ -2483,6 +2877,19 @@ void openHeld()
         heldList->length = soundCount(in);
         heldList->data = const_cast<char**>(soundRows);
     }
+    else if (item == itKitRow)
+    {
+        kitRows[0] = "All";
+        for (uint8_t r = 0; r < kRows; r++)
+        {
+            const uint8_t name = s().row[r].name;
+            snprintf(kitTexts[r], sizeof(kitTexts[r]), "%d %s %s", r + 1, shortName(name), longName(name));
+            kitRows[1 + r] = kitTexts[r];
+        }
+        title = "  Row";
+        heldList->length = 1 + kRows;
+        heldList->data = const_cast<char**>(kitRows);
+    }
     heldOpen = true;
     heldList->start = heldRow();
     heldList->lineWidthMax = 800 / 4 - 30;
@@ -2519,7 +2926,7 @@ void releaseHeld(uint8_t by)
 
 bool holdsList(Item item)
 {
-    return item == itFx1 || item == itFx2 || item == itInstr || item == itSound;
+    return item == itFx1 || item == itFx2 || item == itInstr || item == itSound || item == itKitRow;
 }
 
 void buttonPressed(uint8_t button)
@@ -2529,6 +2936,20 @@ void buttonPressed(uint8_t button)
         return;
     }
     heldBy = kNotHeld;
+    if (page == pageSteps && button <= kLengthColumn && editor().buttons->isButtonPressed(interfaceButtonShift))
+    {
+        if (button == kRowColumn)
+        {
+            soloRows = static_cast<uint8_t>(soloRows ^ 1u << rowAt);
+        }
+        else
+        {
+            s().row[rowAt].muted = s().row[rowAt].muted ? 0 : 1;
+        }
+        rewritePending = true;
+        redrawPending = true;
+        return;
+    }
     if (button < kColumns)
     {
         const Item item = kItems[page][button];
@@ -2626,6 +3047,7 @@ void restoreControls()
         e.frameData.places[i] = savedPlaces[i];
     }
     e.frameData.placesCount = savedPlacesCount;
+    e.labelDataMore.dotIndicator.count = savedDots;
     if (viewControl >= 0)
     {
         display.setControlHide(viewControl);
@@ -2646,12 +3068,16 @@ void finish(bool keep, bool restartScreen)
     {
         endDialog();
     }
+    sequencer.previewNoteOff();
+    hear = hearNone;
+    heldPad = 255;
+    soloRows = 0;
     restoreCopy();
     opened = false; // after the copy is back, so a save (patternToSave) never has the preview
     if (keep)
     {
         newFileManager.storePatternUndoRevision();
-        writeBeat();
+        writeBeat(true);
     }
     if (here && (keep || wroteAny))
     {
@@ -2681,6 +3107,7 @@ void finish(bool keep, bool restartScreen)
 using FxType = Sequencer::strFxConsts;
 static_assert(kFxNone == FxType::FX_TYPE_NONE && kFxSlice == FxType::FX_TYPE_SAMPLE_SLICE,
               "trtot.h's FX numbers are CE's");
+static_assert(kNoteOff == Sequencer::STEP_NOTE_OFF_DEFAULT, "trtot.h's note-off is CE's");
 
 bool isOpen()
 {
@@ -2740,6 +3167,13 @@ void open()
     firstRow = 0;
     kitAt = 1;
     accentView = false;
+    soloRows = 0;
+    shiftShown = false;
+    playShown = false;
+    hear = hearNone;
+    heldPad = 255;
+    heardSound = 0;
+    hearPage = pageBeat;
     libraryBeats = false;
     libraryKit = 0;
     libraryBeat = 0;
@@ -2756,6 +3190,7 @@ void open()
     buildTextRows();
 
     savedPlacesCount = e.frameData.placesCount;
+    savedDots = static_cast<uint8_t>(e.labelDataMore.dotIndicator.count);
     for (uint16_t i = 0; i < 12; i++)
     {
         savedPlaces[i] = e.frameData.places[i];
@@ -2781,12 +3216,21 @@ void redraw()
 
 void jog(int16_t value)
 {
-    if (!opened || column >= kColumns || dialog != dialogNone)
+    if (!opened || column >= kColumns || dialog != dialogNone || (shiftShown && column <= kLengthColumn))
     {
-        return;
+        return; // with Shift the label reads Solo or Mute: nothing unseen changes
     }
     heldWasOn = false; // turned while a button is held: its release changes nothing more
-    if (change(kItems[page][column], value))
+    const Item item = kItems[page][column];
+    if (item == itSound && editor().buttons->isButtonPressed(interfaceButtonShift))
+    {
+        const Row& kit = s().row[kitRow()];
+        if (noteSound(instrumentOf(accentView ? kit.accentInstrument : kit.instrument)))
+        {
+            value = static_cast<int16_t>(value * 12); // octaves, as CE's note column (changeSelectionNote)
+        }
+    }
+    if (change(item, value))
     {
         rewritePending = true;
     }
@@ -2808,12 +3252,9 @@ void arrow(int8_t x, int8_t y, bool shift)
     {
         return;
     }
-    if (heldOpen) // the held list: Up and Down go along its rows
-    {
-        if (y != 0)
-        {
-            jog(static_cast<int16_t>(-y));
-        }
+    if (heldOpen) // the held list: a row, or 12 with Left and Right, as CE's Instrument and Fx popups
+    {                // (changeStepPopupValue)
+        jog(static_cast<int16_t>(x != 0 ? x * 12 : -y));
         return;
     }
     if (page == pageSteps) // the cursor (the plan's D7): the columns are picked with their buttons
@@ -2905,6 +3346,11 @@ void noteKey(bool shift)
         rewritePending = true;
         redrawPending = true;
     }
+    else if (page == pageKit && shift)
+    {
+        hear = hearSoon;
+        hearSince = nowMs() - kHearDelay; // now
+    }
     else if (page == pageKit)
     {
         accentView = !accentView;
@@ -2912,9 +3358,29 @@ void noteKey(bool shift)
     }
 }
 
-void pad(uint8_t padIndex)
+void pad(uint8_t padIndex, uint8_t state)
 {
-    if (!opened || dialog != dialogNone)
+    if (state == buttonRelease)
+    {
+        if (padIndex == heldPad)
+        {
+            heldPad = 255;
+            if (hear == hearHeld) // its note-off, as CE's pads
+            {
+                sequencer.previewNoteOff();
+                hear = hearNone;
+            }
+            redrawPending = opened; // CE has unlit it: the pads again (lightPads)
+        }
+        return;
+    }
+    if (state != buttonPress || !opened)
+    {
+        return;
+    }
+    heldPad = padIndex;
+    redrawPending = true;
+    if (dialog != dialogNone || (shiftShown && column <= kLengthColumn)) // as jog()
     {
         return;
     }
@@ -2923,7 +3389,14 @@ void pad(uint8_t padIndex)
     {
         rewritePending = true;
     }
-    redrawPending = true;
+    const Item item = column < kColumns ? kItems[page][column] : itNone;
+    const uint32_t now = soundNow();
+    if ((item == itSound || item == itInstr) && now != 0 && !sequencer.isPlay())
+    {
+        heardSound = now; // hearKit() doesn't play it again
+        playSound(now);
+        hear = hearHeld;
+    }
 }
 
 void instrumentKey(uint8_t state)
@@ -3054,7 +3527,7 @@ void update(bool cardLent)
                 }
                 else
                 {
-                    mtPopups.show(0, "Couldn't load");
+                    mtPopups.show(0, "Load failed");
                     dropHeld(); // a row goes
                     dropSaved(kits, static_cast<uint8_t>(index));
                 }
@@ -3062,6 +3535,12 @@ void update(bool cardLent)
             redrawPending = true;
         }
     }
+    hearKit();
+    const bool shift = page == pageSteps && !heldOpen && editor().buttons->isButtonPressed(interfaceButtonShift);
+    const bool playing = sequencer.isPlay();
+    redrawPending = redrawPending || shift != shiftShown || (page == pageKit && playing != playShown);
+    shiftShown = shift;
+    playShown = playing;
     if (rewritePending)
     {
         rewritePending = false;

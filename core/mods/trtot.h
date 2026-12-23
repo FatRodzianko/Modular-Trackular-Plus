@@ -100,7 +100,20 @@ struct Instrument
     uint8_t kind;
     uint8_t slices; // kindBeatSlice, kindSlice: how many
     bool sample;    // tracks 1-8 only
+    uint8_t volume; // a sample's Volume (CE's strInstrument::volume: 0-100, 50 = 0 dB, 0.48 dB a step)
 };
+
+// The V a hit below velocity 100 writes (100 writes none). A sample's V is in its Volume's steps, so each
+// velocity point below 100 is half a step (0.24 dB) under the sample's own Volume, never under 1 (-24 dB);
+// at the default 0 dB that is half the velocity. Synths and MIDI get the velocity.
+uint8_t stepVolume(const Instrument& in, uint8_t velocity);
+
+// The V an accent with no accent sound writes. A sample's is its Volume and the project's Sample accent more
+// (Settings::sampleAccent, in Volume's steps), 100 at most: V 100 would be +24 dB whatever the sample's Volume.
+// None from a silent sample. Synths and MIDI get 100.
+constexpr uint8_t kSampleAccents = 51;       // 0-50
+constexpr uint8_t kSampleAccentDefault = 10; // V 60 at the default 0 dB: +4.8 dB
+uint8_t accentVolume(const Instrument& in, uint8_t sampleAccent);
 
 // CE's numbers the rules write (checked against Sequencer::strFxConsts in trtotCe.cpp)
 constexpr uint8_t kFxNone = 0;
@@ -116,9 +129,10 @@ struct Row
     uint8_t sound;            // a note (0-127) or a slice (0-47), by the instrument's Kind
     uint8_t track;            // kTrackOff, kTrackAuto, 2-17
     uint8_t length;           // 1 .. kMaxLength
-    uint8_t accentInstrument; // 0 none: an accent is the row's own sound at V 100
+    uint8_t accentInstrument; // 0 none: an accent is the row's own sound at accentVolume()
     uint8_t accentSound;
     uint8_t velocity;         // the last one set, a new hit's (1-100)
+    uint8_t muted;            // 1: Fill leaves the row out; its track is kept and cleared. Not in a kit or beat file
 };
 
 // What a project holds: the kit, the beat and where TR T0T was. No constructor and no default values, so it
@@ -129,6 +143,7 @@ struct Settings
     uint8_t speed;
     uint8_t layout;
     uint8_t page;   // the page TR T0T opens on
+    uint8_t sampleAccent; // Project Settings > TR T0T: 0-50 (accentVolume)
     char beatName[kNameSize]; // the saved beat's, with beat kSavedBeat
     char kitName[kNameSize];  // the kit's, once loaded or saved
     Row row[kRows];
@@ -154,7 +169,10 @@ bool hasHits(const Settings& s, uint8_t r); // an unmuted hit within the row's l
 
 // The Steps page's keys on step i of row r. Note goes round: nothing, a hit (at the row's velocity), an
 // accent, nothing; on a muted hit it unmutes. Shift + Note mutes or unmutes a hit. Delete clears the step:
-// hit, accent, mute and FX. Velocity 0 takes the hit off (its FX stay); 1-100 sets it, adding a hit.
+// hit, accent, mute and FX. The Velocity column's values: 0 takes the hit off (its FX stay), 1-100 sets a hit,
+// adding one, and kAccentVelocity, the one after 100, an accent. An accent's velocity is always 100.
+constexpr uint8_t kAccentVelocity = 101;
+uint8_t velocityValue(const Settings& s, uint8_t r, uint8_t i); // a muted hit's too
 void noteKey(Settings& s, uint8_t r, uint8_t i);
 void muteKey(Settings& s, uint8_t r, uint8_t i);
 void clearStep(Settings& s, uint8_t r, uint8_t i);
@@ -205,6 +223,7 @@ void place(const Settings& s, const Instrument* instruments, uint8_t firstTrack,
 
 // What one hit writes. -1: nothing (an empty V, m or instrument).
 constexpr int8_t kNoteEmpty = -1;
+constexpr int8_t kNoteOff = -4; // CE's STEP_NOTE_OFF_DEFAULT
 struct Written
 {
     int8_t note;
@@ -220,11 +239,15 @@ int8_t micromoveFor(uint8_t want);
 // The fill. region[t]: the steps of track t that may be written, from the region's first (0: none). For each
 // track it writes, clear(ctx, t) comes first, then write(ctx, t, step, w) for each hit, in time order; the
 // other steps of the region on that track are to be cleared whole. Returns the tracks written (bit t), and
-// the hits left out (no track at their step) in leftOut. Either callback may be null.
+// the hits left out (no track at their step) in leftOut. Either callback may be null. silent: rows (bit r)
+// that keep their tracks but write no hit; with noteOffs each of their hits is a note-off instead, as CE's Roll
+// goes on until its track's next note or note-off.
 using ClearTrack = void (*)(void* ctx, uint8_t track);
 using WriteStep = void (*)(void* ctx, uint8_t track, uint8_t step, const Written& w);
 uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC, uint8_t firstTrack,
-              const uint8_t* region, ClearTrack clear, WriteStep write, void* ctx, uint16_t& leftOut);
+              const uint8_t* region, ClearTrack clear, WriteStep write, void* ctx, uint16_t& leftOut,
+              uint8_t silent = 0, bool noteOffs = false);
+uint8_t mutedRows(const Settings& s); // bit r
 
 // ---- the ready-made beats ----------------------------------------------------------------------
 
@@ -264,6 +287,13 @@ void clamp(Settings& s);
 // ---- the project's settings --------------------------------------------------------------------
 
 Settings& settings(); // the open project's, in SDRAM
+
+// Project Settings > TR T0T > Sample accent. Config's menu item writes its value in a static constructor, before
+// main has set SDRAM up (cMenuItem, configMenu.h), so it has this byte in RAM, not settings()'s own: load() sets
+// it and sampleAccentChanged() takes it.
+extern uint8_t sampleAccentMenu;
+extern const char* const kSampleAccentTexts[kSampleAccents]; // "50 (0.00 dB)" .. "100 (24.00 dB)"
+void sampleAccentChanged();
 void init();          // at boot, before any project is loaded
 void load(const Store& store);
 bool storeIfEdited(Store& store);
@@ -279,7 +309,7 @@ void jog(int16_t value);
 void arrow(int8_t x, int8_t y, bool shift);
 void deleteKey();
 void noteKey(bool shift);
-void pad(uint8_t pad);
+void pad(uint8_t pad, uint8_t state); // buttonPress or buttonRelease
 void close();
 void beforePatternLoad();
 void cardChanged();

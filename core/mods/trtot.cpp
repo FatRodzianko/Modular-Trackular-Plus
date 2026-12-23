@@ -94,6 +94,7 @@ void setDefaults(Settings& s)
     memset(&s, 0, sizeof(s));
     s.speed = speedNormal;
     s.layout = layoutOwn;
+    s.sampleAccent = kSampleAccentDefault;
     // No instrument yet, 16 empty steps
     for (uint8_t r = 0; r < kRows; r++)
     {
@@ -142,6 +143,7 @@ void noteKey(Settings& s, uint8_t r, uint8_t i)
     }
     else if (!accentAt(s, r, i))
     {
+        c = kMaxVelocity;
         setAccent(s, r, i, true);
     }
     else
@@ -175,12 +177,19 @@ void setVelocity(Settings& s, uint8_t r, uint8_t i, uint8_t velocity)
         setAccent(s, r, i, false);
         return;
     }
+    const bool accent = velocity >= kAccentVelocity;
     if (velocity > kMaxVelocity)
     {
         velocity = kMaxVelocity;
     }
     s.step[r][i] = static_cast<uint8_t>((s.step[r][i] & kMuted) | velocity);
+    setAccent(s, r, i, accent);
     s.row[r].velocity = velocity;
+}
+
+uint8_t velocityValue(const Settings& s, uint8_t r, uint8_t i)
+{
+    return accentAt(s, r, i) ? kAccentVelocity : static_cast<uint8_t>(s.step[r][i] & ~kMuted);
 }
 
 uint8_t longest(const Settings& s)
@@ -433,6 +442,26 @@ int8_t micromoveFor(uint8_t want)
     return 100;
 }
 
+uint8_t stepVolume(const Instrument& in, uint8_t velocity)
+{
+    if (!in.sample)
+    {
+        return velocity;
+    }
+    const int v = static_cast<int>(in.volume) - (kMaxVelocity - velocity) / 2;
+    return static_cast<uint8_t>(v >= 1 ? v : in.volume ? 1 : 0);
+}
+
+uint8_t accentVolume(const Instrument& in, uint8_t sampleAccent)
+{
+    if (!in.sample)
+    {
+        return kMaxVelocity;
+    }
+    const int v = static_cast<int>(in.volume) + sampleAccent;
+    return static_cast<uint8_t>(in.volume == 0 ? 0 : v > kMaxVelocity ? kMaxVelocity : v);
+}
+
 namespace
 {
 uint8_t velocityAt(const Settings& s, uint8_t r, uint16_t k)
@@ -449,7 +478,7 @@ Written written(const Settings& s, uint8_t r, uint16_t k, const Instrument* inst
     const uint8_t v = velocityAt(s, r, k);
     uint8_t instrument = row.instrument;
     uint8_t sound = row.sound;
-    int8_t volume = v == kMaxVelocity ? -1 : static_cast<int8_t>(v);
+    int8_t volume = v == kMaxVelocity ? -1 : static_cast<int8_t>(stepVolume(instruments[instrument - 1], v));
     if (accentAt(s, r, i))
     {
         if (row.accentInstrument)
@@ -459,7 +488,7 @@ Written written(const Settings& s, uint8_t r, uint16_t k, const Instrument* inst
         }
         else
         {
-            volume = kMaxVelocity;
+            volume = static_cast<int8_t>(accentVolume(instruments[instrument - 1], s.sampleAccent));
         }
     }
     Written w;
@@ -483,8 +512,19 @@ Written written(const Settings& s, uint8_t r, uint16_t k, const Instrument* inst
 }
 } // namespace
 
+uint8_t mutedRows(const Settings& s)
+{
+    uint8_t bits = 0;
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        bits = static_cast<uint8_t>(bits | (s.row[r].muted ? 1u << r : 0u));
+    }
+    return bits;
+}
+
 uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC, uint8_t firstTrack,
-              const uint8_t* region, ClearTrack clear, WriteStep write, void* ctx, uint16_t& leftOut)
+              const uint8_t* region, ClearTrack clear, WriteStep write, void* ctx, uint16_t& leftOut,
+              uint8_t silent, bool noteOffs)
 {
     Placement p;
     place(s, instruments, firstTrack, p);
@@ -549,9 +589,10 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
                         }
                     }
                 }
+                const bool quiet = silent >> r & 1;
                 if (t < 0 || used[t])
                 {
-                    leftOut++;
+                    leftOut = static_cast<uint16_t>(leftOut + (quiet ? 0 : 1));
                     continue;
                 }
                 if (region[t] <= step)
@@ -560,9 +601,10 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
                 }
                 used[t] = true;
                 tracks = static_cast<uint16_t>(tracks | 1u << t);
-                if (pass == 1 && write)
+                if (pass == 1 && write && (!quiet || noteOffs))
                 {
-                    const Written w = written(s, r, k, instruments, middleC, m);
+                    const Written w = quiet ? Written{ kNoteOff, -1, -1, m, {} }
+                                            : written(s, r, k, instruments, middleC, m);
                     write(ctx, static_cast<uint8_t>(t), step, w);
                 }
             }
@@ -620,6 +662,7 @@ void clamp(Settings& s)
     s.speed = s.speed < kSpeeds ? s.speed : 0;
     s.layout = s.layout < kLayouts ? s.layout : 0;
     s.page = s.page < 4 ? s.page : 0;
+    s.sampleAccent = s.sampleAccent < kSampleAccents ? s.sampleAccent : kSampleAccentDefault;
     s.beatName[kNameSize - 1] = 0;
     s.kitName[kNameSize - 1] = 0;
     for (uint8_t r = 0; r < kRows; r++)
@@ -633,6 +676,7 @@ void clamp(Settings& s)
         row.accentInstrument = row.accentInstrument <= kInstruments ? row.accentInstrument : 0;
         row.accentSound = row.accentSound <= 127 ? row.accentSound : 127;
         row.velocity = clampTo(row.velocity, 1, kMaxVelocity);
+        row.muted = row.muted ? 1 : 0;
         for (uint8_t i = 0; i < kMaxLength; i++)
         {
             uint8_t& c = s.step[r][i];
@@ -791,6 +835,16 @@ void clearGrid(Settings& s)
     memset(s.fx, 0, sizeof(s.fx));
 }
 
+constexpr uint8_t kMutedRow = 0x80; // in the record's Track byte: 0-17 leaves it free
+
+// Sample accent is in the record's Layout byte, over its bit 0: 0 the default, else 1 + the value, so a record
+// from before the setting reads as the default
+uint8_t layoutByte(const Settings& s)
+{
+    const uint8_t accent = s.sampleAccent == kSampleAccentDefault ? 0 : static_cast<uint8_t>(1 + s.sampleAccent);
+    return static_cast<uint8_t>((s.layout & 1) | accent << 1);
+}
+
 const char kKitMagic[4] = { 'T', 'T', 'K', '1' };
 const char kBeatMagic[4] = { 'T', 'T', 'B', '1' };
 constexpr uint8_t kFileVersion = 1;
@@ -801,7 +855,7 @@ size_t encode(const Settings& s, uint8_t* out)
     uint8_t* p = out;
     *p++ = s.beat;
     *p++ = s.speed;
-    *p++ = s.layout;
+    *p++ = layoutByte(s);
     *p++ = s.page;
     memcpy(p, s.beatName, kNameSize);
     p[kNameSize - 1] = 0;
@@ -812,6 +866,7 @@ size_t encode(const Settings& s, uint8_t* out)
     for (const Row& row : s.row)
     {
         putRow(row, p);
+        p[3] = static_cast<uint8_t>(p[3] | (row.muted ? kMutedRow : 0));
         p += 7;
     }
     for (const Row& row : s.row)
@@ -844,7 +899,9 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     const uint8_t* p = data;
     s.beat = *p++;
     s.speed = *p++;
-    s.layout = *p++;
+    s.layout = *p & 1;
+    s.sampleAccent = *p >> 1 ? static_cast<uint8_t>((*p >> 1) - 1) : kSampleAccentDefault;
+    p++;
     s.page = *p++;
     memcpy(s.beatName, p, kNameSize);
     p += kNameSize;
@@ -853,6 +910,8 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     for (Row& row : s.row)
     {
         getRow(p, row);
+        row.muted = row.track & kMutedRow ? 1 : 0;
+        row.track = static_cast<uint8_t>(row.track & ~kMutedRow);
         p += 7;
     }
     for (Row& row : s.row)
@@ -1004,6 +1063,28 @@ MT_SDRAM(Settings) projectSettings;
 MT_SDRAM(uint8_t) scratch[kRecordMax]; // storeIfEdited's encoding
 } // namespace
 
+uint8_t sampleAccentMenu = kSampleAccentDefault;
+
+// V on a sample at 0 dB, and CE's dB for it (ampLogValues), as the sample's Volume shows it
+const char* const kSampleAccentTexts[kSampleAccents] = {
+    "50 (0.00 dB)", "51 (0.48 dB)", "52 (0.96 dB)", "53 (1.44 dB)", "54 (1.92 dB)",
+    "55 (2.40 dB)", "56 (2.88 dB)", "57 (3.36 dB)", "58 (3.84 dB)", "59 (4.32 dB)",
+    "60 (4.80 dB)", "61 (5.28 dB)", "62 (5.76 dB)", "63 (6.24 dB)", "64 (6.72 dB)",
+    "65 (7.20 dB)", "66 (7.68 dB)", "67 (8.16 dB)", "68 (8.64 dB)", "69 (9.12 dB)",
+    "70 (9.60 dB)", "71 (10.08 dB)", "72 (10.56 dB)", "73 (11.04 dB)", "74 (11.52 dB)",
+    "75 (12.00 dB)", "76 (12.48 dB)", "77 (12.96 dB)", "78 (13.44 dB)", "79 (13.92 dB)",
+    "80 (14.40 dB)", "81 (14.88 dB)", "82 (15.36 dB)", "83 (15.84 dB)", "84 (16.32 dB)",
+    "85 (16.80 dB)", "86 (17.28 dB)", "87 (17.76 dB)", "88 (18.24 dB)", "89 (18.72 dB)",
+    "90 (19.20 dB)", "91 (19.68 dB)", "92 (20.16 dB)", "93 (20.64 dB)", "94 (21.12 dB)",
+    "95 (21.60 dB)", "96 (22.08 dB)", "97 (22.56 dB)", "98 (23.04 dB)", "99 (23.52 dB)",
+    "100 (24.00 dB)"
+};
+
+void sampleAccentChanged()
+{
+    projectSettings.sampleAccent = sampleAccentMenu;
+}
+
 Settings& settings()
 {
     return projectSettings;
@@ -1012,6 +1093,7 @@ Settings& settings()
 void init()
 {
     setDefaults(projectSettings);
+    sampleAccentMenu = projectSettings.sampleAccent;
 }
 
 void load(const Store& store)
@@ -1023,6 +1105,7 @@ void load(const Store& store)
     {
         setDefaults(projectSettings);
     }
+    sampleAccentMenu = projectSettings.sampleAccent;
 }
 
 bool storeIfEdited(Store& store)
@@ -1061,7 +1144,7 @@ bool storeIfEdited(Store& store)
             p += 2 * kNameSize;
             for (uint8_t r = 0; r < kRows; r++)
             {
-                const Row row = { kDefaultKit[r], 0, kOneShotNote, kTrackAuto, 16, 0, 0, kMaxVelocity };
+                const Row row = { kDefaultKit[r], 0, kOneShotNote, kTrackAuto, 16, 0, 0, kMaxVelocity, 0 };
                 putRow(row, p);
                 p += 7;
             }

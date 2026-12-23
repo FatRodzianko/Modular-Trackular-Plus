@@ -36,6 +36,27 @@ class Instrument:
     kind: int = NOTE
     slices: int = 0
     sample: bool = True
+    volume: int = 50         # a sample's Volume: 0-100, 50 = 0 dB, 0.48 dB a step
+
+
+def step_volume(kind: Instrument, velocity: int) -> int:
+    """The V of a hit below 100: a sample's is half a step (0.24 dB) under its own Volume for each velocity
+    point below 100, never under 1 (-24 dB), so half the velocity at 0 dB; synths and MIDI get the velocity."""
+    if not kind.sample:
+        return velocity
+    v = kind.volume - (100 - velocity) // 2
+    return v if v >= 1 else (1 if kind.volume else 0)
+
+
+SAMPLE_ACCENT = 10   # the project's Sample accent, in Volume's steps: V 60 on a sample at 0 dB
+
+
+def accent_volume(kind: Instrument, sample_accent: int) -> int:
+    """The V of an accent with no accent sound: a sample's is its Volume and Sample accent more, at most 100, and
+    none from a silent one; synths and MIDI get 100."""
+    if not kind.sample:
+        return 100
+    return min(100, kind.volume + sample_accent) if kind.volume else 0
 
 
 @dataclass
@@ -45,7 +66,7 @@ class Row:
     sound: int = 60
     track: int = 1               # 0 Off, 1 Auto, 2-17 track 1-16
     length: int = 16
-    accent_instrument: int = 0   # 0 none (an accent is the row's sound at V 100)
+    accent_instrument: int = 0   # 0 none (an accent is the row's sound at accent_volume())
     accent_sound: int = 0
     steps: list[int] = field(default_factory=lambda: [0] * MAX_LENGTH)   # 0, 1-100, | MUTED
     accents: list[bool] = field(default_factory=lambda: [False] * MAX_LENGTH)
@@ -129,16 +150,18 @@ def note_for(kind: Instrument, sound: int, middle_c: int) -> tuple[int, int]:
     return sound, -1
 
 
-def written(row: Row, k: int, inst: list[Instrument], middle_c: int, m: int) -> tuple:
+def written(row: Row, k: int, inst: list[Instrument], middle_c: int, m: int,
+            sample_accent: int = SAMPLE_ACCENT) -> tuple:
     """(note, instrument, V, m, fx1 type, fx1 value, fx2 type, fx2 value); -1 for none."""
     cell_v = hit(row, k)
     i = k % row.length
     accent = row.accents[i]
-    instrument, sound, volume = row.instrument, row.sound, (-1 if cell_v == 100 else cell_v)
+    instrument, sound = row.instrument, row.sound
+    volume = -1 if cell_v == 100 else step_volume(inst[instrument - 1], cell_v)
     if accent and row.accent_instrument:
         instrument, sound = row.accent_instrument, row.accent_sound
     elif accent:
-        volume = 100
+        volume = accent_volume(inst[instrument - 1], sample_accent)
     note, slice_ = note_for(inst[instrument - 1], sound, middle_c)
     f1t, f1v, f2t, f2v = row.fx[i]
     if inst[row.instrument - 1].kind == SLICE:
@@ -149,7 +172,7 @@ def written(row: Row, k: int, inst: list[Instrument], middle_c: int, m: int) -> 
 
 
 def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: int, region: list[int],
-         middle_c: int) -> tuple[list[int], list[int], int, dict[int, dict[int, tuple]]]:
+         middle_c: int, sample_accent: int = SAMPLE_ACCENT) -> tuple[list[int], list[int], int, dict[int, dict[int, tuple]]]:
     """Plays on, tracks, hits left out, and each written track's hits ({track: {step: written}}). Every other
     step of the region on a written track is cleared."""
     status, track = place(rows, inst, layout, t0)
@@ -183,6 +206,6 @@ def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: i
                     left_out += 1
                 continue
             used[t] = True
-            out.setdefault(t, {})[step] = written(row, k, inst, middle_c, m)
+            out.setdefault(t, {})[step] = written(row, k, inst, middle_c, m, sample_accent)
         k += 1
     return status, track, left_out, out

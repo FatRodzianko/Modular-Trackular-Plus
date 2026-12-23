@@ -32,7 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
 import make_trtot_test_projects as projects  # noqa: E402
-from test_trtot_screen import (BUTTON, REC, S_ACCENT, S_FX, S_ROWS, S_SIZE, S_STEP, ROW_SIZE,  # noqa: E402
+from test_trtot_screen import (BUTTON, REC, S_ACCENT, S_FX, S_NAMES, S_ROWS, S_SAMPLE_ACCENT, S_SIZE, S_STEP, ROW_SIZE,  # noqa: E402
                                TrUi)
 import trtot_model as model  # noqa: E402
 
@@ -44,6 +44,7 @@ SELECT_STATE, SELECT_START_TRACK, SELECT_START_STEP = 16, 19, 20     # from actu
 SELECT_END_TRACK, SELECT_END_STEP, SELECT_COLUMN = 22, 24, 26
 MIDDLE_C = 47                           # strMtConfig.midi.middleC (test_resample_instruments.py)
 INSTRUMENT_SIZE, PLAY_MODE, SLICE_NUMBER = 372, 60, 360
+VOLUME = 256                            # strInstrument::volume: 0-100, 50 = 0 dB (every sample of TT2 at 50)
 PLAY_MODE_SLICE = 4
 MIDI1, SYNTH1 = 48, 64                  # CE's instrument numbers, 0-based
 SLICED, SLICE_MODE = 11, 12             # instrument 12 (Beat Slice in TT2), instrument 13 (put in Slice mode)
@@ -138,7 +139,7 @@ class Run:
         m.write(s, bytes([0, speed, layout, 0]))                     # Custom beat
         for r, row in enumerate(rows):
             m.write(s + S_ROWS + r * ROW_SIZE, bytes([row.name, row.instrument, row.sound, row.track, row.length,
-                                                     row.accent_instrument, row.accent_sound, 100]))
+                                                     row.accent_instrument, row.accent_sound, 100, 0]))
             m.write(s + S_STEP + r * 128, bytes(row.steps))
             bits = bytearray(16)
             for i, a in enumerate(row.accents):
@@ -148,8 +149,14 @@ class Run:
             m.write(s + S_FX + r * 512, b"".join(bytes(f) for f in row.fx))
 
     def kinds(self) -> list[tuple[int, int, int]]:
+        """(kind, slices, sample) of each instrument, as TR T0T read them at open"""
         a = self.u.sym("trtot12_GLOBAL__N_111instrumentsE")
-        return [tuple(self.m.read(a + 3 * i, 3)) for i in range(67)]
+        return [tuple(self.m.read(a + 4 * i, 3)) for i in range(67)]
+
+    def volumes(self) -> list[int]:
+        """Each instrument's Volume as TR T0T read it at open (0 for synths and MIDI)"""
+        a = self.u.sym("trtot12_GLOBAL__N_111instrumentsE")
+        return [self.m.r8(a + 4 * i + 3) for i in range(67)]
 
     def is_open(self) -> bool:
         return self.u.var("opened") == 1
@@ -177,7 +184,8 @@ class Run:
 
 def instruments_of(run: Run) -> list[model.Instrument]:
     """The model's view of CE's instruments, from what the firmware read at open"""
-    return [model.Instrument(kind=k, slices=n, sample=bool(s)) for k, n, s in run.kinds()]
+    return [model.Instrument(kind=k, slices=n, sample=bool(s), volume=v)
+            for (k, n, s), v in zip(run.kinds(), run.volumes())]
 
 
 def kit() -> list[model.Row]:
@@ -206,8 +214,9 @@ def kit() -> list[model.Row]:
     ]
 
 
-def compare(run: Run, before: bytes, rows, inst, speed, layout, t0, region, first_step, middle_c, name) -> None:
-    status, track, left_out, out = model.fill(rows, inst, speed, layout, t0, region, middle_c)
+def compare(run: Run, before: bytes, rows, inst, speed, layout, t0, region, first_step, middle_c, name,
+            sample_accent=model.SAMPLE_ACCENT) -> None:
+    status, track, left_out, out = model.fill(rows, inst, speed, layout, t0, region, middle_c, sample_accent)
     now = run.raw()
     bad = []
     for t in range(16):
@@ -240,6 +249,9 @@ def test_samples(axf: Path, folder: Path) -> None:
     # instrument 13 put in Slice mode, as its Instrument page would: TR T0T reads it at open
     m.write(mt + SLICE_MODE * INSTRUMENT_SIZE + PLAY_MODE, bytes([PLAY_MODE_SLICE]))
     slices = m.r8(mt + SLICE_MODE * INSTRUMENT_SIZE + SLICE_NUMBER)
+    # instrument 1's Volume at +12 dB, as its Instrument page would set it; instrument 5 left at the project's
+    m.write(mt + VOLUME, bytes([75]))
+    volume5 = m.r8(mt + 4 * INSTRUMENT_SIZE + VOLUME)
     original = run.raw()
     rows = kit()
     run.put(rows, 0, model.OWN)
@@ -251,6 +263,12 @@ def test_samples(axf: Path, folder: Path) -> None:
     check(k[SLICE_MODE][:2] == (model.SLICE, slices) and slices > 1, "instrument 13 is read as a Slice sample",
           f"{k[SLICE_MODE]}, {slices} slices")
     check(k[0] == (model.NOTE, 0, 1), "instrument 1 is a sample", str(k[0]))
+    vol = run.volumes()
+    check(vol[0] == 75 and vol[4] == volume5 and not any(vol[MIDI1:]),
+          "each sample's Volume is read (instrument 1 at +12 dB); synths and MIDI none", f"{vol[0]}, {vol[4]}, {volume5}")
+    empty = next(i for i in range(MIDI1) if not m.r8(mt + i * INSTRUMENT_SIZE))
+    check(m.r8(mt + empty * INSTRUMENT_SIZE + VOLUME) == 0 and vol[empty] == 50,
+          "an empty slot counts as 0 dB, as a sample loaded into it starts", f"slot {empty + 1}: {vol[empty]}")
     check(all(x[:1] == (model.MIDI,) and not x[2] for x in k[MIDI1:MIDI1 + 16]), "MIDI 1-16 are MIDI",
           str(k[MIDI1]))
     check(all(x == (model.NOTE, 0, 0) for x in k[SYNTH1:SYNTH1 + 3]), "S1-S3 on ACD play notes",
@@ -258,8 +276,30 @@ def test_samples(axf: Path, folder: Path) -> None:
     inst = instruments_of(run)
     whole = [0x40] * 16
     compare(run, original, rows, inst, 0, model.OWN, 0, whole, 0, 2, "Normal, Own tracks, Middle C 2")
+    # the kick's velocity 80 on instrument 1 at +12 dB: 75 - (100 - 80) / 2 = 65, 4.8 dB under the sample's level;
+    # its 100 writes no V, its accent (no accent sound) V 85, Sample accent's 10 over it; MIDI's 70 stays 70
+    now = run.raw()
+    got = {(k, s[2]) for t in range(16) for k, s in enumerate(run.steps(now, t, 0x40)) if s[1] == 0 and s[0] >= 0}
+    want = {(k + r, v) for r in range(0, 0x40, 16) for k, v in ((0, -1), (4, 65), (12, 85))}
+    check(got == want, "a sample's V follows its Volume: at +12 dB velocity 80 writes 65 and an accent 85, each time the beat repeats",
+          str(sorted(got)))
+    midi = {s[2] for t in range(16) for s in run.steps(now, t, 0x40) if s[1] == MIDI1 and s[0] >= 0}
+    check(midi == {-1, 70}, "MIDI's velocity 70 writes V 70", str(midi))
     run.cancel()
     check(not run.is_open() and run.raw() == original, "Cancel puts the pattern back byte for byte")
+
+    # Sample accent, as Config's Enter sets it: the value, then the item's action, which takes it and tells CE
+    # the project has changed. 50 is no louder than the sample; 100 reaches V 100
+    menu = m.addr("_ZN4mods5trtot16sampleAccentMenuE")
+    check(m.r8(menu) == model.SAMPLE_ACCENT, "Config shows 60 for a project that hasn't set it", str(m.r8(menu)))
+    for value in (0, 50, 25, model.SAMPLE_ACCENT):
+        m.write(menu, bytes([value]))
+        m.call(m.addr("_ZN4mods5trtot19sampleAccentChangedEv"))
+        run.stored()
+        check(m.r8(run.settings() + S_SAMPLE_ACCENT) == value, f"Sample accent {50 + value}: the project's")
+        if check(run.open(), f"Sample accent {50 + value}: TR T0T opens"):
+            compare(run, original, rows, inst, 0, model.OWN, 0, whole, 0, 2, f"Sample accent {50 + value}", value)
+            run.cancel()
 
     for speed in range(1, len(model.SPEEDS)):
         for layout in (model.OWN, model.FEWEST):
@@ -351,7 +391,8 @@ def test_mods_bin(axf: Path, folder: Path) -> None:
         m.write(s + S_STEP + r * 128, bytes(range(1, 101)) + bytes(range(1, 29)))
         m.write(s + S_ACCENT + r * 16, bytes([0x5A ^ r]) * 16)
         m.write(s + S_FX + r * 512, bytes([FX_ROLL, 1 + r, FX_CHANCE, 50]) * 128)
-    m.write(s + 4, b"Fullest\0")
+    m.write(s + S_NAMES, b"Fullest\0")
+    m.write(s + S_SAMPLE_ACCENT, bytes([37]))
     run.stored()
     fullest = bytes(m.read(s, S_SIZE))
     # a Save, as the File screen's: the project's own path and name

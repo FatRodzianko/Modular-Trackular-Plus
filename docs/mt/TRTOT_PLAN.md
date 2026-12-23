@@ -1,7 +1,7 @@
 # TR T0T: plan
 
-Status (2026-12-19): **built, and passed in the emulator; not yet run on the unit** (13.1, 17). Arp Fill 1.2 is
-merged into the branch. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
+Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.2 (13.2, 13.3, 17); not
+merged into `modular` yet. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The draft user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
 is Arp Fill's idea for drums: a drum machine inside CE's Fill popup that writes its beat into the pattern.
@@ -139,6 +139,9 @@ strings in them (Cancel, Fill, More, Instruments, Fx, Pattern, Length...) are CE
 | `trtot-steps.svg` | Steps page: rows 1-4 (KD SN CP RS), steps 1-16; accents (yellow bars) on KD 1 and SN 13; cursor on SN step 13, Velocity framed ("Acc 100"); RS (12 steps) shows ghost steps 13-16 |
 | `trtot-steps2.svg` | Steps page scrolled: rows 5-8, steps 17-32; CH and OH (16 steps) all ghost; a muted step on RD; FX 1 framed on SH's Roll |
 | `trtot-fxlist.svg` | Steps page with FX1 held: CE's Fx list |
+| `trtot-mute.svg` | Steps page, Shift held: Solo and Mute on the first two buttons; CP muted |
+| `trtot-solo.svg` | Steps page, SN soloed |
+| `trtot-kitrows.svg` | Kit page with Row held: All, then the rows |
 | `trtot-kit.svg` | Kit page: the default kit's 8 rows on S1 (PERC), each on its own track, with their accent sounds |
 | `trtot-kitaccent.svg` | Kit page after Note: Instrument and Sound edit the accent sound ("Acc. Instr.", "Acc. Sound") |
 | `trtot-sound.svg` | Kit page with Sound held: the synth's notes with the PERC part each plays |
@@ -162,7 +165,8 @@ strings in them (Cancel, Fill, More, Instruments, Fx, Pattern, Length...) are CE
 
 As Arp Fill's (`ARPFILL_PLAN.md` 4.2): title " TR T0T: <page>", columns 0-4, More (four dots), Cancel, Fill;
 a column's button selects it (the red frame), a second press goes one value on; the jog changes it; pads
-pick a list row (pad 1 the top). Buttons that act (Load, Save, Delete) never take the frame. Holding a
+pick a list row (pad 1 the top), and on the columns CE's pattern has (instrument, note, volume, FX) set the
+value and light it as CE does (4.10). Buttons that act (Load, Save, Delete) never take the frame. Holding a
 column's button that has a long list opens it as CE's step popup while held (180 ms, CE's
 `kStepPopupShowDelay`), as on Arp Fill's Rhythm page.
 
@@ -205,6 +209,7 @@ The drum machine. One control of the mod's draws, from the top:
 | **Shift + Left/Right** | A whole page (16 steps) at a time, so step 113 of 128 is 7 presses away |
 | Up, Down | The cursor to the row above or below; the lanes scroll to keep it shown |
 | **Note** | Goes round: no hit, hit, accent, no hit. A new hit takes the row's last velocity (100 at first); an accent keeps it |
+| **Shift + Row, Shift + Length** | Solo and Mute for the cursor's row (4.8); the labels say so while Shift is held |
 | **Shift + Note** | Mute or unmute the hit: it stays, with its velocity and FX, but Fill doesn't write it |
 | **Delete** | Clears the step: hit, mute and FX |
 | **FX1**, **FX2** held | CE's Fx list for that FX of the cursor's step; letting go puts the frame on that column, so the jog sets its value (as in the pattern) |
@@ -216,7 +221,7 @@ The drum machine. One control of the mod's draws, from the top:
 |---|---|---|
 | Row | the kit's rows by name | The same as Up and Down |
 | Length | 1-128 | The row's own length. The fill repeats it (7.1) |
-| Velocity | --, 1-100, shown "Acc 80" on an accent, Muted | The cursor's step. On "--" the jog's first turn adds a hit at 100; turning below 1 takes it off |
+| Velocity | --, 1-100, shown "Acc 80" on an accent, Muted | The cursor's step. On "--" the jog's first turn adds a hit at 100; turning below 1 takes it off. One past 100 is the accent (Acc 100), and turning back takes it off; the button does the same (2026-12-20). The pads as CE's Volume column (4.10) |
 | FX 1 | CE's FX and value, "----" for none | The jog sets the value; held (or FX1 held) the list. On a Slice row, FX 1 is the slice (7.4): it shows "S" greyed and can't change |
 | FX 2 | the same | |
 
@@ -224,7 +229,8 @@ Arrows move the cursor here, not the columns (Arp Fill's Left/Right move columns
 needs both directions; columns are picked with their buttons. The reminder at the top right says what Note
 and Shift + Note do, as Arp Fill's Rhythm page reminds of FX1.
 
-**Pads** pick a list row in the framed column, as on Arp Fill. Playing hits on the pads (as a TR's step
+**Pads** pick a list row in the framed column, as on Arp Fill; Velocity and the FX columns as CE's (4.10).
+Playing hits on the pads (as a TR's step
 buttons) doesn't fit: the pads are 12 × 4 and a page is 16 steps (section 16).
 
 ### 4.5 Kit page (`trtot-kit.svg`, `trtot-kitaccent.svg`, `trtot-sound.svg`, `trtot-instruments.svg`, `trtot-kitwarn.svg`)
@@ -242,9 +248,9 @@ cursor's row is lit. The five columns' buttons edit the cursor's row; Up and Dow
 
 **Accent sound.** Pressing **Note** on the Kit page switches the Instrument and Sound buttons to the row's
 accent sound: their labels read **Acc. Instr.** and **Acc. Sound**, the Accent heading lights, and the hint at
-the top right says "Note: back to the normal sound" (`trtot-kitaccent.svg`). Note again goes back. The accent
+the top right says "Note: Switch to: Normal" (`trtot-kitaccent.svg`). Note again goes back. The accent
 can be any instrument and sound, so on a sample row it can be another sample, another note or another slice.
-With **--** (no accent sound), an accent hit plays the normal sound at full level (7.3). The Steps page's FX1
+With **--** (no accent sound), an accent hit plays the normal sound, louder (4.12, 7.3). The Steps page's FX1
 and FX2 keys switch Arp Fill's Rhythm page the same way; here Note does it, as the Kit page has no FX.
 
 **Sound**, by instrument:
@@ -253,7 +259,7 @@ and FX2 keys switch Arp Fill's Rhythm page the same way; here Note does it, as t
 |---|---|---|---|
 | Synth with PERC | the notes, each with the part CE's pad code gives it ("E5 Closed hat", "F5 Closed hat") and the engine's Tom from C6 | the note | KD C5 (accent C#5), SN D5 (D#5), CP A#5 (B5), RS B5, CH E5 (F5), OH F#5 (G5), CY G#5 (A5), RD A5, SH A#5, PC A#5 (B5), CB B5, LT C4, MT A4, HT C6. Which of a pair is the harder hit, and what the low notes sound like, are for the unit (D5) |
 | Other synth | notes | the note | C5, no accent |
-| MIDI | notes 0-127 as sent, with the General MIDI drum name ("36 Kick", "42 Closed hat") | sent note - 12 × (2 - Middle C) | GM: KD 36, SN 38, CP 39, RS 37, CH 42, OH 46, LT 45, MT 47, HT 50, CY 49, RD 51, CB 56, SH 70, PC 75; no accent sound, so an accent is the same note at velocity 100 |
+| MIDI | notes 0-127 as sent, shown as the pattern's note, the list with the General MIDI drum name ("C3 Kick", "F#3 Closed hat"; 4.10) | sent note - 12 × (2 - Middle C) | GM: KD 36, SN 38, CP 39, RS 37, CH 42, OH 46, LT 45, MT 47, HT 50, CY 49, RD 51, CB 56, SH 70, PC 75; no accent sound, so an accent is the same note at velocity 100 |
 | Sample in Beat Slice mode | Slice 1 to its slices | C2 + slice - 1 | row n: slice n; no accent |
 | Sample in Slice mode | Slice 1 to its slices | C5, and the Slice FX in FX 1 (7.4) | row n: slice n; no accent |
 | Other sample | notes | the note | C5 (the sample's own pitch); no accent |
@@ -267,7 +273,7 @@ sample's slices goes to its last). The table shortens long sounds to fit ("C.hat
 only on tracks 1-8 too: a row whose accent is a sample is placed as a sample row.
 
 **Plays on** says what Fill will do with the row now: "Track 4", "Shared from 1" (Fewest), "Off", or, in
-yellow, "Not filled: 9-16" and "Not filled: no track". With any yellow row, the title's right shows
+yellow, "Not filled: 9-16" and "Not filled: no track". With any yellow row, the title's right shows, on yellow,
 "Samples don't play on tracks 9-16" (or "Some rows have no track"). Such rows are left out of the fill; their
 steps stay in the beat (`trtot-kitwarn.svg`). This is the warning asked for. Fill itself doesn't stop to
 ask: the Kit page already says it, and the preview has it.
@@ -291,6 +297,131 @@ from those slots until it's done. A version of its own, planned after reading th
 Save's name keyboard and the Delete and overwrite questions are CE's screens with TR T0T's title, as Arp
 Fill's. The pattern while TR T0T is open is the pattern screen behind the popup; there is no Pattern page as
 Arp Fill has (decision D9).
+
+### 4.8 Solo, Mute and hearing a sound (2026-12-20, after the device run in 13.2)
+
+- **Solo** (Shift + Row on the Steps page): `soloRows`, a bit a row, off at open. Only in the preview: `fill`
+  gets the silent rows as a mask, places them as always, and writes a note-off (`kNoteOff`, CE's
+  `STEP_NOTE_OFF_DEFAULT`) where each of their hits would go, so a Roll that's going ends at the track's next
+  hit instead of never. Solo wins over Mute while listening.
+- **Mute** (Shift + Length): `Row::muted`, bit 7 of the row's Track byte in the project's record. The record's
+  size and version stay, and the firmware that was on the unit on 2026-12-20 reads such a byte as Auto. Not in
+  a kit or beat file. Fill writes nothing for a muted row, but its track is still placed and cleared, so the
+  other rows don't move when it's muted.
+- **Shift** is polled in `update()` (only on the Steps page with no list open). The drawing: a silent row's
+  bars in the colors of a row past its length; Mute in the theme's red under the name; the soloed row's name on yellow; "Solo: SN" on every page.
+- **The Kit page's All line and the Row list**: nothing said that All exists. Nine lines of 36 px instead of
+  eight of 40.
+- **Hearing a sound** (`hearKit`): while stopped, when the cursor comes to a row or its sound changes, once it
+  has rested 80 ms, and on Shift + Note. `Sequencer::previewNote` plays it as `handleNoteOn` plays a live note,
+  on the row's track, at the instrument's own velocity, and marks the track's note open, so CE's `play()` and
+  `stop()` end it as they do a pad's. The note-off comes after 800 ms, with the next sound, on leaving the page and on
+  closing. Main loop only; a mute in the Performance or Mixer screen (`isTrackEngineMuted`) sends it to the
+  next track that isn't muted.
+
+### 4.10 The pads and the other controls as CE's (2026-12-21)
+
+On the unit (2026-12-21) the Kit page's Sound took pad n as the list's row n: C0 to B3 on a note sound, where
+CE's pads give C3 to B6 on a new project (C5 the second row's first pad), and no pad was lit. The user asked
+for the pads to follow CE's note entry for each kind of instrument, and for all of TR T0T's controls to be
+checked against CE's own. CE's rules, from its code, and what TR T0T now does:
+
+| Control | CE | TR T0T |
+| --- | --- | --- |
+| Sound, a note (sample, synth, PERC, MIDI) | `getNoteFromPad(pad)`: the project's pad layout (Scale, Root note); the note's pads lit in the back layer (`countPadsWithNote`, `lightUpPadBoard`) | the same. MIDI: the pad gives the pattern's note, the kept sound is the note the drum machine gets (`soundOfNote`, Middle C) |
+| Sound, a Beat Slice sample | note = pad + 24: pad 0 slice 1; the slices lit, the step's slice in the front layer | the same |
+| Sound, a Slice sample | the Slice FX value: one pad a value from pad 0 | the same; its pad lit |
+| Instrument | the Instrument popup: pad = its list's row (S1 first on the Tracker+), the row lit (`lightUpPads`) | the same: pad 0 S1; "--" is the jog's (it was pad 0) |
+| Velocity | the Volume column: `mapClamped(pad, 0, 47, 0, 100)`, lit at `round(v * 47 / 100)` | the same; the last pad was the accent, now 100 (the accent is Note's and the jog's) |
+| FX value, FX type | the FX columns: one pad a value up to 48 values; the type's list row while FX1/FX2 is held | the same (the value's mapping was already CE's), now lit |
+| Shift + jog on a note | an octave (`changeSelectionNote`) | the same on a note sound; a slice still one at a time |
+| A pad held | plays until let go; the pad lit in the front layer while held | on Instrument and Sound, the row's sound until let go (`hearHeld`); the held pad stays lit through TR T0T's redraws |
+| Labels | "Fill Fx 1", "Fx Value", "Fx Type" | "Fx 1", "Fx 2" (were "FX 1", "FX 2") |
+| MIDI notes | note names (`mtNotes`) | the label and the table show the pattern's note (F#3); the Sound list adds General MIDI's name (F#3 Closed hat). Were "42 Closed hat" |
+
+Kept as they are: lists picked by pad position (CE's Fill); the Beat page's lists unlit (CE's Fill lights
+none); held lists drawn as CE's step popups; clamping at a list's ends; Shift and Delete, which CE's Fill turns
+off and TR T0T uses (Solo, Mute, clear a step). The Kit hint reads "Shift+Note: Preview Sound   Note: Switch
+to: Accent" (or Normal), and while playing "Note: Switch to: ...", in the user's words.
+
+Where CE is inconsistent, TR T0T follows the control it looks like: Instrument as CE's Instrument popup (a
+list held), not the pattern's instrument column (pad = instrument 01 first); the FX value as the pattern's FX
+column, not CE's Fill (which spreads every FX over 48 pads).
+
+Test: `test_trtot_pads.py`, on TT1 PERC (PERC, MIDI with Middle C moved, Velocity, an FX) and TT2 Samples
+(a sample, Beat Slice, Slice), with the lights read from `padsBacklight`'s calls and the held pad's note-on and
+note-off.
+
+### 4.11 Checked against Arp Fill's UI audit (2026-12-22; built as drawn)
+
+Arp Fill's audit (`ARPFILL_UI_AUDIT.md`, branch `claude/arpfill-ui-audit`) compared Arp Fill's screen with CE's. Its
+items, checked here against `trtotCe.cpp` and in the emulator (Original, Monochrome and Anniversary themes):
+
+**Not as CE:**
+
+| Audit | TR T0T before | Built |
+| --- | --- | --- |
+| D1, D3, D8 | The mod's control draws in fixed colors copied from CE's Original theme (`kGrey08` to `kYellow`), page dots and panels included, and its panels are flat. On Monochrome the grid and the table stay near-black beside gray lists, and the hints can hardly be read | The theme's colors, by the roles in the audit's section 9, read when drawn; CE's label dots; CE's fade (112 B) |
+| D7 | Step numbers, the page strip, Length, "Len 16" and "16 steps" are always decimal from 1 | Nothing: they stay decimal from 1. Hex by Config's Numbering mode was drawn and built on 2026-12-22, then taken out the same day on the user's word: CE uses that setting only for pattern numbers, rows, the pattern's Length and the song position. Fill's own values, Step jump and the instrument speeds are decimal in every mode |
+| P7 | Left and Right do nothing in a held list | 12 rows up and down, as CE's Instrument and Fx popups |
+| M1 | Delete: the bare name, No and Yes | `"name"?`, Cancel and Delete, in CE's button colors |
+| M2 | "Couldn't save", "Couldn't load" | "Save failed", "Load failed" |
+| D9 | On Steps and Kit the frame sits at `100 * c`, CE's at `100 * c + 1` | `columnX(c)` |
+| not in the audit | Length by pad: pad n is n steps, so 49 to 128 can't be reached, and no pad is lit | CE's Length pads (`mapClamped(pad, 0, 47, 3, 191) + 1`): pad n is 4 × n steps, so 16 is the 4th pad and 128 the 32nd; the value's pad lit, the pads past 128 do nothing. Lengths between the fours need the jog wheel |
+
+**Already as CE** (4.10): P1 to P5, P8 and D5. **Doesn't apply:** D2 (no page of TR T0T draws a border) and D6 (no
+percentages). P6 differs on purpose: each row has its own track, so the list stays whole, and a sample on
+tracks 9-16 is warned about and not filled. **Optional, as in the audit:** D10 (the label's frame and the red step
+cursor at once), M3 (the Fx list's description), M4 (titles without a colon).
+
+**Also needed by the theme's colors:** the Solo line and the Kit page's warning are yellow text on the title bar, which
+can't be read on Monochrome's light one. They are black on yellow instead, as a soloed row's name box is.
+
+**The grid's colors:** the cells take `patternTrackerColors[11]` and `[12]`, in turn every 4 steps. `activeBarColors[3]`
+and `[4]`, Arp Fill's cells and panel, are one color on Monochrome and Anniversary, so the fours wouldn't show.
+
+**Drawn** (`docs/mt/trtot-ui/`, from `tools/docs/mockups_trtot_ui.py`; blue dashes mark what changes):
+
+| Drawing | Shows |
+| --- | --- |
+| `steps.svg`, `steps2.svg`, `beat.svg` | D1, D3, D8 on Original (drawn first with hex numbers, since redrawn in decimal) |
+| `lengthpads.svg` | The length each pad sets (not a screen) |
+| `delete.svg`, `savefailed.svg` | M1, M2 |
+| `solo.svg`, `kitwarn.svg` | The Solo line and the warning, black on yellow |
+| `mono-*.svg`, `anniv-*.svg` | D1, D3, D8: the pages on Monochrome and Anniversary |
+| `kitaccent.svg`, `setting.svg`, `setting-open.svg` | 4.12 |
+
+Not drawn: P7, which looks the same, and D9, one pixel. The user approved the drawings on 2026-12-22 ("Build as
+drawn"). The mockups and the screen test read the theme's colors from `Themes.cpp` (`tools/docs/cethemes.py`).
+
+### 4.12 The accent's level and its setting (2026-12-22; built as drawn)
+
+After the 2026-12-21 image's device run: the title reads "Kit, Accent" with a capital A, and an accent on a sample is far
+too loud, as V 100 is +24 dB. Asked for: about V 60 on a sample at 0 dB, or its equivalent, with a project or mod
+setting to change it.
+
+- **Setting:** Config, Project Settings, TR T0T, "Sample accent", 50 to 100, default 60. It is saved with the project.
+  Each value shows its dB, from CE's `ampLogValues`: "60 (4.80 dB)".
+- **What it writes:** V = the sample's Volume + (setting - 50), at most 100. A sample at Volume 40 gets V 50 from 60.
+  A sample at Volume 0 stays at 0.
+- **Not changed:** a row with an accent sound plays that sound; synths and MIDI keep V 100.
+- **When it's heard:** the next time TR T0T opens or its beat is written; notes already filled stay.
+- **The menu's value** is a byte in ordinary RAM (`sampleAccentMenu`), copied to and from the settings: `cMenuItem`'s
+  constructor writes its value before `main`, when SDRAM isn't up, and the settings are in SDRAM. `test_step0.py`
+  checks its address.
+
+### 4.9 Humanize (asked for as a later step; not built)
+
+Shift + Velocity on the Steps page, the third button, kept free for it. A percentage for each row (0-100 %):
+how far a hit may land from its step, early as likely as late.
+
+- Micro-move only moves a note later (0-100 % of a step). Early is the step before with a high micro-move; that
+  step's micro-move column is used, no FX slot.
+- A hit stays on time when the step before already has a hit on its track, and on the range's first step.
+- With Fewest, a moved hit takes the other step on the track, so a fill can need more tracks. The user accepts
+  that.
+- Stored: the percentage for each row and one seed (9 bytes), in a record of the next version. Fill and the preview use
+  the same seed, so what you hear is what's kept.
 
 ## 5. Settings
 
@@ -424,11 +555,17 @@ Track numbers count from the cursor's track (or the selection's first), "T0".
 
 - Every step of the region on each track TR T0T writes is first cleared whole: note, instrument, `m`, `V`,
   both FX (the user's answer 3). Tracks it doesn't write aren't touched.
-- A hit: the row's note (4.5), its instrument, `V` = the velocity (100 writes no `V`, so the instrument's own
-  level plays: D6, the user's OK), `m` for Triplet speeds, and the step's FX 1 and FX 2 as set.
+- A hit: the row's note (4.5), its instrument, `V` from the velocity (100 writes no `V`, so the instrument's own
+  level plays: D6, the user's OK), `m` for Triplet speeds, and the step's FX 1 and FX 2 as set. Synths and MIDI
+  get `V` = the velocity. A sample's `V` is in the steps of its Volume (`strInstrument::volume`, 0-100, 50 =
+  0 dB, 0.48 dB a step; an empty `V` plays at it, a written one replaces it), so it is the sample's Volume
+  less (100 - velocity) / 2, never under 1 (-24 dB): half the velocity at 0 dB, and always under the level a
+  100 plays at (`stepVolume`). Found on the unit 2026-12-21: with `V` = the velocity, a sample's 70 (+9.6 dB)
+  played louder than its 100 (0 dB). The Volume is read at open, with the instrument's kind. An empty slot
+  counts as 50 (2026-12-22): CE keeps 0 there, and a sample loaded into it after the fill would be silent.
 - An accent: the row's accent sound (its instrument and note, and its Slice FX on a Slice instrument) with the
-  hit's velocity, as a hit. A row with no accent sound (--) writes its normal sound with `V 100` always, so
-  an accent of a sample plays at the step's full volume, and on MIDI and synths at velocity 100.
+  hit's velocity, as a hit. A row with no accent sound (--) writes its normal sound: on MIDI and synths
+  with `V 100`, on a sample with its Volume plus the project's Sample accent (4.12, `accentVolume`).
 - No OFF steps: drums play out. A step's own FX can still cut one (Gate Length `q`, CE's Off FX).
 - A step's Micro-move FX overrides TR T0T's `m`; its Volume FX overrides `V`. As in CE.
 
@@ -480,7 +617,7 @@ the settings would push `.data` past the 2 KB step (`CE_FIRMWARE_MAP.md`). No IT
 |---|---|
 | 1 | Beat (0 Custom, 1-n ready-made, 255 saved) |
 | 1 | Speed |
-| 1 | Layout |
+| 1 | Bit 0: Layout. Bits 1-7: Sample accent (4.12), 0 the default (60), else 1 + its value less 50. A record from before it has 0 there, so it reads as 60, and no record grew |
 | 1 | Last page |
 | 33 | The saved beat's name, when Beat is 255 |
 | 33 | The saved kit's name (shown on the Library page) |
@@ -553,6 +690,9 @@ held 7,484 B (688 under the limit); Beat 5,552 B; Kit 4,740 B, with a list held 
 control left out. Two changes got there: a cell's FX letters are one text ("d x"), not one each (-930 B on the
 full page), and an accent's bar is drawn yellow whole instead of a cap on a white bar (-390 B with a list held).
 
+**Measured again** on the MT build of 2026-12-22 (4.8, 4.10 to 4.12 in): Steps 6,788 B, with the Fx list held 7,584 B,
+with a row soloed as well 7,612 B (560 under the limit); Beat 5,660 B. No control left out.
+
 ### 10.2 Totals (planned)
 
 Flash +35 to 45 KB (Arp Fill 1.1 was +37 KB; TR T0T copies its popup code, D1). SDRAM about +41 KB: the
@@ -578,6 +718,9 @@ Card: 62 B a kit, up to 5.4 KB a beat. Measured with `tools/mem_budget.py` at bu
 
 With Arp Fill 1.2 merged in (2026-12-19): MT has flash 14,996,496 B free, SDRAM 516,468, DTCM 5,096, ITCM 31,968. The
 recorder build has SDRAM 513,844 free, DTCM 4,944, ITCM 31,936.
+
+With 4.8 and 4.10 to 4.12 (2026-12-22): MT has flash 14,988,428 B free, SDRAM 516,148, DTCM 5,000, ITCM 31,968. The
+recorder build has flash 14,979,972, SDRAM 513,492, DTCM 4,864 (floor 4,096), ITCM 31,936.
 
 ## 11. Off = CE
 
@@ -643,6 +786,57 @@ One short run. Image `build/device/trtot/TrackerPlus_TRT0T_diag.ptf`, projects f
 "TT1 PERC" is the rigs' only: TT3 covers it. Each step's presses were walked in the emulator on this image first,
 which found two wrong ones: Row and Beat are already selected on a first visit, so their button would go one value on.
 
+For what 4.8 adds, a second short run with two new projects ("TT2 Samples" and "TT3 Steps" on the card were changed by
+the first run):
+
+- **"TT5 Listen"** (PERC): the Row list and All, the sounds on the Kit page with the accent's, House 1 playing with
+  Solo, Mute and a Roll cut by Solo, the accent past 100, Fill with a muted row.
+- **"TT6 Slices"**: a sample and four slices on the Kit page, Play while one sounds; then (2026-12-21) a sample's
+  `V`: House 1 on instrument 12 at 0.00 dB writes `V 35` for the open hat's 70 and none for the 100s, and at
+  +12.00 dB a new Fill writes `V 60` (walked on the recorder image: TR T0T reopens on the Kit page after Cancel,
+  with the frame on Beat when More brings the Beat page, and on the Beat page after Fill).
+
+For 4.10 (2026-12-21), a third project, as the pads can only be seen on the unit:
+
+- **"TT7 Pads"** (PERC, samples 1-8, instrument 12 Beat Slice with 12 slices, 13 a 4-slice sample in Slice mode):
+  on the Kit page, Instrument's pads (pad 1 S1, pad 4 sample 01), Sound's on PERC (Kick C5's pad lit, D5's pad
+  plays the snare while held), Shift + jog an octave, the Beat Slice's slices lit with the row's brighter, the
+  Slice sample's, a MIDI row's F#3 and its list; the Steps page's Velocity pads and the hint and labels. Its first
+  steps were walked in the emulator on the image (TT7's instruments read as Beat Slice 12 and Slice 4).
+
+For 4.11 and 4.12 (2026-12-22), a fourth:
+
+- **"TT8 Accents"** (samples 1-8 at 0.00 dB): row 1 on sample 01, a hit on step 1 and an accent on step 5;
+  the title "Kit, Accent"; Length's pads 4 (16) and 8 (32); Fill writes `V 60` at 0x04 and none at 0x00; Sample accent
+  at 80 (14.40 dB) in Config, and a new Fill writes `V 80`; the Library's delete question; the pages on Monochrome.
+  All of it walked in the emulator with CE's own Config screen (15 times Down from the top of Project Settings to
+  TR T0T, 20 from 60 to 80).
+
+### 13.2 The device run (2026-12-20)
+
+The recorder image with Arp Fill 1.2 merged in, all of 13.1. Everything passed but the points below. From
+`/mfx_log.txt`: 40-odd plays, the audio interrupt at most 35 % (TT3, 167 s of play, 17 % on average), no block
+over time, the synths never over their limit, at least 58,172 bytes of heap free, at most 8,009 bytes of stack,
+the main loop's longest gap 19 ms. One start had a SAI FIFO error that the audio start fix cleared.
+
+What the user asked for after it:
+
+- The accent wasn't found: the jog stopped at 100 and nothing on the screen named the Note key. Now one past
+  100 is the accent, and the hint says so (4.4).
+- Nothing showed that Up from row 1 goes to All: the All line and the Row list (4.8).
+- A way to hear a sound on the Kit page (4.8).
+- Solo and Mute for a row (4.8).
+- Humanize, later (4.9).
+
+With TR T0T the sixth mod button it was on page 4 (4.1), as planned.
+
+### 13.3 The TT8 run (2026-12-23)
+
+The recorder image of 2026-12-22 (4.11 and 4.12, on `modular` 85892f7, so with Arp Fill 1.2): every TT8 step passed.
+From `/mfx_log.txt`: 10 plays, the audio interrupt at most 31 % (107 s of play, 14 % on average), no block over time,
+the synths never over their limit, at least 66,668 bytes of heap free, at most 8,153 bytes of stack, the main loop's
+longest gap 17 ms, no FIFO error.
+
 ## 14. Build order
 
 1. Rules and model: `trtot.h/.cpp` (plain numbers), `trtot_model.py`, host tests.
@@ -673,6 +867,8 @@ Answered by the user the same day, after the first plan:
 - **D4. Kits by instrument slot** for now. Kits that carry their samples are a later version (4.6).
 - **D5. PERC's defaults** are checked by ear on the unit, accents included.
 - **D6. Velocity 100 writes no `V`.** The user: needed for synths and MIDI, less natural for samples, fine.
+  2026-12-21, the user's choice: a sample's other velocities follow its Volume (the hit rule in section 7), so they stay
+  under its 100.
 - **D7. Arrows move the Steps page's cursor**: yes.
 - **D8. The Beat page's preview** stays.
 - **D9. No Pattern page**: yes.
@@ -724,9 +920,35 @@ With Arp Fill 1.2 merged in (2026-12-19, on `modular` 85892f7):
 - 13.1's button presses on the recorder image, all four parts, each with the result its step gives. Not among them: the
   project save and power-off, and loading a kit while playing.
 
+With 4.8 built (2026-12-20: Solo, Mute, the Row list's All, hearing a sound, the accent past 100, the red Mute and
+the Kit page's Note hint):
+
+- Host tests: test_trtot 91 checks and the registry 496, 0 failures.
+- Builds from fresh trees: MT and the recorder build. `mem_budget.py` ok on both (DTCM free: MT 5,080, recorder
+  4,936, floor 4,096); `test_static_init.py` PASS; `check_mockups.py` 144 images, 0 failures. MT without Arp Fill
+  and plain CE were not built again: `mtSequencer`'s preview is under `MT_HAS_TRTOT`.
+- `test_trtot_screen.py` on the recorder image: every page, the Row list, Solo and Mute labels, the red Mute and both
+  hints as drawn; the fullest page 7,500 of 8,172 bytes.
+- `test_trtot_listen.py` (new): the preview on PERC, a sample and a Beat Slice; Solo, Mute, a Roll cut by Solo,
+  Fill with a muted row, the mute kept through a save.
+- 13.1's TT5 and TT6 steps walked on the recorder image, each with the result its step gives.
+- The release tier on those two images: 94 jobs, 0 failed (83 run, 11 unchanged since their last pass), TR T0T's
+  keys in twelve places and the new listen job among them.
+
+With 4.11 and 4.12 built (2026-12-22: the theme's colors, Length's pads, Left and Right in lists, the delete question
+and failure messages, "Kit, Accent", Sample accent and its setting, an empty sample slot counted as 0.00 dB):
+
+- Builds from fresh trees: MT and the recorder build. `mem_budget.py` ok on both; `test_static_init.py` PASS on both;
+  `check_mockups.py` 149 images, 0 failures. Host tests: test_trtot 112 checks and the registry 496, 0 failures.
+- The release tier on those two images: 98 jobs, 0 failed (91 run, 7 unchanged since their last pass). The screen test
+  covers the three built-in themes, decimal numbers in all three Numbering modes, and a full card.
+- 13.1's TT8 steps walked on the recorder image, each with the result its step gives.
+
 Not checked:
 
-- Anything on the unit: none of it has run there yet (13.1).
+- With Arp Fill 1.3 (`modular` 3343ca8), which merged after these images were built: neither in the emulator nor on the
+  unit.
+- How the previewed sounds and a cut Roll sound: the emulator shows only the notes and note-offs.
 - Which PERC notes sound which drum beyond the engine's section names and CE's pad pairs, and which note of
   each pair is the harder hit (D5).
 - How CE's Sample Loader imports a `.pti`, for kits that carry their samples (4.6): not read.

@@ -5,10 +5,12 @@
 // defaults, the ready-made beats, the record and the library files. Build and run with
 // `make -C core/mods/tests`.
 
+#include "../../AudioEngine/ConstantValues/ampLogarythmicValues.h"
 #include "modsStore.h"
 #include "trtot.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -80,6 +82,7 @@ void testVectors()
         s.layout = static_cast<uint8_t>(*p++);
         const uint8_t firstTrack = static_cast<uint8_t>(*p++);
         const uint8_t middleC = static_cast<uint8_t>(*p++);
+        s.sampleAccent = static_cast<uint8_t>(*p++);
         uint8_t region[kTracks];
         for (uint8_t& r : region)
         {
@@ -90,8 +93,9 @@ void testVectors()
             Row& row = s.row[r];
             row.name = static_cast<uint8_t>(*p++);
             row.instrument = static_cast<uint8_t>(*p++);
-            Instrument a = { static_cast<uint8_t>(p[0]), static_cast<uint8_t>(p[1]), p[2] != 0 };
-            p += 3;
+            Instrument a = { static_cast<uint8_t>(p[0]), static_cast<uint8_t>(p[1]), p[2] != 0,
+                             static_cast<uint8_t>(p[3]) };
+            p += 4;
             if (row.instrument)
             {
                 inst[row.instrument - 1] = a;
@@ -100,8 +104,9 @@ void testVectors()
             row.track = static_cast<uint8_t>(*p++);
             row.length = static_cast<uint8_t>(*p++);
             row.accentInstrument = static_cast<uint8_t>(*p++);
-            Instrument b = { static_cast<uint8_t>(p[0]), static_cast<uint8_t>(p[1]), p[2] != 0 };
-            p += 3;
+            Instrument b = { static_cast<uint8_t>(p[0]), static_cast<uint8_t>(p[1]), p[2] != 0,
+                             static_cast<uint8_t>(p[3]) };
+            p += 4;
             if (row.accentInstrument)
             {
                 inst[row.accentInstrument - 1] = b;
@@ -157,6 +162,29 @@ void testVectors()
             }
             p += 10;
         }
+        // Silent rows: the same tracks and places, a note-off for each of their hits, or nothing
+        const uint8_t silent = static_cast<uint8_t>(n * 37);
+        Sink offs;
+        Sink none;
+        ok = ok && fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &offs, leftOut, silent, true) == mask;
+        ok = ok && fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &none, leftOut, silent) == mask;
+        ok = ok && offs.hits.size() == sink.hits.size() && offs.cleared == mask && none.cleared == mask;
+        size_t kept = 0;
+        for (size_t i = 0; ok && i < offs.hits.size(); i++)
+        {
+            const Hit& h = offs.hits[i];
+            const Hit& was = sink.hits[i];
+            ok = h.track == was.track && h.step == was.step && h.w.micromove == was.w.micromove;
+            if (h.w.note == kNoteOff)
+            {
+                ok = ok && silent != 0 && h.w.instrument == -1 && h.w.volume == -1 && h.w.fx[0] == 0 && h.w.fx[2] == 0;
+                continue;
+            }
+            ok = ok && memcmp(&h.w, &was.w, sizeof(h.w)) == 0 && kept < none.hits.size() &&
+                 memcmp(&h.w, &none.hits[kept].w, sizeof(h.w)) == 0 && h.step == none.hits[kept].step;
+            kept++;
+        }
+        ok = ok && kept == none.hits.size();
         if (!ok && bad++ < 5)
         {
             printf("vector %d differs from the model\n", n);
@@ -176,7 +204,7 @@ void testKeys()
     noteKey(s, 0, 3);
     check(s.step[0][3] == 70 && !accentAt(s, 0, 3), "Note: a hit at the row's velocity");
     noteKey(s, 0, 3);
-    check(s.step[0][3] == 70 && accentAt(s, 0, 3), "Note again: an accent");
+    check(s.step[0][3] == 100 && accentAt(s, 0, 3) && s.row[0].velocity == 70, "Note again: an accent, at 100");
     noteKey(s, 0, 3);
     check(s.step[0][3] == 0 && !accentAt(s, 0, 3), "Note a third time: nothing");
     noteKey(s, 0, 3);
@@ -192,7 +220,15 @@ void testKeys()
     check(s.step[0][3] == 0 && s.fx[0][3][0] == 4, "velocity 0 takes the hit off, its FX stay");
     setVelocity(s, 0, 3, 55);
     check(s.step[0][3] == 55 && s.row[0].velocity == 55, "a velocity adds a hit and becomes the row's");
-    noteKey(s, 0, 3);
+    setVelocity(s, 0, 3, kAccentVelocity);
+    check(s.step[0][3] == 100 && accentAt(s, 0, 3) && velocityValue(s, 0, 3) == kAccentVelocity,
+          "the value after 100: an accent");
+    setVelocity(s, 0, 3, 100);
+    check(s.step[0][3] == 100 && !accentAt(s, 0, 3) && velocityValue(s, 0, 3) == 100, "back down to 100: a plain hit");
+    muteKey(s, 0, 3);
+    setVelocity(s, 0, 3, kAccentVelocity);
+    check(s.step[0][3] == (100 | kMuted) && accentAt(s, 0, 3), "an accent on a muted hit stays muted");
+    muteKey(s, 0, 3);
     clearStep(s, 0, 3);
     check(s.step[0][3] == 0 && !accentAt(s, 0, 3) && !hasFx(s, 0, 3), "Delete clears hit, accent and FX");
     s.row[2].length = 100;
@@ -206,11 +242,11 @@ void testKit()
     Instrument inst[kInstruments] = {};
     for (uint8_t i = 0; i < kInstruments; i++)
     {
-        inst[i] = i < 48 ? Instrument{ kindNote, 0, true } : i < 64 ? Instrument{ kindMidi, 0, false }
-                                                                     : Instrument{ kindPerc, 0, false };
+        inst[i] = i < 48 ? Instrument{ kindNote, 0, true, 50 } : i < 64 ? Instrument{ kindMidi, 0, false, 0 }
+                                                                         : Instrument{ kindPerc, 0, false, 0 };
     }
-    inst[11] = { kindBeatSlice, 6, true };
-    inst[12] = { kindSlice, 4, true };
+    inst[11] = { kindBeatSlice, 6, true, 50 };
+    inst[12] = { kindSlice, 4, true, 50 };
     Settings s;
     setDefaults(s);
     check(s.row[0].name == nameKD && s.row[7].name == nameSH && s.row[0].instrument == 0, "the default kit");
@@ -229,7 +265,7 @@ void testKit()
     setInstrument(s, 1, 13, inst); // the same kind of instrument? no: Slice, so the defaults again
     check(s.row[1].sound == 1, "another kind: the default slice");
     s.row[1].sound = 3;
-    inst[13] = { kindSlice, 2, true };
+    inst[13] = { kindSlice, 2, true, 50 };
     setInstrument(s, 1, 14, inst);
     check(s.row[1].sound == 1, "the same kind with fewer slices: its last");
     setInstrument(s, 0, 66, inst); // S2 PERC: the accent moves along
@@ -270,6 +306,51 @@ void testBeats()
     check(std::string(beatName(0)) == "Custom", "0 is Custom");
 }
 
+// ---- the accent's V, and its setting -----------------------------------------------------------
+
+void testAccentVolume()
+{
+    const Instrument at0dB = { kindNote, 0, true, 50 };
+    const Instrument quiet = { kindNote, 0, true, 30 };
+    const Instrument loud = { kindNote, 0, true, 95 };
+    const Instrument silent = { kindNote, 0, true, 0 };
+    const Instrument synth = { kindPerc, 0, false, 0 };
+    const Instrument midi = { kindMidi, 0, false, 0 };
+    check(accentVolume(at0dB, 10) == 60, "a sample at 0 dB: V 60 by default");
+    check(accentVolume(quiet, 10) == 40, "a quieter sample: 10 over its own Volume");
+    check(accentVolume(loud, 10) == 100 && accentVolume(at0dB, 50) == 100, "never over 100");
+    check(accentVolume(at0dB, 0) == 50, "50: as loud as the sample's other hits");
+    check(accentVolume(silent, 10) == 0, "a silent sample stays silent");
+    check(accentVolume(synth, 10) == 100 && accentVolume(midi, 0) == 100, "synths and MIDI: 100, whatever the setting");
+
+    bool texts = true;
+    for (uint8_t i = 0; i < kSampleAccents; i++)
+    {
+        char want[24];
+        snprintf(want, sizeof(want), "%d (%0.02f dB)", 50 + i, static_cast<double>(20 * std::log10(ampLogValues[50 + i])));
+        texts = texts && std::string(kSampleAccentTexts[i]) == want;
+    }
+    check(texts, "the setting's list: V and the dB CE shows for it");
+
+    init();
+    check(settings().sampleAccent == 10 && sampleAccentMenu == 10, "a new project: 60 in Config");
+    sampleAccentMenu = 25; // Config's Enter
+    sampleAccentChanged();
+    check(settings().sampleAccent == 25, "Config sets the project's");
+    static uint8_t image[2][8192];
+    Store store(image[0], sizeof(image[0]), "MTP1");
+    store.clear();
+    check(storeIfEdited(store), "and it's saved, though nothing else is edited");
+    init();
+    load(store);
+    check(settings().sampleAccent == 25 && sampleAccentMenu == 25, "and read back, into Config too");
+    check(!storeIfEdited(store), "an opened project isn't an edited one");
+    Store empty(image[1], sizeof(image[1]), "MTP1");
+    empty.clear();
+    load(empty);
+    check(settings().sampleAccent == 10 && sampleAccentMenu == 10, "a project with no record: the default again");
+}
+
 // ---- the record and the files ------------------------------------------------------------------
 
 void randomSettings(Settings& s, unsigned seed)
@@ -280,6 +361,7 @@ void randomSettings(Settings& s, unsigned seed)
     s.speed = static_cast<uint8_t>(rand() % kSpeeds);
     s.layout = static_cast<uint8_t>(rand() % kLayouts);
     s.page = static_cast<uint8_t>(rand() % 4);
+    s.sampleAccent = static_cast<uint8_t>(rand() % kSampleAccents);
     snprintf(s.beatName, kNameSize, "beat %u", seed);
     snprintf(s.kitName, kNameSize, "a kit with a long name %u", seed);
     for (uint8_t r = 0; r < kRows; r++)
@@ -293,6 +375,7 @@ void randomSettings(Settings& s, unsigned seed)
         row.accentInstrument = static_cast<uint8_t>(rand() % (kInstruments + 1));
         row.accentSound = static_cast<uint8_t>(rand() % 128);
         row.velocity = static_cast<uint8_t>(1 + rand() % 100);
+        row.muted = static_cast<uint8_t>(rand() % 4 == 0);
         for (uint8_t i = 0; i < row.length; i++)
         {
             if (rand() % 3 == 0)
@@ -360,6 +443,42 @@ void testRecord()
     check(roundTrips, "the record round-trips");
     check(damagedFails, "a record one byte short or long fails and changes nothing");
 
+    Settings muted;
+    setDefaults(muted);
+    muted.row[2].muted = 1;
+    muted.row[2].track = 17;
+    const size_t mutedSize = encode(muted, buffer);
+    Settings back;
+    setDefaults(back);
+    check(mutedSize == 294 && decode(buffer, mutedSize, back) && back.row[2].muted == 1 && back.row[2].track == 17 &&
+              mutedRows(back) == 4,
+          "a muted row comes back with its Track, in the same 294 bytes");
+
+    // Sample accent: every value comes back in the same 294 bytes, and a record from before it is the default
+    bool accents = true;
+    for (uint8_t v = 0; v < kSampleAccents; v++)
+    {
+        for (uint8_t layout = 0; layout < kLayouts; layout++)
+        {
+            Settings to;
+            setDefaults(to);
+            to.sampleAccent = v;
+            to.layout = layout;
+            Settings from;
+            setDefaults(from);
+            from.sampleAccent = 33;
+            accents = accents && encode(to, buffer) == 294 && decode(buffer, 294, from) && sameSettings(from, to);
+        }
+    }
+    check(accents, "each Sample accent with each Layout comes back in 294 bytes");
+    Settings plain;
+    setDefaults(plain);
+    plain.layout = layoutFewest;
+    encode(plain, buffer);
+    check(buffer[2] == layoutFewest && plain.sampleAccent == 10, "the default Sample accent leaves the record as it was before it");
+    buffer[2] = 0xFF;
+    check(decode(buffer, 294, plain) && plain.sampleAccent == 10, "one out of range is the default");
+
     // the kit and the beat files
     Settings a;
     randomSettings(a, 7);
@@ -368,10 +487,11 @@ void testRecord()
     Settings b;
     setDefaults(b);
     b.row[0].length = 9;
+    b.row[4].muted = 1;
     check(kit == kKitFileSize && kit == 62 && decodeKit(buffer, kit, b), "a kit file is 62 bytes and loads");
     check(b.row[3].instrument == a.row[3].instrument && b.row[3].accentSound == a.row[3].accentSound &&
-              b.row[0].length == 9,
-          "a kit brings the sounds and tracks, not the beat's lengths");
+              b.row[0].length == 9 && mutedRows(b) == 16,
+          "a kit brings the sounds and tracks, not the beat's lengths or the mutes");
     check(!decodeKit(buffer, kit - 1, b), "a short kit file fails");
     // A beat goes in by Name
     Settings beat;
@@ -429,6 +549,27 @@ void testMicromove()
     check(micromoveFor(0) == -1, "no m for 0");
 }
 
+void testVolume()
+{
+    // A sample's V is in its Volume's steps (50 = 0 dB, 0.48 dB a step): half a step under it a velocity point
+    const Instrument at0dB = { kindNote, 0, true, 50 };
+    check(stepVolume(at0dB, 70) == 35 && stepVolume(at0dB, 71) == 36 && stepVolume(at0dB, 99) == 50 &&
+              stepVolume(at0dB, 1) == 1,
+          "a sample at 0 dB: half the velocity (70 gives 35, -7.2 dB)");
+    const Instrument at12dB = { kindBeatSlice, 6, true, 75 };
+    check(stepVolume(at12dB, 70) == 60 && stepVolume(at12dB, 1) == 26,
+          "a sample at +12 dB: 70 gives 7.2 dB under it (+4.8 dB)");
+    const Instrument low = { kindNote, 0, true, 10 };
+    const Instrument off = { kindNote, 0, true, 0 };
+    check(stepVolume(low, 50) == 1 && stepVolume(off, 50) == 0, "never under -24 dB; a sample at -inf stays there");
+    const Instrument top = { kindSlice, 4, true, 100 };
+    check(stepVolume(top, 1) == 51, "a sample at +24 dB");
+    check(stepVolume(Instrument{ kindMidi, 0, false, 0 }, 70) == 70 &&
+              stepVolume(Instrument{ kindPerc, 0, false, 0 }, 70) == 70 &&
+              stepVolume(Instrument{ kindNote, 0, false, 0 }, 1) == 1,
+          "MIDI and synths: the velocity");
+}
+
 } // namespace
 
 int main()
@@ -437,9 +578,11 @@ int main()
     testKeys();
     testKit();
     testBeats();
+    testAccentVolume();
     testRecord();
     testStore();
     testMicromove();
+    testVolume();
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
