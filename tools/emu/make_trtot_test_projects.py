@@ -22,6 +22,7 @@ From a project (read only) whose instruments 1-8 are one-shot samples, writes in
 - "TT8 Accents": TT2 under a new name, for the accent's level on a sample and the screen changes (4.11, 4.12).
 - "TT9 Length": TT7 with Arp Fill on too, for the whole beat's Length, Show and Duplicate (4.13), the card's themes,
   and the pads heard in both mods after Arp Fill 1.3 came in.
+- "FP1 Fills": TT9 under a new name, for the short check of both mods on the shared module (section 18).
 
 TR T0T On in each project's mods.bin, with no TR T0T record, so its settings are the defaults. The other
 mods' switches are Off unless named. Pads, Scale and Root at CE's defaults; each part's macros its engine's
@@ -143,13 +144,17 @@ def make_fifth_run(source: Path, out: Path) -> list[Path]:
     return [make(source, out, "TT9 Length", 0x40, "PERC", (MOD_TRTOT, MOD_ARPFILL), slice_sample=True, slice_mode=True)]
 
 
+def make_shared_run(source: Path, out: Path) -> list[Path]:
+    return [make(source, out, "FP1 Fills", 0x40, "PERC", (MOD_TRTOT, MOD_ARPFILL), slice_sample=True, slice_mode=True)]
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     for folder in make_all(source, out) + make_second_run(source, out) + make_third_run(source, out) \
-            + make_fourth_run(source, out) + make_fifth_run(source, out):
+            + make_fourth_run(source, out) + make_fifth_run(source, out) + make_shared_run(source, out):
         print(f"wrote {folder}")
     return 0
 
