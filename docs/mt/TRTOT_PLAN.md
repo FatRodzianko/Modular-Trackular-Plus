@@ -1,8 +1,7 @@
 # TR T0T: plan
 
-Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.2 (13.2, 13.3, 17). The whole
-beat's Length, Show and Duplicate (4.13), the theme colors (4.14) and Arp Fill 1.3 came after that run: not on the unit
-yet. Not merged into `modular` yet. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
+Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
+Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Not merged into `modular` yet. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The draft user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
 is Arp Fill's idea for drums: a drum machine inside CE's Fill popup that writes its beat into the pattern.
@@ -935,6 +934,14 @@ From `/mfx_log.txt`: 10 plays, the audio interrupt at most 31 % (107 s of play, 
 the synths never over their limit, at least 66,668 bytes of heap free, at most 8,153 bytes of stack, the main loop's
 longest gap 17 ms, no FIFO error.
 
+### 13.4 The TT9 run (2026-12-23)
+
+The recorder image of 2026-12-23 (4.13 and 4.14, with Arp Fill 1.3): every TT9 step passed. From `/mfx_log.txt`: 16
+plays, the audio interrupt at most 42 % (206 s of play, 15 % on average), no block over time, the synths never over
+their limit, at least 58,224 bytes of heap free, at most 8,081 bytes of stack, no FIFO error but the recorder's own
+forced test, which passed. The main loop's longest gap was 31 ms with Master FX off, and 101 ms in the last play, the
+only one with Master FX on (Plate and BBD), which isn't in the steps: the log doesn't say what took it.
+
 ## 14. Build order
 
 1. Rules and model: `trtot.h/.cpp` (plain numbers), `trtot_model.py`, host tests.
@@ -1061,8 +1068,7 @@ With Arp Fill 1.3 merged in (`modular` 3343ca8), 4.13 and 4.14 built (2026-12-23
 
 Not checked:
 
-- 4.13, 4.14 and Arp Fill 1.3 beside TR T0T on the unit.
-- How the previewed sounds and a cut Roll sound: the emulator shows only the notes and note-offs.
+- How a cut Roll sounds: the emulator shows only the notes and note-offs, and no device step covers it.
 - Which PERC notes sound which drum beyond the engine's section names and CE's pad pairs, and which note of
   each pair is the harder hit (D5).
 - How CE's Sample Loader imports a `.pti`, for kits that carry their samples (4.6): not read.
