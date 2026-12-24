@@ -812,7 +812,7 @@ With 4.8 and 4.10 to 4.12 (2026-12-22): MT has flash 14,988,428 B free, SDRAM 51
 recorder build has flash 14,979,972, SDRAM 513,492, DTCM 4,864 (floor 4,096), ITCM 31,936.
 
 With Arp Fill 1.3, the theme colors and 4.13 (2026-12-23): MT has flash 14,983,520 B free, SDRAM 516,116, DTCM 4,976,
-ITCM 31,968. The recorder build: RECORDER_FIGURES.
+ITCM 31,968. The recorder build: flash 14,975,052, SDRAM 513,460, DTCM 4,840 (floor 4,096), ITCM 31,936.
 
 ## 11. Off = CE
 
@@ -1052,7 +1052,12 @@ With Arp Fill 1.3 merged in (`modular` 3343ca8), 4.13 and 4.14 built (2026-12-23
   `test_static_init.py` PASS on the MT build; `check_mockups.py` 156 images, 0 failures.
 - `test_trtot_screen.py --parts length`: 64 checks, 0 failures. It turns Length on both pages, Show, Duplicate, the keys that
   do nothing on All, and compares the pattern written with the beat's own text.
-- RELEASE_TIER_RESULT
+- The release tier on those two images: 106 jobs (102 run, 4 unchanged since their last pass), 1 failed: `trtot listen`.
+  The fault was the test's: it pressed Up nine times to reach row KD, and Up now goes on to All (4.13), where Solo and
+  Mute do nothing. It steps back down to KD and checks that now; run again on both images: 26 checks, 0 failures. The
+  firmware wasn't changed after the tier.
+- 13.1's TT9 steps walked on the recorder image, each with the result its step gives. Flashing it and setting the theme
+  back weren't.
 
 Not checked:
 

@@ -91,9 +91,10 @@ def test_perc(axf: Path, folder: Path) -> None:
 
     # Solo and Mute while it plays
     u.to_page(STEPS)
-    u.press(UP)
-    for _ in range(8):
-        u.press(UP)                                     # KD
+    for _ in range(9):
+        u.press(UP)                                     # All, above row 1
+    u.press(DOWN)                                       # KD
+    check(u.var("allRows") == 0 and u.var("rowAt") == 0, "the cursor is on KD")
     u.press(BUTTON[0], shift=True)
     u.loops(200)
     on, _, _ = h.after(lambda: None, 1200)
