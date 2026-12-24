@@ -286,6 +286,8 @@ def jobs_for(args, projects):
         # MIDI, pattern switches, saves, a file error, the card, USB storage and the power button with it open
         jobs.append(Job("trtot events", e / "test_trtot_keys.py", mods, args.project, "--events", "only",
                         inputs=[mods, Path(args.project)]))
+        # the one pattern copy both keep (modsFillPopup.cpp): one opened over the other, saves and pattern loads
+        jobs.append(Job("fill popup", e / "test_fillpopup.py", mods, args.project, inputs=[mods, Path(args.project)]))
         # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
         # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
         # The same for every generator that puts parts on an engine's Init patch without patch files:

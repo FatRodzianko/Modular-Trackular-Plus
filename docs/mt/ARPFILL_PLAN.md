@@ -502,7 +502,10 @@ That hook alone missed two cases, found in the audit after the diag13 device run
   opened on (`openedOn`, `openedNumber`), writes and restores only there, and `update()` closes it as
   Cancel once the unit is on another one.
 
-**What a save writes while Arp Fill is open:** the copy, not the preview (`patternToSave()`, at CE's
+The copy, `openedOn`, `openedNumber` and these guards are shared with TR T0T since 2026-12-23, in
+`modsFillPopup.cpp` (`TRTOT_PLAN.md`, section 18).
+
+**What a save writes while Arp Fill is open:** the copy, not the preview (`mods::fillPatternToSave()`, at CE's
 autosave, `saveWorkspacePatternNow` and the song's pattern bitmask). A power cut during the preview
 leaves the pattern as it was.
 

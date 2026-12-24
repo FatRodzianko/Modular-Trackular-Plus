@@ -72,12 +72,11 @@ library's file handling are the same in both.
 T0T's pages may still change after its first unit runs, and the shared part is easier to draw once both mods
 are settled. What Arp Fill does share now is CE's code where both hook in (`fPatternEdit.cpp`, the file
 manager's save and pattern-load paths, `Sequencer::handleNoteOn`): TR T0T's test goes beside each of Arp
-Fill's, and Arp Fill's lines stay as they are. Cost meanwhile: a second pattern copy, 16.4 KB of SDRAM, and
-fixes to the shared parts made twice.
+Fill's, and Arp Fill's lines stay as they are. Cost until section 18: a second pattern copy, 16.4 KB of SDRAM,
+and fixes to the shared parts made twice.
 
-**Later, its own change:** once TR T0T has passed on the unit, the common parts move to
-`core/mods/modsFillPopup.cpp`, both mods on it, one pattern copy. Every Arp Fill and TR T0T test must pass
-unchanged on it, and its device run includes a short check of each.
+**Since then, its own change (section 18):** with TR T0T passed on the unit, the common parts are in
+`core/mods/modsFillPopup.cpp`, both mods on it, with one pattern copy.
 
 ### 2.2 CE's instruments, as a step plays them
 
@@ -674,7 +673,7 @@ most 16 tracks × 128 steps, once per main-loop pass. No `double`, no heap. Card
 Library, through `mods::FileIo` and the card guard.
 
 `fillState`: TR T0T is 3. Beside every guard Arp Fill added for 2 (`ARPFILL_PLAN.md` 8.2.1), TR T0T adds the
-same test for 3; Arp Fill's own lines aren't changed (D1). `opened` must agree with `fillState == 3`. The
+same test for 3. The pattern-load hooks are one call for both since section 18 (`mods::fillBeforePatternLoad`). `opened` must agree with `fillState == 3`. The
 Note key, which Arp Fill ignores, is TR T0T's on the Steps and Kit pages (4.4, 4.5); a held Note must not reach
 CE's popup (the diag13 fault, `PAST_FAILURES.md`).
 
@@ -684,7 +683,7 @@ CE's popup (the diag13 fault, `PAST_FAILURES.md`).
 
 | What | Where | Size |
 |---|---|---|
-| The pattern copy | SDRAM, its own until the shared module (D1) | 16,432 B |
+| The pattern copy | SDRAM, one for both Fills (section 18) | 16,432 B |
 | Settings, kit and beat | SDRAM (`MT_SDRAM`, raw bytes, defaults set in `init()`) | 5,540 B |
 | The library's names (64 kits, 64 beats) | SDRAM | 4,736 B |
 | List rows (Sound's 128 notes, names, beats) | SDRAM | about 3 KB |
@@ -823,7 +822,7 @@ built. What it wrote are ordinary steps.
 
 | Mod | Contact | Handling |
 |---|---|---|
-| Arp Fill | Same popup, same guards, page 3's last slot | Its own copy now, the shared module later (D1); `fillState` 2 and 3 never both; the 4th page when both and the other three mod buttons are on |
+| Arp Fill | Same popup, same guards, page 3's last slot | One module for what both do, one pattern copy (section 18); `fillState` 2 and 3 never both; the 4th page when both and the other three mod buttons are on |
 | Variable Track Length | A track's own length | Fill stops at it (7.1); TR T0T's row lengths are its own |
 | Humanize | `m`, `V` | Run after TR T0T to loosen it |
 | Global Swing | Delays odd steps | The beat swings with the project |
@@ -953,7 +952,7 @@ only one with Master FX on (Plate and BBD), which isn't in the steps: the log do
 6. Library; the ready-made beats.
 7. Rigs, release tier, `mem_budget.py`, user page and mockups from the firmware's strings, README row.
 8. Device image after the user's OK, on an up-to-date `modular`.
-9. Later, its own change after TR T0T has passed on the unit: the shared module for both Fills (2.1).
+9. Its own change after TR T0T passed on the unit: the shared module for both Fills (section 18).
 
 ## 15. Decisions
 
@@ -963,7 +962,7 @@ Answered by the user the same day, after the first plan:
 
 - **D1. Arp Fill left alone for now.** TR T0T gets its own copy of the popup parts; the shared module is a
   later change once TR T0T has passed on the unit (2.1). The user asked whether this order is better; it is,
-  as TR T0T's pages may still change.
+  as TR T0T's pages may still change. Done 2026-12-23 (section 18).
 - **D2. The bigger `mods.bin` buffer**, 16,384 B, after the explanation of what fills it and what it costs
   (9.2): the 1 MiB the mods already have, not sample memory.
 - **D3. No cap on FX**: the user found the 256 cap arbitrary, so the record keeps a bit per step and 4 B per
@@ -1075,3 +1074,33 @@ Not checked:
 - Whether the ready-made beats sound like their genre on PERC and on samples, by ear.
 - The 4th page with another mod's button on it (only TR T0T is there).
 - Copy to New with a TR T0T record: it copies `mods.bin` whole (`test_copypattern.py`), not run with one.
+
+## 18. The shared module (D1's second half)
+
+`core/mods/modsFillPopup.cpp` and `.h`, `mods::fillpopup`. No change to a screen, to what Fill writes, or to a
+saved format.
+
+**What's in it:** the pattern copy and its guards; the frame (columns, lists, bars, the red frame, More and its
+dots, Cancel, Fill, the title, CE's own state put away and back); opening and closing a held button's list; the
+name keyboard and the questions; the library's files (names, a Save's `.tmp` and `.bak`, what a cut Save leaves).
+
+**What each mod keeps:** its pages, columns, edits and control, its settings, what it writes, its hooks in CE's jog,
+arrow, key and pad handlers, and its Save and Delete job, which can outlive the popup. Each has two constants in
+flash, `Popup` and `Library`, with pointers to its own state and the few functions the module calls. The state
+stays in each mod's file, as the emulator tests read it there by name.
+
+**One pattern copy.** Only one Fill can be open, and CE's `fillState` says which. The case the two copies covered:
+something takes `fillState` from an open mod, and the other opens before the first one's next `update()` has closed
+it. `begin()` closes the first as Cancel, while the copy is still its own, and then takes the new one.
+`tools/emu/test_fillpopup.py` opens each over the other that way, and checks what saves and pattern loads get. On an
+image without that line it fails.
+
+**CE's files:** the three pattern-load hooks (`changeActualPattern`, `setActualPattern`,
+`startRequestedPatternLoad`) are one call, `mods::fillBeforePatternLoad`, in place of one for each mod.
+
+**One difference kept:** Arp Fill lets its held pads go before the keyboard or a question
+(`Popup::beforeDialog`); TR T0T doesn't. From reading only, not seen in a run: on TR T0T's Library page, a pad held
+while Save is pressed and let go on the keyboard probably stays lit after Cancel, until another pad is pressed.
+
+**Memory** (`mem_budget.py`, MT build, against `trtot-1.0`): SDRAM 16,704 B given back (free 516,116 to 532,820),
+DTCM free 4,976 to 4,984 (floor 4,096), flash 5.6 KB given back, ITCM and OCRAM the same.
