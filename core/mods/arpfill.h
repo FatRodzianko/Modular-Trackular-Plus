@@ -369,7 +369,6 @@ void pad(uint8_t pad, uint8_t state); // pressed or released
 void close();                 // the screen stops or starts again: as Cancel
 void beforePatternLoad();     // another pattern is about to come: as Cancel, and CE's screen again
 void cardChanged();           // a project was opened, maybe from another card: the Library is read again
-void* patternToSave(void* pattern); // a save while open: the pattern as it was, without the preview
 void instrumentKey(uint8_t state); // the Instrument key: the Rhythm page's instrument list while it's held
 void fxKey(uint8_t state);    // the FX1 or FX2 key: the Rhythm page's step FX, and CE's Fx list while it's held
 void update(bool cardLent);   // mods::update

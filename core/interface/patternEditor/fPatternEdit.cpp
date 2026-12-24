@@ -1372,11 +1372,8 @@ void cPatternEditor::changeActualPattern(int16_t value)
 {
     // Uwaga: przy value == 0 nie powinny byc wykonywane zadne zmiany na kontrolkach UI
     // bo ta metoda jest wywolywana rowniez z Song Editora podczas wprowadzania zmian.
-#if MT_HAS_ARPFILL // MT: another pattern comes: Arp Fill closes as Cancel first
-    mods::arpfill::beforePatternLoad();
-#endif
-#if MT_HAS_TRTOT // MT: the same for TR T0T
-    mods::trtot::beforePatternLoad();
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: another pattern comes: Arp Fill or TR T0T closes as Cancel first
+    mods::fillBeforePatternLoad();
 #endif
     sequencer.sequencialSwitch_Reset();
     sequencer.setOnGlobalStep(nullCallback);
@@ -1408,11 +1405,8 @@ void cPatternEditor::changeActualPattern(int16_t value)
 
 void cPatternEditor::setActualPattern(int16_t value)
 {
-#if MT_HAS_ARPFILL // MT: the same, a MIDI Program Change among others (processPendingMidiProgramChange)
-    mods::arpfill::beforePatternLoad();
-#endif
-#if MT_HAS_TRTOT // MT: the same for TR T0T
-    mods::trtot::beforePatternLoad();
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: the same, a MIDI Program Change among others (processPendingMidiProgramChange)
+    mods::fillBeforePatternLoad();
 #endif
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {

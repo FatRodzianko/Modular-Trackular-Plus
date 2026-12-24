@@ -15,9 +15,7 @@
 
 #include "modsCardGuard.h"
 #include "modsFileIo.h"
-#if MT_HAS_TRACKLEN
-#include "tracklen.h"
-#endif
+#include "modsFillPopup.h"
 
 #include "FT812.h"
 #include "core/interfaceDefs.h"
@@ -50,13 +48,7 @@ namespace arpfill
 namespace
 {
 
-using Pattern = Sequencer::strPattern;
-using Step = Sequencer::strPattern::strTrack::strStep;
-
-cPatternEditor& editor()
-{
-    return patternEditor;
-}
+using namespace fillpopup;
 
 // ---- pages and their columns --------------------------------------------------------------------
 
@@ -187,8 +179,6 @@ struct Region // in SDRAM, so no default values (modsSdram.h): findRegions() set
 };
 
 bool opened = false;       // and CE's fillState is 2: update() closes Arp Fill if they ever differ
-Pattern* openedOn = nullptr; // the RAM pattern it opened on: the audio interrupt can swap the two (8.2)
-uint8_t openedNumber = 0;  // and its number
 uint8_t page = pageKey;
 uint8_t column = 0;        // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;  // the one the user picked, kept past a page where it's a button
@@ -224,9 +214,8 @@ uint64_t heldPads = 0;      // the pads down, one bit each: CE lights them, and 
 constexpr uint8_t kNoPad = 255;
 uint8_t soundingPad = kNoPad; // the one whose note plays
 
-// ---- SDRAM: the copy, the steps worked out, the lists' rows ----------------------------------------
+// ---- SDRAM: the steps worked out, the lists' rows ----------------------------------------------------
 
-MT_SDRAM(Pattern) copy;
 // Written has default values, which a __NOINIT array can't hold: raw bytes, all set by fill()
 MT_SDRAM_ALIGNED(Written, uint8_t) writtenBytes[sizeof(Written) * kMaxSteps];
 Written* const written = reinterpret_cast<Written*>(writtenBytes);
@@ -577,19 +566,6 @@ const char* fitValue(uint8_t c, const char* value)
 
 // ---- the region and the writing -----------------------------------------------------------------
 
-uint8_t trackLength(uint8_t track, uint8_t patternLength)
-{
-#if MT_HAS_TRACKLEN
-    if (on(Mod::tracklen))
-    {
-        return static_cast<uint8_t>(
-          tracklen::ownLength(tracklen::stored(mtProject.values.actualPattern, track), patternLength));
-    }
-#endif
-    (void)track;
-    return patternLength;
-}
-
 bool hasNote(const Step& s)
 {
     return s.note >= 0;
@@ -597,7 +573,7 @@ bool hasNote(const Step& s)
 
 uint8_t fillInstrument(uint8_t track, const Region& r, uint8_t patternLength)
 {
-    const Pattern::strTrack& t = copy.track[track];
+    const Pattern::strTrack& t = copy().track[track];
     for (uint8_t i = 0; i < r.length; i++)
     {
         if (hasNote(t.step[r.first + i]))
@@ -735,18 +711,11 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
     to.note = out.note;
 }
 
-// False once the sequencer has moved on to another pattern by itself: song mode, or a queued pattern,
-// whose file was already loaded when Arp Fill opened, so beforePatternLoad() had nothing to catch.
-bool onItsPattern()
-{
-    return sequencer.getPatternToUI() == openedOn && mtProject.values.actualPattern == openedNumber;
-}
-
 // Both write to the pattern Arp Fill opened on, wherever it is now. After a swap that's the RAM pattern
 // the next load fills, so neither can reach another pattern's steps.
 void writeArp()
 {
-    Pattern* pattern = openedOn;
+    Pattern* pattern = openedPattern();
     const uint8_t b = bar();
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
@@ -758,7 +727,7 @@ void writeArp()
         fill(settings, r.length, b, written);
         for (uint8_t i = 0; i < r.length; i++)
         {
-            writeStep(pattern->track[t].step[r.first + i], copy.track[t].step[r.first + i], written[i], t,
+            writeStep(pattern->track[t].step[r.first + i], copy().track[t].step[r.first + i], written[i], t,
                       r.instrument);
         }
     }
@@ -767,13 +736,13 @@ void writeArp()
 
 void restoreCopy()
 {
-    Pattern* pattern = openedOn;
+    Pattern* pattern = openedPattern();
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
         const Region& r = regions[t];
         if (r.length != 0)
         {
-            memcpy(&pattern->track[t].step[r.first], &copy.track[t].step[r.first], r.length * sizeof(Step));
+            memcpy(&pattern->track[t].step[r.first], &copy().track[t].step[r.first], r.length * sizeof(Step));
         }
     }
 }
@@ -2572,6 +2541,7 @@ void showPage()
 
 // ---- open, Fill and Cancel -----------------------------------------------------------------------
 
+extern const Popup popup; // under finish()
 void finish(bool keep, bool restartScreen);
 void bindButtons();
 
@@ -3082,7 +3052,7 @@ void finish(bool keep, bool restartScreen)
         endDialog();
     }
     restoreCopy();
-    opened = false; // after the copy is back, so a save (patternToSave) never has the preview
+    release(popup); // after the copy is back, so a save (fillPatternToSave) never has the preview
     if (keep)
     {
         newFileManager.storePatternUndoRevision();
@@ -3108,6 +3078,14 @@ void finish(bool keep, bool restartScreen)
         e.start(0);
     }
 }
+
+const Popup popup = {
+    .mod = Mod::arpfill,
+    .fillState = 2,
+    .opened = &opened,
+    .close = close,
+    .beforePatternLoad = beforePatternLoad,
+};
 
 } // namespace
 
@@ -3160,27 +3138,15 @@ void createControl()
 void open()
 {
     cPatternEditor& e = editor();
-    // a step popup's end gives the screen back to CE (cancelPopups), so not while one is up
-    if (opened || e.fillState != 0 || !on(Mod::arpfill) || mtPopups.getStepPopupState() != stepPopupNone)
+    if (!begin(popup))
     {
         return;
     }
-    // Left while it plays, performance mode keeps other patterns' tracks in this one until it ends (the
-    // title says Pattern PERF). A fill would mark the mix as changed, and CE would save it as the pattern.
-    if (sequencer.isPerformancePatternChanged())
-    {
-        return;
-    }
-    DISABLE_GLOBAL_INTERRUPTS(); // the two together: the interrupt changes both on a pattern switch
-    openedOn = sequencer.getPatternToUI();
-    openedNumber = mtProject.values.actualPattern;
-    ENABLE_GLOBAL_INTERRUPTS();
-    memcpy(&copy, openedOn, sizeof(Pattern));
     if (!findRegions())
     {
         return;
     }
-    opened = true;
+    hold(popup);
     wroteAny = false;
     if (!timeAvailable(settings.time, bar()))
     {
@@ -3223,7 +3189,7 @@ void open()
     }
 
     e.focusOnPattern(); // before fillState 2, which leaves the focus to Arp Fill
-    e.fillState = 2;
+    e.fillState = popup.fillState;
     e.undoRedoButtonReleaseBlocker = 1;
     e.trackerPattern.popupMode |= 1;
     bindButtons();
@@ -3438,16 +3404,9 @@ void cardChanged()
     listed = false;
 }
 
-void* patternToSave(void* pattern)
-{
-    return opened && pattern == openedOn ? &copy : pattern;
-}
-
 void update(bool cardLent)
 {
-    // Its pattern gone (onItsPattern), or CE's screen no longer Arp Fill's: close as Cancel. Open behind
-    // another screen it would draw over CE's and stop open() until power-off (the diag13 device run).
-    if (opened && (!onItsPattern() || editor().fillState != 2))
+    if (lost(popup))
     {
         finish(false, true); // the Pattern screen is up: its stop() closes Arp Fill before it goes
     }

@@ -513,19 +513,6 @@ FileIo& trtotFiles()
 }
 #endif
 
-#if MT_HAS_ARPFILL || MT_HAS_TRTOT
-void* fillPatternToSave(void* pattern)
-{
-#if MT_HAS_ARPFILL
-    pattern = arpfill::patternToSave(pattern);
-#endif
-#if MT_HAS_TRTOT
-    pattern = trtot::patternToSave(pattern);
-#endif
-    return pattern;
-}
-#endif
-
 #if MT_HAS_PNEMQOL
 void pnemqol::itemsChanged()
 {

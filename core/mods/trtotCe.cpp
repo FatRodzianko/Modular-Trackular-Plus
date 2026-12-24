@@ -6,8 +6,7 @@
 // Undo revision; Cancel, leaving the screen or a pattern load puts the copy back. Plan: docs/mt/TRTOT_PLAN.md,
 // sections 3, 4, 7, 8 and 9.
 //
-// This is a copy of Arp Fill's popup code (arpfillCe.cpp) with TR T0T's pages (the plan's D1): Arp Fill's
-// files are untouched, and a module shared by both comes later.
+// What it shares with Arp Fill, the pattern copy and its guards among it, is in modsFillPopup.cpp (the plan's D1).
 //
 // Main loop only: CE's button, jog and pad callbacks, the display's control update and mods::update. Nothing
 // here runs in the audio interrupt.
@@ -18,9 +17,7 @@
 
 #include "modsCardGuard.h"
 #include "modsFileIo.h"
-#if MT_HAS_TRACKLEN
-#include "tracklen.h"
-#endif
+#include "modsFillPopup.h"
 
 #include "FT812.h"
 #include "core/interfaceDefs.h"
@@ -57,18 +54,12 @@ namespace trtot
 namespace
 {
 
-using Pattern = Sequencer::strPattern;
-using Step = Sequencer::strPattern::strTrack::strStep;
+using namespace fillpopup;
 
 static_assert(kInstruments == kTotalInstrumentsCount, "trtot.h's instruments are CE's");
 static_assert(kTracks == kAllTracks && kSampleTracks == ::kSampleTracks, "trtot.h's tracks are CE's");
 static_assert(kFirstBeatSliceNote == FIRST_BEAT_SLICE_NOTE && kMaxSlices == MAX_SLICE_NUMBER,
               "trtot.h's slice numbers are CE's");
-
-cPatternEditor& editor()
-{
-    return patternEditor;
-}
 
 // ---- pages and their columns --------------------------------------------------------------------
 
@@ -164,8 +155,6 @@ uint8_t savedDots = 0; // CE's pages of buttons, under its More
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
 bool opened = false;         // and CE's fillState is 3: update() closes TR T0T if they ever differ
-Pattern* openedOn = nullptr; // the RAM pattern it opened on: the audio interrupt can swap the two
-uint8_t openedNumber = 0;    // and its number
 uint8_t page = pageBeat;
 uint8_t column = 0;          // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;    // the one the user picked, kept past a page where it's a button
@@ -228,9 +217,7 @@ uint8_t heldPad = 255; // the pad held down, as CE lights it
 bool heldWasOn = false; // the frame was there already: a tap is one value on
 uint32_t heldSince = 0;
 
-// ---- SDRAM: the copy, the lists' rows ------------------------------------------------------------
-
-MT_SDRAM(Pattern) copy;
+// ---- SDRAM: the lists' rows -----------------------------------------------------------------------
 
 // The library's names, read when TR T0T opens
 constexpr uint8_t kLibraryMax = 64;
@@ -751,19 +738,6 @@ bool fxFixed(uint8_t which)
 
 // ---- the region and the writing -----------------------------------------------------------------
 
-uint8_t trackLength(uint8_t track, uint8_t patternLength)
-{
-#if MT_HAS_TRACKLEN
-    if (on(Mod::tracklen))
-    {
-        return static_cast<uint8_t>(
-          tracklen::ownLength(tracklen::stored(mtProject.values.actualPattern, track), patternLength));
-    }
-#endif
-    (void)track;
-    return patternLength;
-}
-
 // The region (7.1): the selection's steps, or the whole pattern, cut per track at its own length; tracks from
 // the cursor's (or the selection's first) on, those the project shows. False if none.
 bool findRegion()
@@ -846,7 +820,7 @@ void clearTrack(void* ctx, uint8_t track)
 void writeStep(void* ctx, uint8_t track, uint8_t step, const Written& w)
 {
     (void)ctx;
-    Step& to = openedOn->track[track].step[regionFirst + step];
+    Step& to = openedPattern()->track[track].step[regionFirst + step];
     to.instrument = static_cast<uint8_t>(w.instrument >= 0 ? w.instrument : 0);
     to.micromove = w.micromove;
     to.volume = w.volume >= 0 ? w.volume : static_cast<int8_t>(Sequencer::STEP_VELO_DEFAULT);
@@ -858,16 +832,11 @@ void writeStep(void* ctx, uint8_t track, uint8_t step, const Written& w)
     hitBits[track][step / 8] = static_cast<uint8_t>(hitBits[track][step / 8] | 1u << (step % 8));
 }
 
-bool onItsPattern()
-{
-    return sequencer.getPatternToUI() == openedOn && mtProject.values.actualPattern == openedNumber;
-}
-
 void restoreTrack(uint8_t t)
 {
     if (region[t] != 0)
     {
-        memcpy(&openedOn->track[t].step[regionFirst], &copy.track[t].step[regionFirst], region[t] * sizeof(Step));
+        memcpy(&openedPattern()->track[t].step[regionFirst], &copy().track[t].step[regionFirst], region[t] * sizeof(Step));
     }
 }
 
@@ -894,7 +863,7 @@ void writeBeat(bool kept = false)
             {
                 if (!(hitBits[t][i / 8] >> (i % 8) & 1))
                 {
-                    clearStepIn(openedOn->track[t].step[regionFirst + i]);
+                    clearStepIn(openedPattern()->track[t].step[regionFirst + i]);
                 }
             }
         }
@@ -2686,6 +2655,7 @@ void showPage()
 
 // ---- open, Fill and Cancel -----------------------------------------------------------------------
 
+extern const Popup popup; // under finish()
 void finish(bool keep, bool restartScreen);
 void bindButtons();
 
@@ -3267,7 +3237,7 @@ void finish(bool keep, bool restartScreen)
     heldPad = 255;
     soloRows = 0;
     restoreCopy();
-    opened = false; // after the copy is back, so a save (patternToSave) never has the preview
+    release(popup); // after the copy is back, so a save (fillPatternToSave) never has the preview
     if (keep)
     {
         newFileManager.storePatternUndoRevision();
@@ -3293,6 +3263,14 @@ void finish(bool keep, bool restartScreen)
         e.start(0);
     }
 }
+
+const Popup popup = {
+    .mod = Mod::trtot,
+    .fillState = 3,
+    .opened = &opened,
+    .close = close,
+    .beforePatternLoad = beforePatternLoad,
+};
 
 } // namespace
 
@@ -3327,27 +3305,15 @@ void createControl()
 void open()
 {
     cPatternEditor& e = editor();
-    // a step popup's end gives the screen back to CE (cancelPopups), so not while one is up
-    if (opened || e.fillState != 0 || !on(Mod::trtot) || mtPopups.getStepPopupState() != stepPopupNone)
+    if (!begin(popup))
     {
         return;
     }
-    // Left while it plays, performance mode keeps other patterns' tracks in this one until it ends: a fill
-    // would mark the mix as changed, and CE would save it as the pattern (as Arp Fill).
-    if (sequencer.isPerformancePatternChanged())
-    {
-        return;
-    }
-    DISABLE_GLOBAL_INTERRUPTS(); // the two together: the interrupt changes both on a pattern switch
-    openedOn = sequencer.getPatternToUI();
-    openedNumber = mtProject.values.actualPattern;
-    ENABLE_GLOBAL_INTERRUPTS();
-    memcpy(&copy, openedOn, sizeof(Pattern));
     if (!findRegion())
     {
         return;
     }
-    opened = true;
+    hold(popup);
     wroteAny = false;
     writtenTracks = 0;
     leftOutHits = 0;
@@ -3394,7 +3360,7 @@ void open()
     }
 
     e.focusOnPattern(); // before fillState 3, which leaves the focus to TR T0T
-    e.fillState = 3;
+    e.fillState = popup.fillState;
     e.undoRedoButtonReleaseBlocker = 1;
     e.trackerPattern.popupMode |= 1;
     bindButtons();
@@ -3665,16 +3631,9 @@ void cardChanged()
     listed = false;
 }
 
-void* patternToSave(void* pattern)
-{
-    return opened && pattern == openedOn ? &copy : pattern;
-}
-
 void update(bool cardLent)
 {
-    // Its pattern gone (onItsPattern), or CE's screen no longer TR T0T's: close as Cancel. Open behind another
-    // screen it would draw over CE's and stop open() until power-off (Arp Fill's diag13 device run).
-    if (opened && (!onItsPattern() || editor().fillState != 3))
+    if (lost(popup))
     {
         finish(false, true);
     }
