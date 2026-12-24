@@ -1,7 +1,5 @@
 # TR T0T
 
-> **Draft (2026-12-23).** TR T0T isn't in a release yet. Everything on this page has run on the unit.
-
 **TR T0T** is a drum machine inside the Tracker. Build a kit from your instruments, start from a
 ready-made beat or your own, edit each drum's steps on a grid, then press **Fill** to write the beat into
 your tracks. It sits next to CE's **Fill** and [Arp Fill](arpfill.md) and works like them: **Undo** takes the

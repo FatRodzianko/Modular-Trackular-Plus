@@ -1,8 +1,9 @@
 # TR T0T: plan
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
-Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Not merged into `modular` yet. The user answered decisions D1-D9 and asked for accents (section 15). The mockups are
-`docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The draft user page is
+Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`. The user answered decisions D1-D9 and asked for accents
+(section 15). The mockups are
+`docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
 is Arp Fill's idea for drums: a drum machine inside CE's Fill popup that writes its beat into the pattern.
 
@@ -831,7 +832,7 @@ built. What it wrote are ordinary steps.
 | Color Song, Copy to New, Templates | `mods.bin` | Carried whole; the bigger buffer is shared (9.2) |
 | Song Loop, PNEM QoL, Visualizer, Synths, Synth FX, Master FX, Resample | Pattern switches, the 8-track view, pads, sound | As Arp Fill: the pattern-switch guard; the view drawn is whichever is set; nothing else |
 
-The merge checklist (CLAUDE.md) runs again before TR T0T merges.
+The merge checklist (CLAUDE.md) ran again on 2026-12-23, on `modular` 3343ca8: the merge commit has it.
 
 ## 13. Tests
 
@@ -1068,7 +1069,6 @@ With Arp Fill 1.3 merged in (`modular` 3343ca8), 4.13 and 4.14 built (2026-12-23
 
 Not checked:
 
-- How a cut Roll sounds: the emulator shows only the notes and note-offs, and no device step covers it.
 - Which PERC notes sound which drum beyond the engine's section names and CE's pad pairs, and which note of
   each pair is the harder hit (D5).
 - How CE's Sample Loader imports a `.pti`, for kits that carry their samples (4.6): not read.
