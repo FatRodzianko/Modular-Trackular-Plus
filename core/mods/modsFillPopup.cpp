@@ -17,6 +17,7 @@
 #include "Tracker.h"
 
 #include "modsSdram.h"
+#include <cstdio>
 #include <cstring>
 
 namespace mods
@@ -47,6 +48,9 @@ constexpr uint16_t kSavedPlaces = 12;
 MT_SDRAM(const uint16_t*) savedPlaces[kSavedPlaces]; // CE's
 uint16_t savedPlacesCount = 0;
 uint8_t savedDots = 0; // CE's pages of buttons, under its More
+
+bool dialogFirst = true; // the kind of file the keyboard or the question is about
+MT_SDRAM(char) questionText[kNameRoom + 3]; // the delete question's name, in quotes: the popup keeps the pointer
 
 hControl listControl(uint8_t i)
 {
@@ -431,6 +435,205 @@ void dropHeld(const Popup& popup)
         songTimer.show(); // as cancelPopups()
     }
     *popup.redrawPending = true;
+}
+
+// ---- Save and Delete: CE's name keyboard and confirm popup --------------------------------------
+
+namespace
+{
+
+uint8_t kindOf(bool first)
+{
+    return first ? 0 : 1;
+}
+
+// The buttons have no argument: they are the holder's, as a dialog is up only while its popup is open
+void keyEnter() { editor().keyboardManager.confirmKey(); }
+void nameCancel();
+void nameConfirm();
+void confirmNo();
+void confirmYes();
+
+void bindDialog(const Popup& popup)
+{
+    cPatternEditor& e = editor();
+    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    if (*popup.dialog == dialogName)
+    {
+        e.ip->setButtonObj(interfaceButton0, buttonPress, keyEnter);
+        e.ip->setButtonObj(interfaceButton6, buttonPress, nameCancel);
+        e.ip->setButtonObj(interfaceButton7, buttonPress, nameConfirm);
+    }
+    else
+    {
+        e.ip->setButtonObj(interfaceButton6, buttonPress, confirmNo);
+        e.ip->setButtonObj(interfaceButton7, buttonPress, confirmYes);
+    }
+}
+
+void showKeyboard(const Popup& popup, const char* name)
+{
+    cPatternEditor& e = editor();
+    if (popup.beforeDialog != nullptr)
+    {
+        popup.beforeDialog();
+    }
+    *popup.dialog = dialogName;
+    *popup.nameEntered = false;
+    hidePage(popup);
+    e.keyboardManager.fillName(name);
+    e.keyboardManager.activateKeyboard(kNameRoom - 1);
+    e.showKeyboardNameEdit(popup.library->saveTitles[kindOf(dialogFirst)], false);
+    bindDialog(popup);
+}
+
+// CE's confirm: the popup and two buttons, lit where CE lights them (showDeleteModLastWindow).
+void showConfirm(const Popup& popup, const char* text1, const char* text2, const char* no, const char* yes, bool lit)
+{
+    cPatternEditor& e = editor();
+    if (popup.beforeDialog != nullptr)
+    {
+        popup.beforeDialog();
+    }
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlText(e.label[i], i == 6 ? no : i == 7 ? yes : "");
+        display.setControlText2(e.label[i], "");
+        display.setControlValue(e.label[i], 0);
+        display.setRemoveControlStyle(e.label[i], controlStyleSpecialFx2); // More's dots
+        if (lit && i >= 6)
+        {
+            display.setControlColors(e.label[i], display.getTheme().highlightedButtonLabelsColors);
+            display.setAddControlStyle(e.label[i], controlStyleBackground);
+        }
+        display.refreshControl(e.label[i]);
+    }
+    display.setControlValue(e.bgLabel, 255);
+    display.refreshControl(e.bgLabel);
+    mtPopups.showInfoPopup(text1, text2);
+    bindDialog(popup);
+    display.synchronizeRefresh();
+}
+
+void backToPage(const Popup& popup)
+{
+    endDialog(popup);
+    popup.bindButtons();
+    *popup.redrawPending = true;
+}
+
+void nameCancel()
+{
+    if (holder != nullptr)
+    {
+        backToPage(*holder);
+    }
+}
+
+void nameConfirm()
+{
+    if (holder != nullptr)
+    {
+        *holder->nameEntered = true;
+    }
+}
+
+void confirmNo()
+{
+    if (holder == nullptr)
+    {
+        return;
+    }
+    const Popup& popup = *holder;
+    if (*popup.dialog == dialogOverwrite)
+    {
+        mtPopups.hideInfoPopup();
+        char name[kNameRoom];
+        snprintf(name, sizeof(name), "%s", popup.library->jobName);
+        showKeyboard(popup, name); // back to the name, to change it
+        return;
+    }
+    backToPage(popup);
+}
+
+void confirmYes()
+{
+    if (holder == nullptr)
+    {
+        return;
+    }
+    const Popup& popup = *holder;
+    popup.queueJob(*popup.dialog == dialogDelete ? jobDelete : jobSave, dialogFirst);
+    backToPage(popup);
+}
+
+} // namespace
+
+void libraryPath(char* out, size_t size, const Library& library, bool first, const char* name, const char* suffix)
+{
+    snprintf(out, size, "%s/%s%s", library.dirs[kindOf(first)], name, suffix);
+}
+
+// Back to the page from the keyboard or a confirm.
+void endDialog(const Popup& popup)
+{
+    cPatternEditor& e = editor();
+    if (e.keyboardManager.getState())
+    {
+        e.keyboardManager.deactivateKeyboard();
+    }
+    if (*popup.dialog == dialogOverwrite || *popup.dialog == dialogDelete)
+    {
+        mtPopups.hideInfoPopup();
+    }
+    *popup.dialog = dialogNone;
+    *popup.nameEntered = false;
+    e.showTitleBar();
+}
+
+void startSave(const Popup& popup)
+{
+    const Library& library = *popup.library;
+    dialogFirst = !*library.second;
+    const uint8_t kind = kindOf(dialogFirst);
+    showKeyboard(popup, *library.counts[kind] ? library.names[kind][*library.picks[kind]] : "");
+}
+
+// It asks first if the card has the name. The card is asked, not the list: FatFs takes "verse" for "Verse",
+// and the list stops at 64 names.
+void checkName(const Popup& popup)
+{
+    const Library& library = *popup.library;
+    *popup.nameEntered = false;
+    cPatternEditor& e = editor();
+    const char* name = e.keyboardManager.getName();
+    if (!library.validName(name))
+    {
+        return; // nothing to save under: the keyboard stays
+    }
+    snprintf(library.jobName, kNameRoom, "%s", name);
+    char path[64];
+    libraryPath(path, sizeof(path), library, dialogFirst, library.jobName, library.suffixes[kindOf(dialogFirst)]);
+    if (library.files().exists(path))
+    {
+        e.keyboardManager.deactivateKeyboard();
+        *popup.dialog = dialogOverwrite;
+        showConfirm(popup, "This name already exists.", "Do you want to overwrite it?", "No", "Yes", false);
+        return;
+    }
+    popup.queueJob(jobSave, dialogFirst);
+    backToPage(popup);
+}
+
+void askDelete(const Popup& popup)
+{
+    const Library& library = *popup.library;
+    dialogFirst = !*library.second;
+    const uint8_t kind = kindOf(dialogFirst);
+    snprintf(library.jobName, kNameRoom, "%s", library.names[kind][*library.picks[kind]]);
+    *popup.dialog = dialogDelete;
+    snprintf(questionText, sizeof(questionText), "\"%s\"?", library.jobName);
+    showConfirm(popup, "Do you want to delete file:", questionText, "Cancel", "Delete", true);
 }
 
 // ---- text --------------------------------------------------------------------------------------

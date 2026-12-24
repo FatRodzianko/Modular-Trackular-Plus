@@ -137,7 +137,9 @@ constexpr int16_t kRowH = 136;                       // the chord row
 constexpr int16_t kLowerY = kListY + kRowH + 4;      // the lists under it
 constexpr int16_t kLowerH = kListH - kRowH - 4;
 
-extern const Popup popup; // under finish(): this mod to modsFillPopup.cpp
+// Under finish(): this mod to modsFillPopup.cpp
+extern const Library library;
+extern const Popup popup;
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
@@ -190,9 +192,8 @@ MT_SDRAM_ALIGNED(Written, uint8_t) writtenBytes[sizeof(Written) * kMaxSteps];
 Written* const written = reinterpret_cast<Written*>(writtenBytes);
 
 // The library's names, read when Arp Fill opens (section 8.4)
-constexpr uint8_t kLibraryMax = 64;
-MT_SDRAM(char) savedChords[kLibraryMax][kNameSize + 4];
-MT_SDRAM(char) savedRhythms[kLibraryMax][kNameSize + 4];
+MT_SDRAM(SavedName) savedChords[kLibraryMax];
+MT_SDRAM(SavedName) savedRhythms[kLibraryMax];
 uint8_t savedChordsCount = 0;
 uint8_t savedRhythmsCount = 0;
 bool listed = false;
@@ -201,27 +202,12 @@ int16_t pendingRhythm = -1;
 bool loadAsked = false;     // by the Library's Load, which shows nothing else once it's read
 bool lentNow = false;       // the card is lent as USB storage: the Library page's buttons are greyed
 
-// Save and Delete (8.4): what's on screen in place of the page, and the card work update() does
-enum Dialog : uint8_t
-{
-    dialogNone,
-    dialogName,      // CE's name keyboard
-    dialogOverwrite, // "This name already exists."
-    dialogDelete,    // "Do you want to delete file:"
-};
-uint8_t dialog = dialogNone;
+// Save and Delete (8.4)
+uint8_t dialog = dialogNone; // what's on screen in place of the page
 bool nameEntered = false; // the keyboard's Save was pressed: update() looks for the name on the card
-bool dialogChords = true; // the progression's or the rhythm's
-enum Job : uint8_t
-{
-    jobNone,
-    jobSave,
-    jobDelete,
-};
 uint8_t job = jobNone;
 bool jobChords = true;
 MT_SDRAM(char) jobName[kNameSize];
-MT_SDRAM(char) questionText[kNameSize + 3]; // the delete question's name, in quotes: the popup keeps the pointer
 // What a save writes, taken when it's asked for: the card may be busy for a while, and the settings may
 // be edited, or another project's, by the time it's free
 constexpr size_t kJobDataSize = kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize;
@@ -2379,181 +2365,16 @@ void dropPads()
     heldPads = 0;
 }
 
-// ---- Save and Delete: CE's name keyboard and confirm popup (8.4) -------------------------------
+// ---- Save and Delete: the card work (8.4) ------------------------------------------------------
 
-constexpr char kSaveChordsTitle[] = "Arp Fill: Save Chords";
-constexpr char kSaveRhythmTitle[] = "Arp Fill: Save Rhythm";
-
-// Back to the page from the keyboard or a confirm.
-void endDialog()
-{
-    cPatternEditor& e = editor();
-    if (e.keyboardManager.getState())
-    {
-        e.keyboardManager.deactivateKeyboard();
-    }
-    if (dialog == dialogOverwrite || dialog == dialogDelete)
-    {
-        mtPopups.hideInfoPopup();
-    }
-    dialog = dialogNone;
-    nameEntered = false;
-    e.showTitleBar();
-}
-
-void keyEnter() { editor().keyboardManager.confirmKey(); }
-void nameCancel();
-void nameConfirm();
-void confirmNo();
-void confirmYes();
-
-void bindDialog()
-{
-    cPatternEditor& e = editor();
-    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
-    if (dialog == dialogName)
-    {
-        e.ip->setButtonObj(interfaceButton0, buttonPress, keyEnter);
-        e.ip->setButtonObj(interfaceButton6, buttonPress, nameCancel);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, nameConfirm);
-    }
-    else
-    {
-        e.ip->setButtonObj(interfaceButton6, buttonPress, confirmNo);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, confirmYes);
-    }
-}
-
-void showKeyboard(const char* name)
-{
-    cPatternEditor& e = editor();
-    dropPads(); // the keyboard takes their releases (functPads)
-    dialog = dialogName;
-    nameEntered = false;
-    hidePage(popup);
-    e.keyboardManager.fillName(name);
-    e.keyboardManager.activateKeyboard(kNameSize - 1);
-    e.showKeyboardNameEdit(dialogChords ? kSaveChordsTitle : kSaveRhythmTitle, false);
-    bindDialog();
-}
-
-// CE's confirm: the popup and two buttons, lit where CE lights them (showDeleteModLastWindow).
-void showConfirm(const char* text1, const char* text2, const char* no, const char* yes, bool lit)
-{
-    cPatternEditor& e = editor();
-    dropPads();
-    for (uint8_t i = 0; i < 8; i++)
-    {
-        display.setControlText(e.label[i], i == 6 ? no : i == 7 ? yes : "");
-        display.setControlText2(e.label[i], "");
-        display.setControlValue(e.label[i], 0);
-        display.setRemoveControlStyle(e.label[i], controlStyleSpecialFx2); // More's dots
-        if (lit && i >= 6)
-        {
-            display.setControlColors(e.label[i], theme().highlightedButtonLabelsColors);
-            display.setAddControlStyle(e.label[i], controlStyleBackground);
-        }
-        display.refreshControl(e.label[i]);
-    }
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-    mtPopups.showInfoPopup(text1, text2);
-    bindDialog();
-    display.synchronizeRefresh();
-}
-
-void backToPage()
-{
-    endDialog();
-    bindButtons();
-    redrawPending = true;
-}
-
-void startSave()
-{
-    const bool chords = !libraryRhythms;
-    dialogChords = chords;
-    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
-    const uint8_t at = chords ? libraryChord : libraryRhythm;
-    showKeyboard(count ? (chords ? savedChords[at] : savedRhythms[at]) : "");
-}
-
-void queueJob(uint8_t what, bool chords, const char* name)
+void queueJob(uint8_t what, bool chords) // on jobName
 {
     job = what;
     jobChords = chords;
-    if (name != jobName) // the dialogs have it there already
-    {
-        snprintf(jobName, sizeof(jobName), "%s", name);
-    }
     if (what == jobSave)
     {
         jobDataSize = static_cast<uint8_t>(encodeSettings(chords, jobData));
     }
-}
-
-void nameCancel()
-{
-    backToPage();
-}
-
-void nameConfirm()
-{
-    nameEntered = true;
-}
-
-// The keyboard's Save, in update() once the card is free: it asks first if the card has the name. The
-// card is asked, not the list: FatFs takes "verse" for "Verse", and the list stops at 64 names.
-void checkName()
-{
-    nameEntered = false;
-    cPatternEditor& e = editor();
-    const char* name = e.keyboardManager.getName();
-    if (!validName(name))
-    {
-        return; // nothing to save under: the keyboard stays
-    }
-    snprintf(jobName, sizeof(jobName), "%s", name);
-    char path[64];
-    libraryPath(path, sizeof(path), dialogChords, jobName, dialogChords ? ".afc" : ".afr");
-    if (arpfillFiles().exists(path))
-    {
-        e.keyboardManager.deactivateKeyboard();
-        dialog = dialogOverwrite;
-        showConfirm("This name already exists.", "Do you want to overwrite it?", "No", "Yes", false);
-        return;
-    }
-    queueJob(jobSave, dialogChords, jobName);
-    backToPage();
-}
-
-void askDelete()
-{
-    dialogChords = !libraryRhythms;
-    const uint8_t at = dialogChords ? libraryChord : libraryRhythm;
-    snprintf(jobName, sizeof(jobName), "%s", dialogChords ? savedChords[at] : savedRhythms[at]);
-    dialog = dialogDelete;
-    snprintf(questionText, sizeof(questionText), "\"%s\"?", jobName);
-    showConfirm("Do you want to delete file:", questionText, "Cancel", "Delete", true);
-}
-
-void confirmNo()
-{
-    if (dialog == dialogOverwrite)
-    {
-        mtPopups.hideInfoPopup();
-        char name[kNameSize];
-        snprintf(name, sizeof(name), "%s", jobName);
-        showKeyboard(name); // back to the name, to change it
-        return;
-    }
-    backToPage();
-}
-
-void confirmYes()
-{
-    queueJob(dialog == dialogDelete ? jobDelete : jobSave, dialogChords, jobName);
-    backToPage();
 }
 
 // The card work, in update() once the card is free: Save or Delete, then the lists read again.
@@ -2688,8 +2509,8 @@ void buttonPressed(uint8_t button)
             }
             switch (item)
             {
-                case itSave: startSave(); return;
-                case itLibDelete: askDelete(); return;
+                case itSave: startSave(popup); return;
+                case itLibDelete: askDelete(popup); return;
                 case itLoad:
                     if (libraryRhythms)
                     {
@@ -2772,7 +2593,7 @@ void finish(bool keep, bool restartScreen)
     dropHeld(popup);
     if (dialog != dialogNone)
     {
-        endDialog();
+        endDialog(popup);
     }
     restoreCopy();
     release(popup); // after the copy is back, so a save (fillPatternToSave) never has the preview
@@ -2796,6 +2617,20 @@ void describeColumn(uint8_t c, Column& col)
     describe(itemAt(c), c, col);
 }
 
+const Library library = {
+    .root = "/Mods/Arp Fill",
+    .dirs = { kChordsDir, kRhythmsDir },
+    .suffixes = { ".afc", ".afr" },
+    .saveTitles = { "Arp Fill: Save Chords", "Arp Fill: Save Rhythm" },
+    .names = { savedChords, savedRhythms },
+    .counts = { &savedChordsCount, &savedRhythmsCount },
+    .picks = { &libraryChord, &libraryRhythm },
+    .second = &libraryRhythms,
+    .jobName = jobName,
+    .files = arpfillFiles,
+    .validName = validName,
+};
+
 const Popup popup = {
     .mod = Mod::arpfill,
     .fillState = 2,
@@ -2813,6 +2648,12 @@ const Popup popup = {
     .heldWasOn = &heldWasOn,
     .heldSince = &heldSince,
     .redrawPending = &redrawPending,
+    .library = &library,
+    .dialog = &dialog,
+    .nameEntered = &nameEntered,
+    .beforeDialog = dropPads, // the keyboard takes their releases (functPads)
+    .bindButtons = bindButtons,
+    .queueJob = queueJob,
 };
 
 } // namespace
@@ -3134,7 +2975,7 @@ void update(bool cardLent)
     }
     if (nameEntered && job == jobNone && cardFree(cardLent))
     {
-        checkName();
+        checkName(popup);
     }
     if (job != jobNone && cardFree(cardLent))
     {

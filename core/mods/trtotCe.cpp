@@ -119,7 +119,9 @@ bool isSetting(Item item)
     return item != itNone && !isButton(item);
 }
 
-extern const Popup popup; // under finish(): this mod to modsFillPopup.cpp
+// Under finish(): this mod to modsFillPopup.cpp
+extern const Library library;
+extern const Popup popup;
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
@@ -188,9 +190,8 @@ uint32_t heldSince = 0;
 // ---- SDRAM: the lists' rows -----------------------------------------------------------------------
 
 // The library's names, read when TR T0T opens
-constexpr uint8_t kLibraryMax = 64;
-MT_SDRAM(char) savedKits[kLibraryMax][kNameSize + 4];
-MT_SDRAM(char) savedBeats[kLibraryMax][kNameSize + 4];
+MT_SDRAM(SavedName) savedKits[kLibraryMax];
+MT_SDRAM(SavedName) savedBeats[kLibraryMax];
 uint8_t savedKitsCount = 0;
 uint8_t savedBeatsCount = 0;
 bool listed = false;
@@ -199,26 +200,11 @@ int16_t pendingBeat = -1; // a saved beat
 bool loadAsked = false;   // by the Library's Load, which shows nothing else once it's read
 bool lentNow = false;     // the card is lent as USB storage: the Library page's buttons are greyed
 
-enum Dialog : uint8_t
-{
-    dialogNone,
-    dialogName,      // CE's name keyboard
-    dialogOverwrite, // "This name already exists."
-    dialogDelete,    // "Do you want to delete file:"
-};
-uint8_t dialog = dialogNone;
+uint8_t dialog = dialogNone; // what's on screen in place of the page
 bool nameEntered = false; // the keyboard's Save was pressed: update() looks for the name on the card
-bool dialogKits = true;   // the kit's or the beat's
-enum Job : uint8_t
-{
-    jobNone,
-    jobSave,
-    jobDelete,
-};
 uint8_t job = jobNone;
 bool jobKits = true;
 MT_SDRAM(char) jobName[kNameSize];
-MT_SDRAM(char) questionText[kNameSize + 3]; // the delete question's name, in quotes: the popup keeps the pointer
 // What a save writes, taken when it's asked for: the card may be busy for a while
 constexpr size_t kJobDataSize = kBeatFileMax > kKitFileSize ? kBeatFileMax : kKitFileSize;
 MT_SDRAM(uint8_t) jobData[kJobDataSize];
@@ -2453,178 +2439,17 @@ void showPage()
 void finish(bool keep, bool restartScreen);
 void bindButtons();
 
-// ---- Save and Delete: CE's name keyboard and confirm popup ------------------------------------
+// ---- Save and Delete: the card work ------------------------------------------------------------
 
-constexpr char kSaveKitTitle[] = "TR T0T: Save Kit";
-constexpr char kSaveBeatTitle[] = "TR T0T: Save Beat";
-
-void endDialog()
-{
-    cPatternEditor& e = editor();
-    if (e.keyboardManager.getState())
-    {
-        e.keyboardManager.deactivateKeyboard();
-    }
-    if (dialog == dialogOverwrite || dialog == dialogDelete)
-    {
-        mtPopups.hideInfoPopup();
-    }
-    dialog = dialogNone;
-    nameEntered = false;
-    e.showTitleBar();
-}
-
-void keyEnter() { editor().keyboardManager.confirmKey(); }
-void nameCancel();
-void nameConfirm();
-void confirmNo();
-void confirmYes();
-
-void bindDialog()
-{
-    cPatternEditor& e = editor();
-    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
-    if (dialog == dialogName)
-    {
-        e.ip->setButtonObj(interfaceButton0, buttonPress, keyEnter);
-        e.ip->setButtonObj(interfaceButton6, buttonPress, nameCancel);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, nameConfirm);
-    }
-    else
-    {
-        e.ip->setButtonObj(interfaceButton6, buttonPress, confirmNo);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, confirmYes);
-    }
-}
-
-void showKeyboard(const char* name)
-{
-    cPatternEditor& e = editor();
-    dialog = dialogName;
-    nameEntered = false;
-    hidePage(popup);
-    e.keyboardManager.fillName(name);
-    e.keyboardManager.activateKeyboard(kNameSize - 1);
-    e.showKeyboardNameEdit(dialogKits ? kSaveKitTitle : kSaveBeatTitle, false);
-    bindDialog();
-}
-
-// CE's confirm: the popup and two buttons, lit where CE lights them (showDeleteModLastWindow)
-void showConfirm(const char* text1, const char* text2, const char* no, const char* yes, bool lit)
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 8; i++)
-    {
-        display.setControlText(e.label[i], i == 6 ? no : i == 7 ? yes : "");
-        display.setControlText2(e.label[i], "");
-        display.setControlValue(e.label[i], 0);
-        display.setRemoveControlStyle(e.label[i], controlStyleSpecialFx2); // More's dots
-        if (lit && i >= 6)
-        {
-            display.setControlColors(e.label[i], theme().highlightedButtonLabelsColors);
-            display.setAddControlStyle(e.label[i], controlStyleBackground);
-        }
-        display.refreshControl(e.label[i]);
-    }
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-    mtPopups.showInfoPopup(text1, text2);
-    bindDialog();
-    display.synchronizeRefresh();
-}
-
-void backToPage()
-{
-    endDialog();
-    bindButtons();
-    redrawPending = true;
-}
-
-void startSave()
-{
-    dialogKits = !libraryBeats;
-    const uint8_t count = dialogKits ? savedKitsCount : savedBeatsCount;
-    const uint8_t at = dialogKits ? libraryKit : libraryBeat;
-    showKeyboard(count ? (dialogKits ? savedKits[at] : savedBeats[at]) : "");
-}
-
-void queueJob(uint8_t what, bool kits, const char* name)
+void queueJob(uint8_t what, bool kits) // on jobName
 {
     job = what;
     jobKits = kits;
-    if (name != jobName) // the dialogs have it there already
-    {
-        snprintf(jobName, kNameSize, "%s", name);
-    }
     if (what == jobSave)
     {
         jobDataSize = static_cast<uint16_t>(encodeFile(kits, jobData));
         jobEdits = edits;
     }
-}
-
-void nameCancel()
-{
-    backToPage();
-}
-
-void nameConfirm()
-{
-    nameEntered = true;
-}
-
-// The keyboard's Save, in update() once the card is free: it asks first if the card has the name. The card is
-// asked, not the list: FatFs takes "verse" for "Verse", and the list stops at 64 names.
-void checkName()
-{
-    nameEntered = false;
-    cPatternEditor& e = editor();
-    const char* name = e.keyboardManager.getName();
-    if (!validName(name))
-    {
-        return; // nothing to save under: the keyboard stays
-    }
-    snprintf(jobName, kNameSize, "%s", name);
-    char path[64];
-    libraryPath(path, sizeof(path), dialogKits, jobName, suffixOf(dialogKits));
-    if (trtotFiles().exists(path))
-    {
-        e.keyboardManager.deactivateKeyboard();
-        dialog = dialogOverwrite;
-        showConfirm("This name already exists.", "Do you want to overwrite it?", "No", "Yes", false);
-        return;
-    }
-    queueJob(jobSave, dialogKits, jobName);
-    backToPage();
-}
-
-void askDelete()
-{
-    dialogKits = !libraryBeats;
-    const uint8_t at = dialogKits ? libraryKit : libraryBeat;
-    snprintf(jobName, kNameSize, "%s", dialogKits ? savedKits[at] : savedBeats[at]);
-    dialog = dialogDelete;
-    snprintf(questionText, sizeof(questionText), "\"%s\"?", jobName);
-    showConfirm("Do you want to delete file:", questionText, "Cancel", "Delete", true);
-}
-
-void confirmNo()
-{
-    if (dialog == dialogOverwrite)
-    {
-        mtPopups.hideInfoPopup();
-        char name[kNameSize];
-        snprintf(name, sizeof(name), "%s", jobName);
-        showKeyboard(name); // back to the name, to change it
-        return;
-    }
-    backToPage();
-}
-
-void confirmYes()
-{
-    queueJob(dialog == dialogDelete ? jobDelete : jobSave, dialogKits, jobName);
-    backToPage();
 }
 
 // The card work, in update() once the card is free: Save or Delete, then the lists read again.
@@ -2884,8 +2709,8 @@ void buttonPressed(uint8_t button)
             }
             switch (item)
             {
-                case itSave: startSave(); return;
-                case itLibDelete: askDelete(); return;
+                case itSave: startSave(popup); return;
+                case itLibDelete: askDelete(popup); return;
                 case itLoad:
                     if (libraryBeats)
                     {
@@ -2962,7 +2787,7 @@ void finish(bool keep, bool restartScreen)
     dropHeld(popup);
     if (dialog != dialogNone)
     {
-        endDialog();
+        endDialog(popup);
     }
     sequencer.previewNoteOff();
     hear = hearNone;
@@ -2990,6 +2815,20 @@ void describeColumn(uint8_t c, Column& col)
     describe(kItems[page][c], c, col);
 }
 
+const Library library = {
+    .root = "/Mods/TR T0T",
+    .dirs = { kKitsDir, kBeatsDir },
+    .suffixes = { ".ttk", ".ttb" },
+    .saveTitles = { "TR T0T: Save Kit", "TR T0T: Save Beat" },
+    .names = { savedKits, savedBeats },
+    .counts = { &savedKitsCount, &savedBeatsCount },
+    .picks = { &libraryKit, &libraryBeat },
+    .second = &libraryBeats,
+    .jobName = jobName,
+    .files = trtotFiles,
+    .validName = validName,
+};
+
 const Popup popup = {
     .mod = Mod::trtot,
     .fillState = 3,
@@ -3007,6 +2846,12 @@ const Popup popup = {
     .heldWasOn = &heldWasOn,
     .heldSince = &heldSince,
     .redrawPending = &redrawPending,
+    .library = &library,
+    .dialog = &dialog,
+    .nameEntered = &nameEntered,
+    .beforeDialog = nullptr,
+    .bindButtons = bindButtons,
+    .queueJob = queueJob,
 };
 
 } // namespace
@@ -3370,7 +3215,7 @@ void update(bool cardLent)
     }
     if (nameEntered && job == jobNone && cardFree(cardLent))
     {
-        checkName();
+        checkName(popup);
     }
     if (job != jobNone && cardFree(cardLent))
     {

@@ -1,7 +1,8 @@
 // Modular-Trackular mods. SPDX-License-Identifier: MIT
 //
 // What Arp Fill (arpfillCe.cpp) and TR T0T (trtotCe.cpp) share on CE's Fill popup: the pattern copy and its
-// guards, the popup's frame, and the list shown while a button is held. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
+// guards, the popup's frame, the list shown while a button is held, and the library's name keyboard and
+// questions. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
 // Only one of the two can be open, so there is one copy. Plan: docs/mt/TRTOT_PLAN.md, 2.1 and 18.
 //
 // Main loop only. Nothing here runs in the audio interrupt.
@@ -14,6 +15,8 @@
 #if (MT_HAS_ARPFILL || MT_HAS_TRTOT) && !defined(MT_HOST_TEST)
 
 #include "mods.h"
+
+#include "modsFileIo.h"
 
 #include "display.h"
 #include "displayControls.h"
@@ -69,6 +72,43 @@ struct Column
 
 using ValueTexts = char[kColumns][24]; // the columns' values, a text each
 
+// ---- a mod's library -----------------------------------------------------------------------------
+
+// Save and Delete: what's on screen in place of the page, and the card work the mod's update() does
+enum Dialog : uint8_t
+{
+    dialogNone,
+    dialogName,      // CE's name keyboard
+    dialogOverwrite, // "This name already exists."
+    dialogDelete,    // "Do you want to delete file:"
+};
+enum Job : uint8_t
+{
+    jobNone,
+    jobSave,
+    jobDelete,
+};
+
+constexpr uint8_t kLibraryMax = 64;
+using SavedName = char[kNameRoom + 4]; // room for the suffix, as the card lists it
+
+// Each mod saves two kinds of file: Arp Fill chords and rhythms, TR T0T kits and beats. "first" below is
+// the first of the two.
+struct Library
+{
+    const char* root;
+    const char* dirs[2];
+    const char* suffixes[2];
+    const char* saveTitles[2]; // the keyboard's
+    SavedName* names[2];
+    uint8_t* counts[2];
+    const uint8_t* picks[2];   // the Library page's
+    const bool* second;        // the page shows the second kind
+    char* jobName;             // kNameRoom long: a job can outlive the popup, so it's the mod's
+    FileIo& (*files)();
+    bool (*validName)(const char* name);
+};
+
 // What this module needs of a mod: a constant in flash. The flags are the mod's own, by their addresses.
 struct Popup
 {
@@ -88,6 +128,12 @@ struct Popup
     bool* heldWasOn;             // the frame was there already: a tap is one value on
     uint32_t* heldSince;
     bool* redrawPending;
+    const Library* library;
+    uint8_t* dialog;             // a Dialog
+    bool* nameEntered;           // the keyboard's Save was pressed: update() calls checkName
+    void (*beforeDialog)();      // or null
+    void (*bindButtons)();
+    void (*queueJob)(uint8_t what, bool first); // a Job, on the library's jobName
 };
 
 // ---- the pattern copy --------------------------------------------------------------------------
@@ -147,6 +193,14 @@ void startHeld(const Popup& popup, uint8_t by, bool wasOn); // a press that may 
 bool heldLongEnough(const Popup& popup); // for its list, after CE's delay for a step popup
 void showHeld(const Popup& popup, const char* title, int16_t row);
 void dropHeld(const Popup& popup);
+
+// ---- Save and Delete: CE's name keyboard and confirm popup --------------------------------------
+
+void libraryPath(char* out, size_t size, const Library& library, bool first, const char* name, const char* suffix);
+void startSave(const Popup& popup);
+void askDelete(const Popup& popup);
+void checkName(const Popup& popup); // the keyboard's Save, once the card is free
+void endDialog(const Popup& popup);
 
 // text cut to a width in pixels
 const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width);
