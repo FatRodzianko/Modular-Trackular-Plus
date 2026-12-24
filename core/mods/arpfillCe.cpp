@@ -678,35 +678,6 @@ void restoreCopy()
 constexpr char kChordsDir[] = "/Mods/Arp Fill/Chords";
 constexpr char kRhythmsDir[] = "/Mods/Arp Fill/Rhythms";
 
-bool cardFree(bool lent)
-{
-    return !lent && newFileManager.getStatus() == fmIdle && cardFreeOfPatternLoad();
-}
-
-uint8_t listNames(const char* dir, const char* suffix, char (*names)[kNameSize + 4])
-{
-    const size_t n = arpfillFiles().list(dir, suffix, &names[0][0], kLibraryMax, kNameSize + 4);
-    uint8_t kept = 0;
-    for (size_t i = 0; i < n; i++)
-    {
-        char* name = names[i];
-        const size_t length = strlen(name);
-        if (length > 4)
-        {
-            name[length - 4] = 0; // the suffix
-        }
-        if (validName(name))
-        {
-            if (kept != i)
-            {
-                memcpy(names[kept], name, kNameSize);
-            }
-            kept++;
-        }
-    }
-    return kept;
-}
-
 void buildPickRows()
 {
     chordsRows[0] = progressionName(kCustom);
@@ -731,42 +702,6 @@ void buildPickRows()
     }
 }
 
-void libraryPath(char* out, size_t size, bool chords, const char* name, const char* suffix)
-{
-    snprintf(out, size, "%s/%s%s", chords ? kChordsDir : kRhythmsDir, name, suffix);
-}
-
-// What a Save cut short (a power cut) leaves: <name>.bak with no <name>.afc is the old file, put
-// back; a .bak beside its file and any .tmp are removed. names is scratch for the listing.
-void tidyLibrary(bool chords, char (*names)[kNameSize + 4])
-{
-    FileIo& io = arpfillFiles();
-    const char* dir = chords ? kChordsDir : kRhythmsDir;
-    char from[64];
-    char to[64];
-    size_t n = io.list(dir, ".bak", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        names[i][strlen(names[i]) - 4] = 0;
-        libraryPath(from, sizeof(from), chords, names[i], ".bak");
-        libraryPath(to, sizeof(to), chords, names[i], chords ? ".afc" : ".afr");
-        if (!io.exists(to))
-        {
-            io.rename(from, to);
-        }
-        else
-        {
-            io.remove(from);
-        }
-    }
-    n = io.list(dir, ".tmp", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        snprintf(from, sizeof(from), "%s/%s", dir, names[i]);
-        io.remove(from);
-    }
-}
-
 // The lists' rows after the names changed, with the Library's picks still in them
 void showSaved()
 {
@@ -777,10 +712,8 @@ void showSaved()
 
 void readLibrary()
 {
-    tidyLibrary(true, savedChords);
-    savedChordsCount = listNames(kChordsDir, ".afc", savedChords);
-    tidyLibrary(false, savedRhythms);
-    savedRhythmsCount = listNames(kRhythmsDir, ".afr", savedRhythms);
+    readNames(library, true);
+    readNames(library, false);
     listed = true;
     pendingChords = -1; // a pick waiting for the card was a place in the list before
     pendingRhythm = -1;
@@ -791,23 +724,18 @@ void readLibrary()
 // would hold the jog: every step on from the one before it would pick it again.
 void dropSaved(bool chords, uint8_t index)
 {
-    char(*names)[kNameSize + 4] = chords ? savedChords : savedRhythms;
-    uint8_t& count = chords ? savedChordsCount : savedRhythmsCount;
-    if (index >= count)
+    if (dropName(library, chords, index))
     {
-        return;
+        showSaved();
     }
-    memmove(names[index], names[index + 1], static_cast<size_t>(count - index - 1) * sizeof(names[0]));
-    count--;
-    showSaved();
 }
 
 // A saved item's file into settings; false if it can't be read.
 bool readSaved(bool chords, uint8_t index)
 {
     char path[64];
-    snprintf(path, sizeof(path), "%s/%s%s", chords ? kChordsDir : kRhythmsDir,
-             chords ? savedChords[index] : savedRhythms[index], chords ? ".afc" : ".afr");
+    libraryPath(path, sizeof(path), library, chords, chords ? savedChords[index] : savedRhythms[index],
+                chords ? ".afc" : ".afr");
     uint8_t data[kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize];
     const size_t n = arpfillFiles().read(path, data, sizeof(data));
     Settings s = settings;
@@ -830,68 +758,14 @@ bool readSaved(bool chords, uint8_t index)
     return true;
 }
 
-// Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak
-// first and goes last, so a power cut leaves the old file or the new one (tidyLibrary).
 size_t encodeSettings(bool chords, uint8_t* data)
 {
     return chords ? encodeChords(settings, data) : encodeRhythm(settings, data);
 }
 
-bool saveFile(bool chords, const char* name)
-{
-    FileIo& io = arpfillFiles();
-    io.makeDir("/Mods");
-    io.makeDir("/Mods/Arp Fill");
-    io.makeDir(chords ? kChordsDir : kRhythmsDir);
-    char tmp[64];
-    char file[64];
-    char bak[64];
-    libraryPath(tmp, sizeof(tmp), chords, name, ".tmp");
-    libraryPath(file, sizeof(file), chords, name, chords ? ".afc" : ".afr");
-    libraryPath(bak, sizeof(bak), chords, name, ".bak");
-    if (!io.write(tmp, jobData, jobDataSize))
-    {
-        io.remove(tmp);
-        return false;
-    }
-    const bool replacing = io.exists(file);
-    if (replacing)
-    {
-        io.remove(bak);
-        if (!io.rename(file, bak))
-        {
-            io.remove(tmp);
-            return false;
-        }
-    }
-    if (!io.rename(tmp, file))
-    {
-        if (replacing)
-        {
-            io.rename(bak, file);
-        }
-        io.remove(tmp);
-        return false;
-    }
-    if (replacing)
-    {
-        io.remove(bak);
-    }
-    return true;
-}
-
 int savedIndex(bool chords)
 {
-    const char* name = chords ? settings.chordsName : settings.rhythmName;
-    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
-    for (uint8_t i = 0; i < count; i++)
-    {
-        if (strcmp(chords ? savedChords[i] : savedRhythms[i], name) == 0)
-        {
-            return i;
-        }
-    }
-    return -1;
+    return fillpopup::savedIndex(library, chords, chords ? settings.chordsName : settings.rhythmName);
 }
 
 // ---- what a column shows, and its edits ---------------------------------------------------------
@@ -2384,13 +2258,11 @@ void runJob()
     bool done = false;
     if (job == jobSave)
     {
-        done = saveFile(chords, jobName);
+        done = saveFile(library, chords, jobData, jobDataSize);
     }
     else
     {
-        char path[64];
-        libraryPath(path, sizeof(path), chords, jobName, chords ? ".afc" : ".afr");
-        arpfillFiles().remove(path);
+        removeFile(library, chords);
         done = true;
     }
     const uint8_t what = job;

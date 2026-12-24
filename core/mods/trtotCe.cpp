@@ -816,40 +816,6 @@ void restoreCopy()
 constexpr char kKitsDir[] = "/Mods/TR T0T/Kits";
 constexpr char kBeatsDir[] = "/Mods/TR T0T/Beats";
 
-const char* suffixOf(bool kits)
-{
-    return kits ? ".ttk" : ".ttb";
-}
-
-bool cardFree(bool lent)
-{
-    return !lent && newFileManager.getStatus() == fmIdle && cardFreeOfPatternLoad();
-}
-
-uint8_t listNames(const char* dir, const char* suffix, char (*names)[kNameSize + 4])
-{
-    const size_t n = trtotFiles().list(dir, suffix, &names[0][0], kLibraryMax, kNameSize + 4);
-    uint8_t kept = 0;
-    for (size_t i = 0; i < n; i++)
-    {
-        char* name = names[i];
-        const size_t length = strlen(name);
-        if (length > 4)
-        {
-            name[length - 4] = 0; // the suffix
-        }
-        if (validName(name))
-        {
-            if (kept != i)
-            {
-                memcpy(names[kept], name, kNameSize);
-            }
-            kept++;
-        }
-    }
-    return kept;
-}
-
 void buildPickRows()
 {
     for (uint8_t i = 0; i <= kBeats; i++)
@@ -867,42 +833,6 @@ void buildPickRows()
     }
 }
 
-void libraryPath(char* out, size_t size, bool kits, const char* name, const char* suffix)
-{
-    snprintf(out, size, "%s/%s%s", kits ? kKitsDir : kBeatsDir, name, suffix);
-}
-
-// What a Save cut short (a power cut) leaves: <name>.bak with no <name>.ttk is the old file, put back; a .bak
-// beside its file and any .tmp are removed. names is scratch for the listing.
-void tidyLibrary(bool kits, char (*names)[kNameSize + 4])
-{
-    FileIo& io = trtotFiles();
-    const char* dir = kits ? kKitsDir : kBeatsDir;
-    char from[64];
-    char to[64];
-    size_t n = io.list(dir, ".bak", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        names[i][strlen(names[i]) - 4] = 0;
-        libraryPath(from, sizeof(from), kits, names[i], ".bak");
-        libraryPath(to, sizeof(to), kits, names[i], suffixOf(kits));
-        if (!io.exists(to))
-        {
-            io.rename(from, to);
-        }
-        else
-        {
-            io.remove(from);
-        }
-    }
-    n = io.list(dir, ".tmp", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        snprintf(from, sizeof(from), "%s/%s", dir, names[i]);
-        io.remove(from);
-    }
-}
-
 void showSaved()
 {
     buildPickRows();
@@ -912,10 +842,8 @@ void showSaved()
 
 void readLibrary()
 {
-    tidyLibrary(true, savedKits);
-    savedKitsCount = listNames(kKitsDir, ".ttk", savedKits);
-    tidyLibrary(false, savedBeats);
-    savedBeatsCount = listNames(kBeatsDir, ".ttb", savedBeats);
+    readNames(library, true);
+    readNames(library, false);
     listed = true;
     pendingKit = -1; // a pick waiting for the card was a place in the list before
     pendingBeat = -1;
@@ -925,15 +853,10 @@ void readLibrary()
 // A file that can't be read leaves the list until the card is read again
 void dropSaved(bool kits, uint8_t index)
 {
-    char(*names)[kNameSize + 4] = kits ? savedKits : savedBeats;
-    uint8_t& count = kits ? savedKitsCount : savedBeatsCount;
-    if (index >= count)
+    if (dropName(library, kits, index))
     {
-        return;
+        showSaved();
     }
-    memmove(names[index], names[index + 1], static_cast<size_t>(count - index - 1) * sizeof(names[0]));
-    count--;
-    showSaved();
 }
 
 // A saved file into the settings; false if it can't be read. The file is read into jobData's room, so only
@@ -941,7 +864,7 @@ void dropSaved(bool kits, uint8_t index)
 bool readSaved(bool kits, uint8_t index)
 {
     char path[64];
-    libraryPath(path, sizeof(path), kits, kits ? savedKits[index] : savedBeats[index], suffixOf(kits));
+    libraryPath(path, sizeof(path), library, kits, kits ? savedKits[index] : savedBeats[index], kits ? ".ttk" : ".ttb");
     const size_t n = trtotFiles().read(path, jobData, kJobDataSize);
     if (kits ? !decodeKit(jobData, n, s()) : !decodeBeat(jobData, n, s()))
     {
@@ -965,63 +888,9 @@ size_t encodeFile(bool kits, uint8_t* data)
     return kits ? encodeKit(s(), data) : encodeBeat(s(), data);
 }
 
-// Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak first and
-// goes last, so a power cut leaves the old file or the new one (tidyLibrary).
-bool saveFile(bool kits, const char* name)
-{
-    FileIo& io = trtotFiles();
-    io.makeDir("/Mods");
-    io.makeDir("/Mods/TR T0T");
-    io.makeDir(kits ? kKitsDir : kBeatsDir);
-    char tmp[64];
-    char file[64];
-    char bak[64];
-    libraryPath(tmp, sizeof(tmp), kits, name, ".tmp");
-    libraryPath(file, sizeof(file), kits, name, suffixOf(kits));
-    libraryPath(bak, sizeof(bak), kits, name, ".bak");
-    if (!io.write(tmp, jobData, jobDataSize))
-    {
-        io.remove(tmp);
-        return false;
-    }
-    const bool replacing = io.exists(file);
-    if (replacing)
-    {
-        io.remove(bak);
-        if (!io.rename(file, bak))
-        {
-            io.remove(tmp);
-            return false;
-        }
-    }
-    if (!io.rename(tmp, file))
-    {
-        if (replacing)
-        {
-            io.rename(bak, file);
-        }
-        io.remove(tmp);
-        return false;
-    }
-    if (replacing)
-    {
-        io.remove(bak);
-    }
-    return true;
-}
-
 int savedIndex(bool kits)
 {
-    const char* name = kits ? s().kitName : s().beatName;
-    const uint8_t count = kits ? savedKitsCount : savedBeatsCount;
-    for (uint8_t i = 0; i < count && name[0]; i++)
-    {
-        if (strcmp(kits ? savedKits[i] : savedBeats[i], name) == 0)
-        {
-            return i;
-        }
-    }
-    return -1;
+    return fillpopup::savedIndex(library, kits, kits ? s().kitName : s().beatName);
 }
 
 // ---- what a column shows, and its edits ---------------------------------------------------------
@@ -2459,13 +2328,11 @@ void runJob()
     bool done = false;
     if (job == jobSave)
     {
-        done = saveFile(kits, jobName);
+        done = saveFile(library, kits, jobData, jobDataSize);
     }
     else
     {
-        char path[64];
-        libraryPath(path, sizeof(path), kits, jobName, suffixOf(kits));
-        trtotFiles().remove(path);
+        removeFile(library, kits);
         done = true;
     }
     const uint8_t what = job;

@@ -1,8 +1,8 @@
 // Modular-Trackular mods. SPDX-License-Identifier: MIT
 //
 // What Arp Fill (arpfillCe.cpp) and TR T0T (trtotCe.cpp) share on CE's Fill popup: the pattern copy and its
-// guards, the popup's frame, the list shown while a button is held, and the library's name keyboard and
-// questions. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
+// guards, the popup's frame, the list shown while a button is held, and the library: its name keyboard,
+// questions and files. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
 // Only one of the two can be open, so there is one copy. Plan: docs/mt/TRTOT_PLAN.md, 2.1 and 18.
 //
 // Main loop only. Nothing here runs in the audio interrupt.
@@ -196,11 +196,20 @@ void dropHeld(const Popup& popup);
 
 // ---- Save and Delete: CE's name keyboard and confirm popup --------------------------------------
 
+// The card is free for a mod's own files. lent: as USB storage
+bool cardFree(bool lent);
 void libraryPath(char* out, size_t size, const Library& library, bool first, const char* name, const char* suffix);
 void startSave(const Popup& popup);
 void askDelete(const Popup& popup);
 void checkName(const Popup& popup); // the keyboard's Save, once the card is free
 void endDialog(const Popup& popup);
+
+// The files, once the card is free
+void readNames(const Library& library, bool first); // the kind's names and count, after what a cut Save left
+bool dropName(const Library& library, bool first, uint8_t index); // out of the list; false if it isn't there
+int savedIndex(const Library& library, bool first, const char* name); // -1 if it isn't in the list
+bool saveFile(const Library& library, bool first, const uint8_t* data, size_t size); // under jobName
+void removeFile(const Library& library, bool first);
 
 // text cut to a width in pixels
 const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width);

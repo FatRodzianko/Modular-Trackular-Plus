@@ -6,6 +6,7 @@
 
 #if (MT_HAS_ARPFILL || MT_HAS_TRTOT) && !defined(MT_HOST_TEST)
 
+#include "modsCardGuard.h"
 #if MT_HAS_TRACKLEN
 #include "tracklen.h"
 #endif
@@ -13,6 +14,7 @@
 #include "core/interfaceDefs.h"
 #include "core/interfacePopups.h"
 #include "core/songTimer.h"
+#include "fileManager.h"
 #include "mtStructs.h"
 #include "Tracker.h"
 
@@ -634,6 +636,156 @@ void askDelete(const Popup& popup)
     *popup.dialog = dialogDelete;
     snprintf(questionText, sizeof(questionText), "\"%s\"?", library.jobName);
     showConfirm(popup, "Do you want to delete file:", questionText, "Cancel", "Delete", true);
+}
+
+// ---- the library's files -----------------------------------------------------------------------
+
+namespace
+{
+
+// What a Save cut short (a power cut) leaves: <name>.bak with no file of that name is the old file, put
+// back; a .bak beside its file and any .tmp are removed. names is scratch for the listing.
+void tidyLibrary(const Library& library, bool first)
+{
+    FileIo& io = library.files();
+    const char* dir = library.dirs[kindOf(first)];
+    SavedName* names = library.names[kindOf(first)];
+    char from[64];
+    char to[64];
+    size_t n = io.list(dir, ".bak", &names[0][0], kLibraryMax, sizeof(SavedName));
+    for (size_t i = 0; i < n; i++)
+    {
+        names[i][strlen(names[i]) - 4] = 0;
+        libraryPath(from, sizeof(from), library, first, names[i], ".bak");
+        libraryPath(to, sizeof(to), library, first, names[i], library.suffixes[kindOf(first)]);
+        if (!io.exists(to))
+        {
+            io.rename(from, to);
+        }
+        else
+        {
+            io.remove(from);
+        }
+    }
+    n = io.list(dir, ".tmp", &names[0][0], kLibraryMax, sizeof(SavedName));
+    for (size_t i = 0; i < n; i++)
+    {
+        snprintf(from, sizeof(from), "%s/%s", dir, names[i]);
+        io.remove(from);
+    }
+}
+
+} // namespace
+
+bool cardFree(bool lent)
+{
+    return !lent && newFileManager.getStatus() == fmIdle && cardFreeOfPatternLoad();
+}
+
+void readNames(const Library& library, bool first)
+{
+    tidyLibrary(library, first);
+    const uint8_t kind = kindOf(first);
+    SavedName* names = library.names[kind];
+    const size_t n =
+      library.files().list(library.dirs[kind], library.suffixes[kind], &names[0][0], kLibraryMax, sizeof(SavedName));
+    uint8_t kept = 0;
+    for (size_t i = 0; i < n; i++)
+    {
+        char* name = names[i];
+        const size_t length = strlen(name);
+        if (length > 4)
+        {
+            name[length - 4] = 0; // the suffix
+        }
+        if (library.validName(name))
+        {
+            if (kept != i)
+            {
+                memcpy(names[kept], name, kNameRoom);
+            }
+            kept++;
+        }
+    }
+    *library.counts[kind] = kept;
+}
+
+bool dropName(const Library& library, bool first, uint8_t index)
+{
+    SavedName* names = library.names[kindOf(first)];
+    uint8_t& count = *library.counts[kindOf(first)];
+    if (index >= count)
+    {
+        return false;
+    }
+    memmove(names[index], names[index + 1], static_cast<size_t>(count - index - 1) * sizeof(SavedName));
+    count--;
+    return true;
+}
+
+int savedIndex(const Library& library, bool first, const char* name)
+{
+    const uint8_t count = *library.counts[kindOf(first)];
+    for (uint8_t i = 0; i < count && name[0]; i++)
+    {
+        if (strcmp(library.names[kindOf(first)][i], name) == 0)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak
+// first and goes last, so a power cut leaves the old file or the new one (tidyLibrary).
+bool saveFile(const Library& library, bool first, const uint8_t* data, size_t size)
+{
+    FileIo& io = library.files();
+    io.makeDir("/Mods");
+    io.makeDir(library.root);
+    io.makeDir(library.dirs[kindOf(first)]);
+    char tmp[64];
+    char file[64];
+    char bak[64];
+    libraryPath(tmp, sizeof(tmp), library, first, library.jobName, ".tmp");
+    libraryPath(file, sizeof(file), library, first, library.jobName, library.suffixes[kindOf(first)]);
+    libraryPath(bak, sizeof(bak), library, first, library.jobName, ".bak");
+    if (!io.write(tmp, data, size))
+    {
+        io.remove(tmp);
+        return false;
+    }
+    const bool replacing = io.exists(file);
+    if (replacing)
+    {
+        io.remove(bak);
+        if (!io.rename(file, bak))
+        {
+            io.remove(tmp);
+            return false;
+        }
+    }
+    if (!io.rename(tmp, file))
+    {
+        if (replacing)
+        {
+            io.rename(bak, file);
+        }
+        io.remove(tmp);
+        return false;
+    }
+    if (replacing)
+    {
+        io.remove(bak);
+    }
+    return true;
+}
+
+void removeFile(const Library& library, bool first)
+{
+    char path[64];
+    libraryPath(path, sizeof(path), library, first, library.jobName, library.suffixes[kindOf(first)]);
+    library.files().remove(path);
 }
 
 // ---- text --------------------------------------------------------------------------------------
