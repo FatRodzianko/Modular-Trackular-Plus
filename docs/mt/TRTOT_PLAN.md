@@ -1104,3 +1104,20 @@ while Save is pressed and let go on the keyboard probably stays lit after Cancel
 
 **Memory** (`mem_budget.py`, MT build, against `trtot-1.0`): SDRAM 16,704 B given back (free 516,116 to 532,820),
 DTCM free 4,976 to 4,984 (floor 4,096), flash 5.6 KB given back, ITCM and OCRAM the same.
+
+**Compared with `trtot-1.0`** (2026-12-23): the screen tests of both mods, run unchanged on both images with every
+frame, pattern and card write recorded. All 362 frames (display lists and fonts), the pattern at each, and the 137
+pictures are the same. Of about 29,000 card writes, only two kinds differ, by two bytes each, and neither is the mods':
+in `Workspace/project.mt`, bytes after a name's end, where CE's save leaves what its stack held (return addresses, which
+move with every build); in `Workspace/patterns/patternsMetadata`, bytes CE doesn't set, the same on both images when
+RAM starts zeroed.
+
+**Builds:** MT, the recorder build, MT without Arp Fill, MT without TR T0T, and plain CE (no mods symbol). Recorder
+build: DTCM free 4,848, SDRAM free 530,164. `test_static_init.py` passes on the four with mods.
+
+### 18.1 Device steps (after the release tier; the recorder build)
+
+One project, **"FP1 Fills"** (`make_trtot_test_projects.py`): both mods on, PERC on the parts. In each mod: open, play, a
+held list, a save and a delete on the card, Cancel; in TR T0T also leaving for the Song screen, Fill and Undo. Every
+press was walked in the emulator first, on `trtot-1.0` and on this change, with the same 26 screens. From Kit, More
+reaches the Beat page with the frame on Layout, so Beat's button comes first.
