@@ -12,7 +12,9 @@
 
 #include "core/interfaceDefs.h"
 #include "core/interfacePopups.h"
+#include "core/songTimer.h"
 #include "mtStructs.h"
+#include "Tracker.h"
 
 #include "modsSdram.h"
 #include <cstring>
@@ -36,6 +38,8 @@ uint8_t openedNumber = 0;      // and its number
 // hangs the unit at boot: raw bytes instead, zeroed in clearLists() (test_static_init.py).
 MT_SDRAM_ALIGNED(strList, uint8_t) listsBytes[sizeof(strList) * 5];
 strList* const lists = reinterpret_cast<strList*>(listsBytes);
+
+MT_SDRAM_ALIGNED(strList, uint8_t) heldListBytes[sizeof(strList)];
 
 // The frame's places for the page shown: one a column (0-4), as x, y, w, h
 MT_SDRAM(uint16_t) framePlaces[kColumns][4];
@@ -167,6 +171,7 @@ uint8_t trackLength(uint8_t track, uint8_t patternLength)
 void clearLists()
 {
     memset(listsBytes, 0, sizeof(listsBytes));
+    memset(heldListBytes, 0, sizeof(heldListBytes));
 }
 
 void enter(const Popup& popup)
@@ -376,6 +381,59 @@ void hidePage(const Popup& popup)
         }
     }
 }
+
+// ---- the held lists ----------------------------------------------------------------------------
+
+strList* const heldList = reinterpret_cast<strList*>(heldListBytes);
+
+uint32_t nowMs()
+{
+    return Tracker::getInstance()->getPlatform()->getTimer()->millis();
+}
+
+void startHeld(const Popup& popup, uint8_t by, bool wasOn)
+{
+    *popup.heldBy = by;
+    *popup.heldWasOn = wasOn;
+    *popup.heldSince = nowMs();
+    *popup.redrawPending = true;
+}
+
+bool heldLongEnough(const Popup& popup)
+{
+    return *popup.heldBy != kNotHeld && !*popup.heldOpen &&
+           nowMs() - *popup.heldSince > cPatternEditor::kStepPopupShowDelay;
+}
+
+void showHeld(const Popup& popup, const char* title, int16_t row)
+{
+    *popup.heldOpen = true;
+    heldList->start = row;
+    heldList->lineWidthMax = 800 / 4 - 30;
+    heldList->lineTextLenMax = 21;
+    songTimer.hide();
+    editor().hideActualParamOnBar();
+    mtPopups.showHeldList(title, heldList);
+    *popup.redrawPending = true; // without what's under it
+}
+
+void dropHeld(const Popup& popup)
+{
+    *popup.heldBy = kNotHeld;
+    if (!*popup.heldOpen)
+    {
+        return;
+    }
+    *popup.heldOpen = false;
+    mtPopups.hideHeldList();
+    if (mtConfig.general.patternInfo == 0)
+    {
+        songTimer.show(); // as cancelPopups()
+    }
+    *popup.redrawPending = true;
+}
+
+// ---- text --------------------------------------------------------------------------------------
 
 const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width)
 {

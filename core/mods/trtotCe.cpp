@@ -169,8 +169,7 @@ MT_SDRAM(Placement) placement;                   // Plays on, from the last rewr
 // A list while a button is held: CE's instruments for the Kit page's Instrument column or the Instrument key,
 // the row's sounds for its Sound column, CE's FX for the Steps page's FX columns or an FX key. It opens after
 // CE's delay for a step popup.
-constexpr uint8_t kNotHeld = 255;
-constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
+// heldBy, after the screen's buttons and kInstrumentKey
 constexpr uint8_t kFx1Key = 9;
 constexpr uint8_t kFx2Key = 10;
 constexpr uint8_t kRowColumn = 0; // the Steps page's: Solo with Shift
@@ -249,10 +248,6 @@ MT_SDRAM(const char*) speedRows[kSpeeds];
 
 MT_SDRAM(ValueTexts) valueTexts;
 
-// A held button's list. Raw bytes, as strList has default values (modsSdram.h): zeroed in createControl()
-MT_SDRAM_ALIGNED(strList, uint8_t) heldListBytes[sizeof(strList)];
-strList* const heldList = reinterpret_cast<strList*>(heldListBytes);
-
 // The pages with Fill's lists; the Steps and Kit pages are the mod's control, with the frame on the labels
 bool listsPage()
 {
@@ -264,11 +259,6 @@ bool listsPage()
 Settings& s()
 {
     return settings();
-}
-
-uint32_t nowMs()
-{
-    return Tracker::getInstance()->getPlatform()->getTimer()->millis();
 }
 
 // Lengths and steps are always decimal, steps from 1: they're counts and places in a beat, not pattern rows.
@@ -2744,22 +2734,6 @@ void hearKit()
 
 // ---- the held lists ----------------------------------------------------------------------------
 
-void dropHeld()
-{
-    heldBy = kNotHeld;
-    if (!heldOpen)
-    {
-        return;
-    }
-    heldOpen = false;
-    mtPopups.hideHeldList();
-    if (mtConfig.general.patternInfo == 0)
-    {
-        songTimer.show(); // as cancelPopups()
-    }
-    redrawPending = true;
-}
-
 int16_t heldRow()
 {
     const Row& kit = s().row[kitRow()];
@@ -2819,23 +2793,13 @@ void openHeld()
         heldList->length = 1 + kRows;
         heldList->data = const_cast<char**>(kitRows);
     }
-    heldOpen = true;
-    heldList->start = heldRow();
-    heldList->lineWidthMax = 800 / 4 - 30;
-    heldList->lineTextLenMax = 21;
-    songTimer.hide();
-    editor().hideActualParamOnBar();
-    mtPopups.showHeldList(title, heldList);
-    redrawPending = true; // without what's under it
+    showHeld(popup, title, heldRow());
 }
 
 void pressHeld(uint8_t by, uint8_t c, bool wasOn)
 {
     pickColumn(c);
-    heldBy = by;
-    heldWasOn = wasOn;
-    heldSince = nowMs();
-    redrawPending = true;
+    startHeld(popup, by, wasOn);
 }
 
 void releaseHeld(uint8_t by)
@@ -2845,7 +2809,7 @@ void releaseHeld(uint8_t by)
         return;
     }
     const bool tapped = !heldOpen && heldWasOn;
-    dropHeld();
+    dropHeld(popup);
     if (tapped && changeByButton(kItems[page][column], column)) // a tap: one value on
     {
         rewritePending = true;
@@ -2995,7 +2959,7 @@ void finish(bool keep, bool restartScreen)
     }
     const bool here = onItsPattern(); // if not, its pattern is gone from the screen: only Cancel's part
     keep = keep && here;
-    dropHeld();
+    dropHeld(popup);
     if (dialog != dialogNone)
     {
         endDialog();
@@ -3039,6 +3003,10 @@ const Popup popup = {
     .valueTexts = &valueTexts,
     .heldOpen = &heldOpen,
     .describe = describeColumn,
+    .heldBy = &heldBy,
+    .heldWasOn = &heldWasOn,
+    .heldSince = &heldSince,
+    .redrawPending = &redrawPending,
 };
 
 } // namespace
@@ -3058,7 +3026,6 @@ bool isOpen()
 void createControl()
 {
     clearLists();
-    memset(heldListBytes, 0, sizeof(heldListBytes));
     memset(valueTexts, 0, sizeof(valueTexts));
     // Every time: leaving the Pattern screen deletes all its controls, this one with them
     // (Interface::deactivateModule -> cDisplay::destroyModulesControls), and the slot goes to another control.
@@ -3418,7 +3385,7 @@ void update(bool cardLent)
     {
         return; // the keyboard or a confirm is on screen; the page is drawn when it closes
     }
-    if (heldBy != kNotHeld && !heldOpen && nowMs() - heldSince > cPatternEditor::kStepPopupShowDelay)
+    if (heldLongEnough(popup))
     {
         openHeld();
     }
@@ -3426,7 +3393,7 @@ void update(bool cardLent)
     {
         if (!listed)
         {
-            dropHeld(); // its rows can change
+            dropHeld(popup); // its rows can change
             readLibrary();
             redrawPending = true;
         }
@@ -3458,7 +3425,7 @@ void update(bool cardLent)
                 else
                 {
                     mtPopups.show(0, "Load failed");
-                    dropHeld(); // a row goes
+                    dropHeld(popup); // a row goes
                     dropSaved(kits, static_cast<uint8_t>(index));
                 }
             }

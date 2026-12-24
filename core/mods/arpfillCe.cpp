@@ -170,8 +170,7 @@ hControl rowControl = -1;
 // A list while a button is held, on the Rhythm page: the rhythms for the button under Rhythm, the instruments
 // for the one under Instrument or the Instrument key, CE's FX for the one under FX or an FX key. It opens after
 // CE's delay for a step popup.
-constexpr uint8_t kNotHeld = 255;
-constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
+// heldBy, after the screen's buttons and kInstrumentKey
 constexpr uint8_t kFxKey = 9;         // FX1 or FX2
 constexpr uint8_t kFxColumn = 3;      // the step FX view's columns
 constexpr uint8_t kFxValueColumn = 4;
@@ -259,10 +258,6 @@ const char* const kNumbers[1 + kMaxChords] = { "All", "1", "2", "3", "4", "5", "
 
 MT_SDRAM(ValueTexts) valueTexts;
 
-// A held button's list. Raw bytes, as strList has default values (modsSdram.h): zeroed in createControl()
-MT_SDRAM_ALIGNED(strList, uint8_t) heldListBytes[sizeof(strList)];
-strList* const heldList = reinterpret_cast<strList*>(heldListBytes);
-
 // ---- small helpers ------------------------------------------------------------------------------
 
 uint8_t metronomeBar()
@@ -300,11 +295,6 @@ uint8_t noteIndex()
     int16_t tones[kMaxNotes];
     const uint8_t n = voicedNotes(chordAt, tones);
     return noteAt < n ? noteAt : static_cast<uint8_t>(n - 1);
-}
-
-uint32_t nowMs()
-{
-    return Tracker::getInstance()->getPlatform()->getTimer()->millis();
 }
 
 // Chord i's cycle, for Start (Note Order)
@@ -2614,22 +2604,6 @@ void runJob()
 
 // ---- the held lists (the Rhythm page) -----------------------------------------------------------
 
-void dropHeld()
-{
-    heldBy = kNotHeld;
-    if (!heldOpen)
-    {
-        return;
-    }
-    heldOpen = false;
-    mtPopups.hideHeldList();
-    if (mtConfig.general.patternInfo == 0)
-    {
-        songTimer.show(); // as cancelPopups()
-    }
-    redrawPending = true;
-}
-
 int16_t heldRow()
 {
     switch (itemAt(column))
@@ -2642,7 +2616,6 @@ int16_t heldRow()
 
 void openHeld()
 {
-    heldOpen = true;
     const Item item = itemAt(column);
     const char* title = "  Instruments";
     heldList->length = static_cast<uint16_t>(1 + instrumentCount);
@@ -2662,23 +2635,14 @@ void openHeld()
         heldList->linesCount = 15;
         heldList->data = (char**)interfaceGlobals.ptrFxNames; // as showFxesPopup
     }
-    heldList->start = heldRow();
-    heldList->lineWidthMax = 800 / 4 - 30;
-    heldList->lineTextLenMax = 21;
-    songTimer.hide();
-    editor().hideActualParamOnBar();
-    mtPopups.showHeldList(title, heldList);
-    redrawPending = true; // without the steps under it
+    showHeld(popup, title, heldRow());
 }
 
 // A press that may be held. wasOn: the frame was on the column already.
 void pressHeld(uint8_t by, uint8_t c, bool wasOn)
 {
     pickColumn(c);
-    heldBy = by;
-    heldWasOn = wasOn;
-    heldSince = nowMs();
-    redrawPending = true;
+    startHeld(popup, by, wasOn);
 }
 
 void releaseHeld(uint8_t by)
@@ -2688,7 +2652,7 @@ void releaseHeld(uint8_t by)
         return;
     }
     const bool tapped = !heldOpen && heldWasOn;
-    dropHeld();
+    dropHeld(popup);
     if (tapped && changeByButton(itemAt(column), column)) // a tap: one value on
     {
         rewritePending = true;
@@ -2805,7 +2769,7 @@ void finish(bool keep, bool restartScreen)
     dropPads();
     const bool here = onItsPattern(); // if not, its pattern is gone from the screen: only Cancel's part
     keep = keep && here;
-    dropHeld();
+    dropHeld(popup);
     if (dialog != dialogNone)
     {
         endDialog();
@@ -2845,6 +2809,10 @@ const Popup popup = {
     .valueTexts = &valueTexts,
     .heldOpen = &heldOpen,
     .describe = describeColumn,
+    .heldBy = &heldBy,
+    .heldWasOn = &heldWasOn,
+    .heldSince = &heldSince,
+    .redrawPending = &redrawPending,
 };
 
 } // namespace
@@ -2881,7 +2849,6 @@ bool isOpen()
 void createControl()
 {
     clearLists();
-    memset(heldListBytes, 0, sizeof(heldListBytes));
     memset(valueTexts, 0, sizeof(valueTexts));
     // Every time: leaving the Pattern screen deletes all its controls, this one with them
     // (Interface::deactivateModule -> cDisplay::destroyModulesControls), and the slot goes to another
@@ -3182,7 +3149,7 @@ void update(bool cardLent)
     {
         return; // the keyboard or a confirm is on screen; the page is drawn when it closes
     }
-    if (heldBy != kNotHeld && !heldOpen && nowMs() - heldSince > cPatternEditor::kStepPopupShowDelay)
+    if (heldLongEnough(popup))
     {
         openHeld();
     }
@@ -3190,7 +3157,7 @@ void update(bool cardLent)
     {
         if (!listed)
         {
-            dropHeld(); // its rows can change
+            dropHeld(popup); // its rows can change
             readLibrary();
             redrawPending = true;
         }
@@ -3226,7 +3193,7 @@ void update(bool cardLent)
                 else
                 {
                     mtPopups.show(0, "Load failed");
-                    dropHeld(); // a row goes
+                    dropHeld(popup); // a row goes
                     dropSaved(chords, static_cast<uint8_t>(index));
                 }
             }

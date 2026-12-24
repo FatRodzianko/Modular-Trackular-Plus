@@ -1,7 +1,7 @@
 // Modular-Trackular mods. SPDX-License-Identifier: MIT
 //
 // What Arp Fill (arpfillCe.cpp) and TR T0T (trtotCe.cpp) share on CE's Fill popup: the pattern copy and its
-// guards, and the popup's frame. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
+// guards, the popup's frame, and the list shown while a button is held. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
 // Only one of the two can be open, so there is one copy. Plan: docs/mt/TRTOT_PLAN.md, 2.1 and 18.
 //
 // Main loop only. Nothing here runs in the audio interrupt.
@@ -82,8 +82,12 @@ struct Popup
     const uint8_t* column;       // the one with the red frame
     const hControl* control;     // the mod's own, over the popup
     ValueTexts* valueTexts;
-    const bool* heldOpen;        // a held button's list is up
+    bool* heldOpen;              // a held button's list is up
     void (*describe)(uint8_t c, Column& col); // column c of the page
+    uint8_t* heldBy;             // the button or key held, or kNotHeld
+    bool* heldWasOn;             // the frame was there already: a tap is one value on
+    uint32_t* heldSince;
+    bool* redrawPending;
 };
 
 // ---- the pattern copy --------------------------------------------------------------------------
@@ -130,6 +134,19 @@ void showButtons(const Popup& popup); // More and its dots, Cancel, Fill
 void showTitle(const Popup& popup, const char* title); // in place of the pattern
 void endPage(const Popup& popup);
 void hidePage(const Popup& popup); // for the name keyboard
+
+// ---- the held lists ----------------------------------------------------------------------------
+
+constexpr uint8_t kNotHeld = 255;
+constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
+
+extern strList* const heldList; // the mod sets its rows, then calls showHeld
+
+uint32_t nowMs();
+void startHeld(const Popup& popup, uint8_t by, bool wasOn); // a press that may be held
+bool heldLongEnough(const Popup& popup); // for its list, after CE's delay for a step popup
+void showHeld(const Popup& popup, const char* title, int16_t row);
+void dropHeld(const Popup& popup);
 
 // text cut to a width in pixels
 const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width);
