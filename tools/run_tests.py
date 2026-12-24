@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the mods' emulator tests at a chosen depth, in parallel, skipping what already passed.
 
-    python tools/run_tests.py <mods.axf> <reference.axf> [--tier quick|release|deep] [--rig 120_rig.elf]
+    python tools/run_tests.py <mods.axf> <reference.axf> [--tier quick|release|deep|text] [--rig 120_rig.elf]
         [--diag diagnostic.axf] [--project "<project>"] [--jobs N] [--no-cache] [--only name]
 
 Carried over from Modular-Trackular's runner, for CE: there are no patch mixes here, one firmware to test.
@@ -12,6 +12,12 @@ Carried over from Modular-Trackular's runner, for CE: there are no patch mixes h
            long stress and the lockup recorder. --project is a real project to build the test projects
            from (read only) and --diag the diagnostic build. About an hour.
   deep     Release, with more seeds and longer runs, and nothing from the cache. Hours.
+  text     Only after a release pass, for a firmware whose source differs from that pass's only in text for
+           the screen (tools/text_tier.py checks that, and refuses anything else): the static-init and
+           power-on checks of both images, the screen test of each mod whose text changed (or its quick
+           test), the memory budget of both images and the mockups. Needs --diag and --project. Minutes.
+
+A release pass that ran in full (no --only, nothing failed) records the source it was given (text_tier.py).
 
 The cache (build/test_cache.json, local only): a job's key is the SHA-256 of the firmware files it runs on,
 its arguments, and the code of the test and every module of tools/ it imports. A key that passed before
@@ -255,6 +261,31 @@ def jobs_for(args, projects):
         for part, which in (("", "0,1,2,3"), (" 2", "4,5,6,7"), (" 3", "8,9,10,11"), (" 4", "12,13,14")):
             jobs.append(Job(f"arpfill keys playing{part}", e / "test_arpfill_keys.py", mods, args.project, "--pages", which,
                             "--states", "playing", "--how", "hold", inputs=[mods, Path(args.project)]))
+        # TR T0T's pages as CE's display code draws them, after the Pattern screen was left once, the 4th page of
+        # buttons, the Library on the card and the fullest Steps page against the frame's
+        # limit; and every theme on CE's card. Parts that each boot
+        for part, which in (("", "page4,main"), (" themes", "themes"), (" card", "card"), (" length", "length")):
+            jobs.append(Job(f"trtot screen{part}", e / "test_trtot_screen.py", mods, args.project, "--parts", which,
+                            inputs=[mods, Path(args.project)]))
+        # the Kit page's sound preview while stopped, and Solo and Mute while playing and through Fill and a save
+        jobs.append(Job("trtot listen", e / "test_trtot_listen.py", mods, args.project,
+                        inputs=[mods, Path(args.project)]))
+        # the pads as CE's: each column's value from a pad and the pads lit, on PERC, MIDI, a sample, a Beat Slice
+        # and a Slice sample, and a pad's sound while it's held
+        for part in ("perc", "samples"):
+            jobs.append(Job(f"trtot pads {part}", e / "test_trtot_pads.py", mods, args.project, part,
+                            inputs=[mods, Path(args.project)]))
+        # the beat in the pattern against the model on every kind of instrument, what CE then plays, and
+        # mods.bin through Save, Save As, Save as Template and at 16,384 bytes
+        jobs.append(Job("trtot", e / "test_trtot.py", mods, args.project, inputs=[mods, Path(args.project)]))
+        # every button and three pads on each of TR T0T's pages and states, tapped, held and with Shift, stopped
+        # and playing: it shares CE's hooks with Arp Fill
+        for places in ("0,1,2", "3,4,5", "6,7", "8,9", "10,11", "12,13"):
+            jobs.append(Job(f"trtot keys {places}", e / "test_trtot_keys.py", mods, args.project, "--places", places,
+                            inputs=[mods, Path(args.project)]))
+        # MIDI, pattern switches, saves, a file error, the card, USB storage and the power button with it open
+        jobs.append(Job("trtot events", e / "test_trtot_keys.py", mods, args.project, "--events", "only",
+                        inputs=[mods, Path(args.project)]))
         # Arp Fill's device test projects play the same after a power-on (the Workspace) as after a File
         # open: AF1 Arp once kept the source's synth macros, and every power-on played noise
         # The same for every generator that puts parts on an engine's Init patch without patch files:
@@ -308,7 +339,29 @@ def jobs_for(args, projects):
 # engine of make_masterfx_test_project's ladders (OXIDE is in none); "dco6": E1-E3, the DCO6 set's
 # projects without patch files (E4 and E5 ship patches, made on the rig); "slicethru": SL1-SL4, whose
 # instruments 11 and 12 once named the template's sample, not their own, and played silence there
+# Not TR T0T's projects: their patterns are empty, as its device steps start by filling them, so there is nothing
+# to play. Their stored macros are the Init patch's, the part of this test that matters for them (checked by hand
+# with test_power_on_sound.py, 2026-12-18).
 POWER_ON_SOUND = ("arpfill", "pnemqol", "songloop", "engines", "dco6", "slicethru")
+
+
+def text_jobs(args, mods_changed):
+    """The text tier's jobs: named as the release tier's, so a pass of either is the other's cache"""
+    mods, diag, e = args.mods, args.diag, EMU
+    quick = {j.name: j for j in jobs_for(argparse.Namespace(**{**vars(args), "tier": "quick"}), {})}
+    jobs = [quick["static init"], quick["power on"],
+            Job("static init diag", e / "test_static_init.py", diag, inputs=[diag]),
+            Job("power on diag", e / "test_power_on.py", diag, inputs=[diag]),
+            Job("memory budget", ROOT / "tools" / "mem_budget.py", mods, inputs=[mods]),
+            Job("memory budget diag", ROOT / "tools" / "mem_budget.py", diag, inputs=[diag]),
+            Job("mockups", ROOT / "tools" / "docs" / "check_mockups.py", inputs=[ROOT / "docs" / "mods"])]
+    for mod in sorted(mods_changed):
+        screen = e / f"test_{mod}_screen.py"
+        if screen.exists():
+            jobs.append(Job(f"{mod} screen", screen, mods, args.project, inputs=[mods, Path(args.project)]))
+        elif mod in quick:
+            jobs.append(quick[mod])
+    return jobs
 
 
 def make_projects(source, parent):
@@ -345,7 +398,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mods", type=Path)
     ap.add_argument("reference", type=Path)
-    ap.add_argument("--tier", default="quick", choices=("quick", "release", "deep"))
+    ap.add_argument("--tier", default="quick", choices=("quick", "release", "deep", "text"))
     ap.add_argument("--rig", type=Path)
     ap.add_argument("--diag", type=Path)
     ap.add_argument("--project", type=Path)
@@ -367,12 +420,31 @@ def main():
         print("The tests need:\n  " + "\n  ".join(missing))
         return 2
 
+    import text_tier
+    source = None
+    if args.tier == "text":
+        ok, reasons, mods_changed = text_tier.check([args.mods, args.diag])
+        if not ok:
+            print("Not for the text tier:\n  " + "\n  ".join(reasons))
+            return 2
+        print("Text only since the last release pass, in: " + ", ".join(sorted(mods_changed)))
+    elif args.tier == "release" and not args.only:
+        later = text_tier.newer_than([args.mods, args.diag])
+        if later:  # the images may not hold the source: not recorded, so --tier text can't lean on this pass
+            print("Changed since the images were built, so this pass won't be recorded for --tier text:\n  "
+                  + "\n  ".join(later[:10]))
+        else:
+            source = text_tier.source_tree()  # the source the images were built from
+
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
     use_cache = not args.no_cache and args.tier != "deep"
     temp = Path(tempfile.mkdtemp(prefix="mt_tests_"))
     try:
-        projects = make_projects(args.project, temp) if args.project else {}
-        jobs = jobs_for(args, projects)
+        if args.tier == "text":
+            projects, jobs = {}, text_jobs(args, mods_changed)
+        else:
+            projects = make_projects(args.project, temp) if args.project else {}
+            jobs = jobs_for(args, projects)
         if args.only:
             jobs = [j for j in jobs if args.only in j.name]
         to_run = []
@@ -403,6 +475,11 @@ def main():
         print(f"\n--- {name}: {log}")
         print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:]))
     print(f"\n{len(failed)} failed of {len(to_run)} run" if to_run else "\nAll cached.")
+    if source and not failed:
+        newest = max(args.mods.stat().st_mtime, args.diag.stat().st_mtime)
+        text_tier.RECORD.parent.mkdir(parents=True, exist_ok=True)
+        text_tier.RECORD.write_text(json.dumps({"tree": source, "images_built": newest}, indent=1))
+        print(f"The source of this pass is recorded ({source[:10]}): --tier text can test text-only changes to it.")
     print("A pass here says nothing about real time. See docs/mt/DEVICE_TEST_LADDER.md.")
     return 1 if failed else 0
 

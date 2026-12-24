@@ -13,6 +13,7 @@
 #include "mods.h"     // MT:
 #include "pnemqol.h"  // MT:
 #include "arpfill.h"  // MT:
+#include "trtot.h"    // MT:
 #include "swing.h"    // MT:
 
 #include <array>
@@ -190,6 +191,15 @@ const strItemTypeListTextWithAction projectSynthsSetup{
 cMenuItem melProjectSynths(menuProjectMods, "Synths", projectSynthsDesc, menuTypeItemListTextWithAction, &projectSynthsSetup);
 #endif
 
+#if MT_HAS_TRTOT
+const char projectTrtotDesc[] = { "TR T0T for this project: a button on the Pattern screen's fourth page "
+                                  "that fills the track or selection with a drum beat, from a ready-made "
+                                  "beat or your own steps, previewed as you set it. " };
+const strItemTypeListTextWithAction projectTrtotSetup{
+    &mods::switches[static_cast<size_t>(mods::Mod::trtot)], 2, onOffStateTexts, mods::projectSwitchChanged };
+cMenuItem melProjectTrtot(menuProjectMods, "TR T0T", projectTrtotDesc, menuTypeItemListTextWithAction, &projectTrtotSetup);
+#endif
+
 #if MT_HAS_TRACKLEN
 const char projectTracklenDesc[] = { "Variable Track Length for this project: hold Trk Len on the Pattern "
                                      "screen's third page and turn the encoder to give the cursor's track "
@@ -260,6 +270,15 @@ cMenuItem melHumanizeVolume(menuProjectHumanize, "Volume/velocity", humanizeVolu
 cMenuItem melHumanizeRange(menuProjectHumanize, "Volume range", humanizeRangeDesc, menuTypeItemListValues, &humanizeRangeSetup);
 cMenuItem melHumanizeMidi(menuProjectHumanize, "MIDI velocity", humanizeMidiDesc, menuTypeItemListValues, &humanizeMidiSetup);
 cMenuItem melHumanizeSample(menuProjectHumanize, "Sample volume", humanizeSampleDesc, menuTypeItemListValues, &humanizeSampleSetup);
+#endif
+
+#if MT_HAS_TRTOT // MT: Project Settings -> TR T0T
+cMenuGroup menuProjectTrtot(menuProject, "TR T0T");
+const char trtotAccentDesc[] = { "How loud an accent is on a sample, when the row has no accent sound. The number is "
+                                 "its V on a sample at 0 dB. A sample set louder or quieter moves it by as much. " };
+const strItemTypeListTextWithAction trtotAccentSetup{ &mods::trtot::sampleAccentMenu, mods::trtot::kSampleAccents,
+                                                      mods::trtot::kSampleAccentTexts, mods::trtot::sampleAccentChanged };
+cMenuItem melTrtotAccent(menuProjectTrtot, "Sample accent", trtotAccentDesc, menuTypeItemListTextWithAction, &trtotAccentSetup);
 #endif
 
 #if MT_HAS_MASTERFX // MT: Project Settings -> Master FX
@@ -678,6 +697,16 @@ const char modsSynthsDesc[] = { "Whether new projects start with Synths on. Each
 const strItemTypeListTextWithAction modsSynthsSetup{
     &mods::defaults[static_cast<size_t>(mods::Mod::synths)], 2, onOffStateTexts, mods::defaultsChanged };
 cMenuItem melModsSynths(menuMods, "Synths", modsSynthsDesc, menuTypeItemListTextWithAction, &modsSynthsSetup);
+#endif
+
+#if MT_HAS_TRTOT // MT: Config -> Mods -> TR T0T: the default for new projects
+cMenuGroup menuModsTrtot(menuMods, "TR T0T");
+const char modsTrtotDesc[] = { "Whether new projects start with TR T0T on. Each project has its own "
+                               "switch in Project Settings > Mods. TR T0T: a Pattern button that fills "
+                               "the track or selection with a drum beat. " };
+const strItemTypeListTextWithAction modsTrtotSetup{
+    &mods::defaults[static_cast<size_t>(mods::Mod::trtot)], 2, onOffStateTexts, mods::defaultsChanged };
+cMenuItem melModsTrtot(menuModsTrtot, "TR T0T", modsTrtotDesc, menuTypeItemListTextWithAction, &modsTrtotSetup);
 #endif
 
 #if MT_HAS_TEMPLATES

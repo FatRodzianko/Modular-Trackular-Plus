@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>TR T0T: Kit, the instrument list</title><desc>TR T0T's Kit page with the Instrument button held: CE's instrument list</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="28" fill="#080808"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="lbl" x="9" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pattern 1</text>
+<text class="val" x="280" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">  0m:00s </text>
+<rect x="375.8" y="7" width="12" height="12" fill="#FFFFFF"/>
+<text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">P1.001</text>
+<rect x="0" y="32" width="800" height="389" fill="#000000"/>
+<rect x="0" y="28" width="799" height="27" fill="#080808"/>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> TR T0T: Kit</text>
+<rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
+<line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="300.5" y1="438.5" x2="300.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="400.5" y1="438.5" x2="400.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="500.5" y1="438.5" x2="500.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="600.5" y1="438.5" x2="600.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#777777" stroke-width="1"/>
+<rect x="1" y="58" width="797" height="364" fill="#0A0A0A"/>
+<rect x="1" y="412" width="797" height="12" fill="url(#shadow)"/>
+<text class="lbl" x="14" y="74" font-size="12" font-weight="400" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Row</text>
+<text class="lbl" x="44" y="74" font-size="12" font-weight="400" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Name</text>
+<text class="lbl" x="176" y="74" font-size="12" font-weight="400" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Instrument</text>
+<text class="lbl" x="262" y="74" font-size="12" font-weight="400" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Sound</text>
+<text class="lbl" x="362" y="74" font-size="12" font-weight="400" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Accent</text>
+<text class="lbl" x="462" y="74" font-size="12" font-weight="400" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track</text>
+<line x1="4" y1="88.5" x2="794" y2="88.5" stroke="#333333" stroke-width="1"/>
+<rect x="4" y="128" width="790" height="33" fill="#222222"/>
+<text class="lbl" x="14" y="108" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">All</text>
+<text class="lbl" x="50" y="108" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">every row</text>
+<text class="val" x="176" y="108" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="14" y="144" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1</text>
+<text class="val" x="44" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">KD Kick</text>
+<text class="val" x="176" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Kick C5</text>
+<text class="val" x="362" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Kick C#5</text>
+<text class="val" x="462" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="180" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">2</text>
+<text class="val" x="44" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">SN Snare</text>
+<text class="val" x="176" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Snare D5</text>
+<text class="val" x="362" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Snare D#5</text>
+<text class="val" x="462" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="216" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">3</text>
+<text class="val" x="44" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CP Clap</text>
+<text class="val" x="176" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Perc A#5</text>
+<text class="val" x="362" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Perc B5</text>
+<text class="val" x="462" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="252" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">4</text>
+<text class="val" x="44" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RS Rimshot</text>
+<text class="val" x="176" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Perc B5</text>
+<text class="val" x="362" y="252" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="288" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">5</text>
+<text class="val" x="44" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CH Closed hat</text>
+<text class="val" x="176" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">C.hat E5</text>
+<text class="val" x="362" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">C.hat F5</text>
+<text class="val" x="462" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="324" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">6</text>
+<text class="val" x="44" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">OH Open hat</text>
+<text class="val" x="176" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">O.hat F#5</text>
+<text class="val" x="362" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">O.hat G5</text>
+<text class="val" x="462" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="360" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">7</text>
+<text class="val" x="44" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RD Ride</text>
+<text class="val" x="176" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Cymbal A5</text>
+<text class="val" x="362" y="360" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="val" x="14" y="396" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">8</text>
+<text class="val" x="44" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">SH Shaker</text>
+<text class="val" x="176" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
+<text class="val" x="262" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Perc A#5</text>
+<text class="val" x="362" y="396" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="462" y="396" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Row</text>
+<text class="val" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">1</text>
+<text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Name</text>
+<text class="val" x="150" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">KD</text>
+<text class="lbl" x="250" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Instrument</text>
+<text class="val" x="250" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">S1</text>
+<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Sound</text>
+<text class="val" x="350" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Kick C5</text>
+<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Track</text>
+<text class="val" x="450" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Auto</text>
+<text class="lbl" x="550" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">More</text>
+<circle cx="530.5" cy="463" r="3" fill="#222222"/>
+<circle cx="543.5" cy="463" r="3" fill="#222222"/>
+<circle cx="556.5" cy="463" r="3" fill="#777777"/>
+<circle cx="569.5" cy="463" r="3" fill="#222222"/>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
+<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fill</text>
+<rect x="201" y="423" width="97" height="55" fill="none" stroke="#CD1818" stroke-width="1.5"/>
+<rect x="601" y="0" width="199" height="480" fill="#0A0A0A"/>
+<rect x="601" y="0" width="199" height="28" fill="#FFFFFF"/>
+<text class="lbl" x="620" y="14" font-size="17" font-weight="700" fill="#000000" text-anchor="start" dominant-baseline="central" xml:space="preserve">Instruments</text>
+<rect x="601" y="30" width="198" height="390" fill="#0A0A0A"/>
+<rect x="601" y="410" width="198" height="12" fill="url(#shadow)"/>
+<rect x="604" y="61" width="186" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip103"><rect x="614" y="34" width="169" height="378"/></clipPath>
+<g clip-path="url(#clip103)">
+</g>
+<rect x="793" y="38" width="3" height="376" fill="#000000"/>
+<rect x="793.5" y="40" width="2" height="219" fill="#575757"/>
+<text class="val" x="613" y="47.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">--</text>
+<text class="val" x="613" y="74.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Synth 1 (PERC)</text>
+<text class="val" x="613" y="101.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Synth 2 (ACD)</text>
+<text class="val" x="613" y="128.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Synth 3 (ACD)</text>
+<text class="val" x="613" y="155.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">12. Breaks</text>
+<text class="val" x="613" y="182.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">46. Vox</text>
+<text class="val" x="613" y="209.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">47. Pad</text>
+<text class="val" x="613" y="236.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">48. Riser</text>
+<text class="val" x="613" y="263.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">49. MIDI Channel 1</text>
+<text class="val" x="613" y="290.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">50. MIDI Channel 2</text>
+<text class="val" x="613" y="317.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">51. MIDI Channel 3</text>
+<text class="val" x="613" y="344.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">52. MIDI Channel 4</text>
+<text class="val" x="613" y="371.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">53. MIDI Channel 5</text>
+<text class="val" x="613" y="398.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">54. MIDI Channel 6</text>
+<rect x="602" y="1" width="196" height="424" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+<rect x="0" y="425" width="600" height="54" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+</svg>

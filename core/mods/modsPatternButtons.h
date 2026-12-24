@@ -27,6 +27,8 @@ struct PatternButton
 // Page 3's free buttons: CE binds 0 and 1 (Name) and 7 (More).
 constexpr uint8_t kPatternButtonFirst = 2;
 constexpr uint8_t kPatternButtonSlots = 5;
+// Page 4, there only while more mods' buttons are on than page 3 has room for: buttons 0-6, More on 7.
+constexpr uint8_t kPatternPage4Slots = 7;
 
 // The n-th button of the list whose mod is on, or nullptr past the last. An entry with
 // neither function is skipped, so a list is never empty in a build without its mods.

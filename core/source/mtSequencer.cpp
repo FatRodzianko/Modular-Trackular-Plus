@@ -10,6 +10,7 @@
 #include "mtSequencer.h"
 #include "mtStructs.h"
 #include "arpfill.h" // MT:
+#include "trtot.h"   // MT:
 #include "legato.h" // MT:
 #include "songloop.h" // MT:
 #include "swing.h" // MT:
@@ -1728,8 +1729,9 @@ void Sequencer::stopOpenNoteOnTrack(int track, bool leaveStepOpen)
     }
 }
 
-#if MT_HAS_ARPFILL // MT: a pad's note in Arp Fill, played as handleNoteOn plays a live one but on a given instrument, so
-// play() and stop() end it with the other open notes (stopAllOpenNotes). Main loop, as CE's pads; only while stopped.
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: a sound heard in Arp Fill (a pad) or TR T0T (a pad, or a row on its Kit page),
+// played as handleNoteOn plays a live note but on a given instrument, so play() and stop() end it with the other open
+// notes (stopAllOpenNotes). Main loop, as CE's pads; only while stopped. The FX plays a sample's slice.
 constexpr int16_t kPreviewSource = -2; // no pad or MIDI note has it
 
 void Sequencer::previewNoteOff()
@@ -1744,7 +1746,7 @@ void Sequencer::previewNoteOff()
     }
 }
 
-void Sequencer::previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note)
+void Sequencer::previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note, uint8_t fxType, uint8_t fxValue)
 {
     previewNoteOff();
     if (isPlay() || isRec() || player.preRecMetronomeActive)
@@ -1774,7 +1776,7 @@ void Sequencer::previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note
         if (sample)
         {
             instrumentPlayer[track].noteOff();
-            instrumentPlayer[track].noteOn(instrument, note, velocityToVolume(velocity), 0, 0, 0, 0);
+            instrumentPlayer[track].noteOn(instrument, note, velocityToVolume(velocity), 0, 0, fxType, fxValue);
             engine.setLastUsedVoice(track);
         }
         else
@@ -3363,6 +3365,9 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
 #if MT_HAS_ARPFILL // MT: the note sounds, but isn't written into the pattern under Arp Fill
                     !mods::arpfill::isOpen() &&
 #endif
+#if MT_HAS_TRTOT // MT: nor under TR T0T
+                    !mods::trtot::isOpen() &&
+#endif
                     mtPopups.getStepPopupState() == stepPopupNone)
                 {
                     strPattern::strTrack::strStep* step =
@@ -4313,8 +4318,8 @@ bool Sequencer::copyBufferToBufferPattern(uint8_t* srcBuff)
 
 bool Sequencer::copyCurrentPatternToBuff(uint8_t* destBuff)
 {
-#if MT_HAS_ARPFILL // MT: an autosave with Arp Fill open saves the pattern without its preview
-    uint8_t* srcPattern = (uint8_t*)mods::arpfill::patternToSave(currentPattern);
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: an autosave with Arp Fill or TR T0T open saves the pattern without its preview
+    uint8_t* srcPattern = (uint8_t*)mods::fillPatternToSave(currentPattern);
 #else
     uint8_t* srcPattern = (uint8_t*)currentPattern;
 #endif
