@@ -55,6 +55,7 @@ namespace
 {
 
 using namespace fillpopup;
+static_assert(kNameSize == kNameRoom, "modsFillPopup.h's names are as long");
 
 static_assert(kInstruments == kTotalInstrumentsCount, "trtot.h's instruments are CE's");
 static_assert(kTracks == kAllTracks && kSampleTracks == ::kSampleTracks, "trtot.h's tracks are CE's");
@@ -100,8 +101,6 @@ enum Item : uint8_t
     itLibDelete,
 };
 
-constexpr uint8_t kColumns = 5;
-constexpr uint8_t kPads = 48;
 constexpr Item kItems[kPages][kColumns] = {
     { itBeat, itSpeed, itLayout, itBeatLength, itPreview },
     { itRow, itLength, itVelocity, itFx1, itFx2 },
@@ -120,37 +119,7 @@ bool isSetting(Item item)
     return item != itNone && !isButton(item);
 }
 
-// What a column shows: its label's two lines, and a list above it (Beat and Library pages).
-struct Column
-{
-    const char* title = "";
-    const char* value = "";
-    const char* const* rows = nullptr; // a list
-    uint16_t count = 0;
-    int16_t at = 0;
-    const char* button = nullptr; // a button: "", or its label's second line
-    bool enabled = true;
-    bool grey = false;            // shown but fixed (a Slice row's FX 1)
-    uint8_t width = 1;            // columns
-};
-
-// ---- the layout (gPatternEdit.cpp's popup) ------------------------------------------------------
-
-constexpr int16_t kColumnWidth = 800 / 8;
-constexpr int16_t kListY = 58;
-constexpr int16_t kListH = 364;
-constexpr int16_t kLabelY = 423;
-constexpr int16_t kLabelH = 55;
-
-int16_t columnX(uint8_t c)
-{
-    return kColumnWidth * c + 1;
-}
-
-MT_SDRAM(uint16_t) framePlaces[kColumns][4];
-MT_SDRAM(const uint16_t*) savedPlaces[12];
-uint16_t savedPlacesCount = 0;
-uint8_t savedDots = 0; // CE's pages of buttons, under its More
+extern const Popup popup; // under finish(): this mod to modsFillPopup.cpp
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
@@ -278,12 +247,9 @@ const char* const kLayoutRows[kLayouts] = { "Own tracks", "Fewest" };
 const char* const kLayoutShort[kLayouts] = { "Own", "Fewest" };
 MT_SDRAM(const char*) speedRows[kSpeeds];
 
-MT_SDRAM(char) valueTexts[kColumns][24];
+MT_SDRAM(ValueTexts) valueTexts;
 
-// Fill's lists: strList has default values, so an array of it would get a static constructor, which writes
-// SDRAM before main has set SDRAM up and hangs the unit at boot: raw bytes, zeroed in createControl().
-MT_SDRAM_ALIGNED(strList, uint8_t) listsBytes[sizeof(strList) * 5];
-strList* const lists = reinterpret_cast<strList*>(listsBytes);
+// A held button's list. Raw bytes, as strList has default values (modsSdram.h): zeroed in createControl()
 MT_SDRAM_ALIGNED(strList, uint8_t) heldListBytes[sizeof(strList)];
 strList* const heldList = reinterpret_cast<strList*>(heldListBytes);
 
@@ -419,25 +385,6 @@ void placeFrame()
     {
         column--;
     }
-}
-
-const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width)
-{
-    size_t n = getMaxTextLengthThatFitSpecificWidth(&fonts[font], text, width);
-    if (n > size - 1)
-    {
-        n = size - 1;
-    }
-    memmove(out, text, n);
-    out[n] = 0;
-    return out;
-}
-
-const char* fitValue(uint8_t c, const char* value)
-{
-    constexpr uint32_t kSecondLine = controlStyleFont2; // as showPage() sets it
-    return fitText(valueTexts[c], sizeof(valueTexts[c]), value, static_cast<uint8_t>(((kSecondLine >> 8) & 15) - 1),
-                   kColumnWidth - 6);
 }
 
 // ---- CE's instruments ---------------------------------------------------------------------------
@@ -2374,48 +2321,6 @@ class cTrTotView : public cDisplayControl
 
 // ---- the page on Fill's controls -----------------------------------------------------------------
 
-hControl listControl(uint8_t i)
-{
-    cPatternEditor& e = editor();
-    const hControl all[5] = { e.param3PopupListControl, e.param1PopupListControl, e.param2PopupListControl,
-                              e.intstrumentsFromPopupListControl, e.intstrumentsToPopupListControl };
-    return all[i];
-}
-
-hControl barControl(uint8_t i)
-{
-    cPatternEditor& e = editor();
-    const hControl all[3] = { e.val1PopupBar, e.val2PopupBar, e.val3PopupBar };
-    return all[i];
-}
-
-void hideFillControls()
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 5; i++)
-    {
-        display.setControlHide(listControl(i));
-        display.refreshControl(listControl(i));
-    }
-    for (uint8_t i = 0; i < 3; i++)
-    {
-        display.setControlHide(barControl(i));
-        display.refreshControl(barControl(i));
-    }
-    display.setControlHide(e.valCancelEmptyPopupBar);
-    display.setControlHide(e.valFillEmptyPopupBar);
-    display.refreshControl(e.valCancelEmptyPopupBar);
-    display.refreshControl(e.valFillEmptyPopupBar);
-}
-
-void showFrame()
-{
-    cPatternEditor& e = editor();
-    display.setControlValue(e.frameControl, column);
-    display.setControlShow(e.frameControl);
-    display.refreshControl(e.frameControl);
-}
-
 void lightPad(int pad)
 {
     if (pad >= 0 && pad < kPads)
@@ -2540,122 +2445,21 @@ void lightPads()
 
 void showPage()
 {
-    cPatternEditor& e = editor();
-    hideFillControls();
+    startPage();
     lightPads();
-    for (uint8_t i = 0; i < 8; i++) // as CE's Fill sets them; the name keyboard changes them
-    {
-        display.setControlStyle(e.label[i],
-                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow);
-        display.setControlStyle2(e.label[i], controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
-    }
-
-    uint8_t nextList = 0;
-    for (uint8_t c = 0; c < kColumns; c++)
-    {
-        Column col;
-        describe(kItems[page][c], c, col);
-        const int16_t x = columnX(c);
-        int16_t fy = kListY;
-        int16_t fh = kListH;
-        int16_t fw = static_cast<int16_t>(kColumnWidth * col.width - 3);
-        if (listsPage() && col.rows != nullptr && nextList < 5)
-        {
-            strList& l = lists[nextList];
-            l.linesCount = 13; // as CE's Fill
-            l.length = col.count;
-            l.start = col.at;
-            l.data = const_cast<char**>(col.rows);
-            l.lineWidthMax = static_cast<uint16_t>(kColumnWidth * col.width - 30);
-            l.lineTextLenMax = static_cast<uint16_t>(col.width > 1 ? kNameSize - 1 : 15);
-            const hControl h1 = listControl(nextList++);
-            display.setControlPosition(h1, x, kListY);
-            display.setControlSize(h1, fw, kListH);
-            display.setControlData(h1, &l);
-            display.setControlValue(h1, col.count ? col.at : -1);
-            display.setControlShow(h1);
-            display.refreshControl(h1);
-        }
-        else if (page != pageLibrary) // the frame is on the label: also the Beat page's columns under the preview
-        {
-            fy = kLabelY;
-            fh = kLabelH;
-        }
-        framePlaces[c][0] = static_cast<uint16_t>(x);
-        framePlaces[c][1] = static_cast<uint16_t>(fy);
-        framePlaces[c][2] = static_cast<uint16_t>(fw);
-        framePlaces[c][3] = static_cast<uint16_t>(fh);
-
-        display.setControlText(e.label[c], col.title);
-        if (col.button != nullptr) // its second line is the rest of its name, in the first's font and color
-        {
-            display.setControlStyle2(e.label[c], controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
-            display.setControlText2(e.label[c], col.button);
-            display.setControlValue(e.label[c], col.button[0] ? 1 : 0);
-            display.setControlColors(e.label[c], col.enabled ? display.getTheme().activeButtonLabelsColors
-                                                             : display.getTheme().inactiveButtonLabelsColors);
-        }
-        else
-        {
-            const bool second = col.value != nullptr && col.value[0] != 0;
-            display.setControlText2(e.label[c], second ? fitValue(c, col.value) : "");
-            display.setControlValue(e.label[c], second ? 1 : 0);
-            display.setControlColors(e.label[c], col.grey ? display.getTheme().inactiveLabelsColors
-                                                          : display.getTheme().activeLabelsColors);
-        }
-        display.refreshControl(e.label[c]);
-    }
-    for (uint8_t c = 0; c < kColumns; c++)
-    {
-        e.frameData.places[c] = &framePlaces[c][0];
-    }
-    e.frameData.placesCount = kColumns;
-
-    display.setControlText(e.label[5], "More");
-    display.setControlText2(e.label[5], "");
-    display.setControlText(e.label[6], "Cancel");
-    display.setControlText2(e.label[6], "");
-    display.setControlText(e.label[7], "Fill");
-    display.setControlText2(e.label[7], "");
-    // CE's dots under More, as its Pattern screen's pages have them (showActionButtonPage1Labels)
-    e.labelDataMore.dotIndicator.count = kPages;
-    e.labelDataMore.dotIndicator.current = page;
-    display.setControlData(e.label[5], &e.labelDataMore);
-    display.setAddControlStyle(e.label[5], controlStyleSpecialFx2);
-    display.setControlValue(e.label[5], 1); // More on the first of two lines, over the dots
-    for (uint8_t c = 5; c < 8; c++)
-    {
-        display.setControlColors(e.label[c], c == 5 ? theme().moreButtonColors : theme().activeLabelsColors);
-        display.refreshControl(e.label[c]);
-    }
-
-    if (!heldOpen) // its title is there
-    {
-        e.showActualParamOnBar(true); // CE's own right label
-    }
-    display.setControlText(e.patternPopupTitleLabel, page == pageKit && accentView ? kKitAccentTitle : kPageTitles[page]);
-    display.setControlShow(e.patternPopupLabel);
-    display.setControlShow(e.patternPopupTitleLabel);
-    e.trackerPattern.popupMode |= 1;
-    display.setControlHide(e.patternControl);
-    display.refreshControl(e.patternPopupLabel);
-    display.refreshControl(e.patternPopupTitleLabel);
-    display.refreshControl(e.patternControl);
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-
-    if (viewControl >= 0)
-    {
-        display.setControlShow(viewControl);
-        display.refreshControl(viewControl);
-    }
-    showFrame();
-    display.synchronizeRefresh();
+    // 13 lines as CE's Fill. The frame is on the label of a column with no list, also the Beat page's under the preview
+    showColumns(popup, { .lists = listsPage(),
+                         .listY = kListY,
+                         .listH = kListH,
+                         .lines = 13,
+                         .frameOnLabel = page != pageLibrary });
+    showButtons(popup);
+    showTitle(popup, page == pageKit && accentView ? kKitAccentTitle : kPageTitles[page]);
+    endPage(popup);
 }
 
 // ---- open, Fill and Cancel -----------------------------------------------------------------------
 
-extern const Popup popup; // under finish()
 void finish(bool keep, bool restartScreen);
 void bindButtons();
 
@@ -2663,21 +2467,6 @@ void bindButtons();
 
 constexpr char kSaveKitTitle[] = "TR T0T: Save Kit";
 constexpr char kSaveBeatTitle[] = "TR T0T: Save Beat";
-
-void hidePage()
-{
-    cPatternEditor& e = editor();
-    hideFillControls();
-    const hControl own[4] = { viewControl, e.frameControl, e.patternPopupLabel, e.patternPopupTitleLabel };
-    for (hControl h : own)
-    {
-        if (h >= 0)
-        {
-            display.setControlHide(h);
-            display.refreshControl(h);
-        }
-    }
-}
 
 void endDialog()
 {
@@ -2723,7 +2512,7 @@ void showKeyboard(const char* name)
     cPatternEditor& e = editor();
     dialog = dialogName;
     nameEntered = false;
-    hidePage();
+    hidePage(popup);
     e.keyboardManager.fillName(name);
     e.keyboardManager.activateKeyboard(kNameSize - 1);
     e.showKeyboardNameEdit(dialogKits ? kSaveKitTitle : kSaveBeatTitle, false);
@@ -3198,27 +2987,6 @@ void bindButtons()
     }
 }
 
-void restoreControls()
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 5; i++)
-    {
-        display.setControlSize(listControl(i), kColumnWidth - 3, kListH);
-        display.setControlPosition(listControl(i), columnX(0), kListY);
-    }
-    for (uint16_t i = 0; i < savedPlacesCount && i < 12; i++)
-    {
-        e.frameData.places[i] = savedPlaces[i];
-    }
-    e.frameData.placesCount = savedPlacesCount;
-    e.labelDataMore.dotIndicator.count = savedDots;
-    if (viewControl >= 0)
-    {
-        display.setControlHide(viewControl);
-        display.refreshControl(viewControl);
-    }
-}
-
 void finish(bool keep, bool restartScreen)
 {
     if (!opened)
@@ -3250,18 +3018,12 @@ void finish(bool keep, bool restartScreen)
     s().page = page;
     projectSettingEdited(); // the choices are the project's, Fill or Cancel
 
-    cPatternEditor& e = editor();
-    restoreControls();
-    e.fillState = 0;
-    e.selectedPlace = -1;
-    e.hideFillPopup();
-    e.lightUpPadBoard();          // the pads back to CE's (lightPads)
-    e.showActualParamOnBar(true); // the title bar's right label back to CE's (showPage)
-    display.setControlShow(e.patternControl);
-    if (restartScreen)
-    {
-        e.start(0);
-    }
+    leave(popup, restartScreen);
+}
+
+void describeColumn(uint8_t c, Column& col)
+{
+    describe(kItems[page][c], c, col);
 }
 
 const Popup popup = {
@@ -3270,6 +3032,13 @@ const Popup popup = {
     .opened = &opened,
     .close = close,
     .beforePatternLoad = beforePatternLoad,
+    .pages = kPages,
+    .page = &page,
+    .column = &column,
+    .control = &viewControl,
+    .valueTexts = &valueTexts,
+    .heldOpen = &heldOpen,
+    .describe = describeColumn,
 };
 
 } // namespace
@@ -3288,7 +3057,7 @@ bool isOpen()
 
 void createControl()
 {
-    memset(listsBytes, 0, sizeof(listsBytes));
+    clearLists();
     memset(heldListBytes, 0, sizeof(heldListBytes));
     memset(valueTexts, 0, sizeof(valueTexts));
     // Every time: leaving the Pattern screen deletes all its controls, this one with them
@@ -3304,7 +3073,6 @@ void createControl()
 
 void open()
 {
-    cPatternEditor& e = editor();
     if (!begin(popup))
     {
         return;
@@ -3352,17 +3120,7 @@ void open()
     buildPickRows();
     buildTextRows();
 
-    savedPlacesCount = e.frameData.placesCount;
-    savedDots = static_cast<uint8_t>(e.labelDataMore.dotIndicator.count);
-    for (uint16_t i = 0; i < 12; i++)
-    {
-        savedPlaces[i] = e.frameData.places[i];
-    }
-
-    e.focusOnPattern(); // before fillState 3, which leaves the focus to TR T0T
-    e.fillState = popup.fillState;
-    e.undoRedoButtonReleaseBlocker = 1;
-    e.trackerPattern.popupMode |= 1;
+    enter(popup);
     bindButtons();
 
     writeBeat();

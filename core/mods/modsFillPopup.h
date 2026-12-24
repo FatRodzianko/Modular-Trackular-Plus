@@ -1,7 +1,7 @@
 // Modular-Trackular mods. SPDX-License-Identifier: MIT
 //
 // What Arp Fill (arpfillCe.cpp) and TR T0T (trtotCe.cpp) share on CE's Fill popup: the pattern copy and its
-// guards. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
+// guards, and the popup's frame. Each mod keeps its own pages, settings, writing and flags, and describes itself in a constant Popup.
 // Only one of the two can be open, so there is one copy. Plan: docs/mt/TRTOT_PLAN.md, 2.1 and 18.
 //
 // Main loop only. Nothing here runs in the audio interrupt.
@@ -15,6 +15,8 @@
 
 #include "mods.h"
 
+#include "display.h"
+#include "displayControls.h"
 #include "mtSequencer.h"
 #include "patternEditor/patternEditor.h"
 
@@ -34,6 +36,39 @@ inline cPatternEditor& editor()
     return patternEditor;
 }
 
+// ---- the layout (gPatternEdit.cpp's popup) ------------------------------------------------------
+
+constexpr uint8_t kColumns = 5;
+constexpr uint8_t kPads = 48;
+constexpr size_t kNameRoom = 33; // a library name, 32 characters and the 0: both mods' kNameSize
+constexpr int16_t kColumnWidth = 800 / 8;
+constexpr int16_t kListY = 58;
+constexpr int16_t kListH = 364;
+constexpr int16_t kLabelY = 423;
+constexpr int16_t kLabelH = 55;
+
+constexpr int16_t columnX(uint8_t c)
+{
+    return static_cast<int16_t>(kColumnWidth * c + 1);
+}
+
+// What a column shows: its label's two lines, and a list or a bar above it.
+struct Column
+{
+    const char* title = "";
+    const char* value = "";
+    const char* const* rows = nullptr; // a list
+    uint16_t count = 0;
+    int16_t at = 0;
+    int8_t bar = -1;              // a bar, 0-100
+    const char* button = nullptr; // a button: "", or its label's second line
+    bool enabled = true;
+    bool grey = false;            // shown but fixed
+    uint8_t width = 1;            // columns
+};
+
+using ValueTexts = char[kColumns][24]; // the columns' values, a text each
+
 // What this module needs of a mod: a constant in flash. The flags are the mod's own, by their addresses.
 struct Popup
 {
@@ -42,6 +77,13 @@ struct Popup
     bool* opened;                // and CE's fillState is the one above: the mod's update() closes it if not (lost)
     void (*close)();             // as Cancel, when the screen goes to something else
     void (*beforePatternLoad)(); // as Cancel, and CE's screen again
+    uint8_t pages;
+    const uint8_t* page;
+    const uint8_t* column;       // the one with the red frame
+    const hControl* control;     // the mod's own, over the popup
+    ValueTexts* valueTexts;
+    const bool* heldOpen;        // a held button's list is up
+    void (*describe)(uint8_t c, Column& col); // column c of the page
 };
 
 // ---- the pattern copy --------------------------------------------------------------------------
@@ -66,6 +108,31 @@ bool lost(const Popup& popup);
 
 // The steps a track plays: Variable Track Length's, or the pattern's
 uint8_t trackLength(uint8_t track, uint8_t patternLength);
+
+// ---- the frame ---------------------------------------------------------------------------------
+
+void clearLists();              // createControl(): SDRAM is junk until then
+void enter(const Popup& popup); // open(): CE's own places, dots and focus put away, and its fillState the mod's
+void leave(const Popup& popup, bool restartScreen); // finish(): all of CE's back
+
+// A page: startPage, then showColumns, showButtons, the title and endPage, in that order.
+struct PageLayout
+{
+    bool lists;        // the columns' lists and bars are shown
+    int16_t listY;
+    int16_t listH;
+    uint8_t lines;     // a list's
+    bool frameOnLabel; // for a column with neither
+};
+void startPage();
+void showColumns(const Popup& popup, const PageLayout& layout);
+void showButtons(const Popup& popup); // More and its dots, Cancel, Fill
+void showTitle(const Popup& popup, const char* title); // in place of the pattern
+void endPage(const Popup& popup);
+void hidePage(const Popup& popup); // for the name keyboard
+
+// text cut to a width in pixels
+const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width);
 
 } // namespace fillpopup
 } // namespace mods
