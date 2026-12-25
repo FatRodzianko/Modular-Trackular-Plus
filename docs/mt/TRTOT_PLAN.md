@@ -1115,6 +1115,9 @@ RAM starts zeroed.
 **Builds:** MT, the recorder build, MT without Arp Fill, MT without TR T0T, and plain CE (no mods symbol). Recorder
 build: DTCM free 4,848, SDRAM free 530,164. `test_static_init.py` passes on the four with mods.
 
+**Release tier** (2026-12-24): 107 of 107 passed on the MT, plain CE and recorder images, both mods' tests unchanged and
+`fill popup` included. Not covered: a real card, real timing and real sound; the device steps are for those.
+
 ### 18.1 Device steps (after the release tier; the recorder build)
 
 One project, **"FP1 Fills"** (`make_trtot_test_projects.py`): both mods on, PERC on the parts. In each mod: open, play, a
