@@ -229,6 +229,8 @@ void projectSettingEdited();
 // The pattern a save writes: with Arp Fill's or TR T0T's popup open on it, the copy taken at open,
 // without the preview. Main loop and the autosave's copy.
 void* fillPatternToSave(void* pattern);
+// Another pattern is about to come: the popup that's open closes as Cancel first, and CE's screen comes back
+void fillBeforePatternLoad();
 #endif
 
 // Project file hooks, called from CE's file manager.

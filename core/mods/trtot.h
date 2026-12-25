@@ -325,7 +325,6 @@ void pad(uint8_t pad, uint8_t state); // buttonPress or buttonRelease
 void close();
 void beforePatternLoad();
 void cardChanged();
-void* patternToSave(void* pattern);
 void instrumentKey(uint8_t state);
 void fxKey(uint8_t which, uint8_t state);
 void update(bool cardLent);

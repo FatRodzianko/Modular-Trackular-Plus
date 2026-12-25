@@ -6,8 +6,7 @@
 // Undo revision; Cancel, leaving the screen or a pattern load puts the copy back. Plan: docs/mt/TRTOT_PLAN.md,
 // sections 3, 4, 7, 8 and 9.
 //
-// This is a copy of Arp Fill's popup code (arpfillCe.cpp) with TR T0T's pages (the plan's D1): Arp Fill's
-// files are untouched, and a module shared by both comes later.
+// What it shares with Arp Fill, the pattern copy and its guards among it, is in modsFillPopup.cpp (the plan's D1).
 //
 // Main loop only: CE's button, jog and pad callbacks, the display's control update and mods::update. Nothing
 // here runs in the audio interrupt.
@@ -18,9 +17,7 @@
 
 #include "modsCardGuard.h"
 #include "modsFileIo.h"
-#if MT_HAS_TRACKLEN
-#include "tracklen.h"
-#endif
+#include "modsFillPopup.h"
 
 #include "FT812.h"
 #include "core/interfaceDefs.h"
@@ -57,18 +54,13 @@ namespace trtot
 namespace
 {
 
-using Pattern = Sequencer::strPattern;
-using Step = Sequencer::strPattern::strTrack::strStep;
+using namespace fillpopup;
+static_assert(kNameSize == kNameRoom, "modsFillPopup.h's names are as long");
 
 static_assert(kInstruments == kTotalInstrumentsCount, "trtot.h's instruments are CE's");
 static_assert(kTracks == kAllTracks && kSampleTracks == ::kSampleTracks, "trtot.h's tracks are CE's");
 static_assert(kFirstBeatSliceNote == FIRST_BEAT_SLICE_NOTE && kMaxSlices == MAX_SLICE_NUMBER,
               "trtot.h's slice numbers are CE's");
-
-cPatternEditor& editor()
-{
-    return patternEditor;
-}
 
 // ---- pages and their columns --------------------------------------------------------------------
 
@@ -109,8 +101,6 @@ enum Item : uint8_t
     itLibDelete,
 };
 
-constexpr uint8_t kColumns = 5;
-constexpr uint8_t kPads = 48;
 constexpr Item kItems[kPages][kColumns] = {
     { itBeat, itSpeed, itLayout, itBeatLength, itPreview },
     { itRow, itLength, itVelocity, itFx1, itFx2 },
@@ -129,43 +119,13 @@ bool isSetting(Item item)
     return item != itNone && !isButton(item);
 }
 
-// What a column shows: its label's two lines, and a list above it (Beat and Library pages).
-struct Column
-{
-    const char* title = "";
-    const char* value = "";
-    const char* const* rows = nullptr; // a list
-    uint16_t count = 0;
-    int16_t at = 0;
-    const char* button = nullptr; // a button: "", or its label's second line
-    bool enabled = true;
-    bool grey = false;            // shown but fixed (a Slice row's FX 1)
-    uint8_t width = 1;            // columns
-};
-
-// ---- the layout (gPatternEdit.cpp's popup) ------------------------------------------------------
-
-constexpr int16_t kColumnWidth = 800 / 8;
-constexpr int16_t kListY = 58;
-constexpr int16_t kListH = 364;
-constexpr int16_t kLabelY = 423;
-constexpr int16_t kLabelH = 55;
-
-int16_t columnX(uint8_t c)
-{
-    return kColumnWidth * c + 1;
-}
-
-MT_SDRAM(uint16_t) framePlaces[kColumns][4];
-MT_SDRAM(const uint16_t*) savedPlaces[12];
-uint16_t savedPlacesCount = 0;
-uint8_t savedDots = 0; // CE's pages of buttons, under its More
+// Under finish(): this mod to modsFillPopup.cpp
+extern const Library library;
+extern const Popup popup;
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
 bool opened = false;         // and CE's fillState is 3: update() closes TR T0T if they ever differ
-Pattern* openedOn = nullptr; // the RAM pattern it opened on: the audio interrupt can swap the two
-uint8_t openedNumber = 0;    // and its number
 uint8_t page = pageBeat;
 uint8_t column = 0;          // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;    // the one the user picked, kept past a page where it's a button
@@ -211,8 +171,7 @@ MT_SDRAM(Placement) placement;                   // Plays on, from the last rewr
 // A list while a button is held: CE's instruments for the Kit page's Instrument column or the Instrument key,
 // the row's sounds for its Sound column, CE's FX for the Steps page's FX columns or an FX key. It opens after
 // CE's delay for a step popup.
-constexpr uint8_t kNotHeld = 255;
-constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
+// heldBy, after the screen's buttons and kInstrumentKey
 constexpr uint8_t kFx1Key = 9;
 constexpr uint8_t kFx2Key = 10;
 constexpr uint8_t kRowColumn = 0; // the Steps page's: Solo with Shift
@@ -228,14 +187,11 @@ uint8_t heldPad = 255; // the pad held down, as CE lights it
 bool heldWasOn = false; // the frame was there already: a tap is one value on
 uint32_t heldSince = 0;
 
-// ---- SDRAM: the copy, the lists' rows ------------------------------------------------------------
-
-MT_SDRAM(Pattern) copy;
+// ---- SDRAM: the lists' rows -----------------------------------------------------------------------
 
 // The library's names, read when TR T0T opens
-constexpr uint8_t kLibraryMax = 64;
-MT_SDRAM(char) savedKits[kLibraryMax][kNameSize + 4];
-MT_SDRAM(char) savedBeats[kLibraryMax][kNameSize + 4];
+MT_SDRAM(SavedName) savedKits[kLibraryMax];
+MT_SDRAM(SavedName) savedBeats[kLibraryMax];
 uint8_t savedKitsCount = 0;
 uint8_t savedBeatsCount = 0;
 bool listed = false;
@@ -244,26 +200,11 @@ int16_t pendingBeat = -1; // a saved beat
 bool loadAsked = false;   // by the Library's Load, which shows nothing else once it's read
 bool lentNow = false;     // the card is lent as USB storage: the Library page's buttons are greyed
 
-enum Dialog : uint8_t
-{
-    dialogNone,
-    dialogName,      // CE's name keyboard
-    dialogOverwrite, // "This name already exists."
-    dialogDelete,    // "Do you want to delete file:"
-};
-uint8_t dialog = dialogNone;
+uint8_t dialog = dialogNone; // what's on screen in place of the page
 bool nameEntered = false; // the keyboard's Save was pressed: update() looks for the name on the card
-bool dialogKits = true;   // the kit's or the beat's
-enum Job : uint8_t
-{
-    jobNone,
-    jobSave,
-    jobDelete,
-};
 uint8_t job = jobNone;
 bool jobKits = true;
 MT_SDRAM(char) jobName[kNameSize];
-MT_SDRAM(char) questionText[kNameSize + 3]; // the delete question's name, in quotes: the popup keeps the pointer
 // What a save writes, taken when it's asked for: the card may be busy for a while
 constexpr size_t kJobDataSize = kBeatFileMax > kKitFileSize ? kBeatFileMax : kKitFileSize;
 MT_SDRAM(uint8_t) jobData[kJobDataSize];
@@ -291,14 +232,7 @@ const char* const kLayoutRows[kLayouts] = { "Own tracks", "Fewest" };
 const char* const kLayoutShort[kLayouts] = { "Own", "Fewest" };
 MT_SDRAM(const char*) speedRows[kSpeeds];
 
-MT_SDRAM(char) valueTexts[kColumns][24];
-
-// Fill's lists: strList has default values, so an array of it would get a static constructor, which writes
-// SDRAM before main has set SDRAM up and hangs the unit at boot: raw bytes, zeroed in createControl().
-MT_SDRAM_ALIGNED(strList, uint8_t) listsBytes[sizeof(strList) * 5];
-strList* const lists = reinterpret_cast<strList*>(listsBytes);
-MT_SDRAM_ALIGNED(strList, uint8_t) heldListBytes[sizeof(strList)];
-strList* const heldList = reinterpret_cast<strList*>(heldListBytes);
+MT_SDRAM(ValueTexts) valueTexts;
 
 // The pages with Fill's lists; the Steps and Kit pages are the mod's control, with the frame on the labels
 bool listsPage()
@@ -311,11 +245,6 @@ bool listsPage()
 Settings& s()
 {
     return settings();
-}
-
-uint32_t nowMs()
-{
-    return Tracker::getInstance()->getPlatform()->getTimer()->millis();
 }
 
 // Lengths and steps are always decimal, steps from 1: they're counts and places in a beat, not pattern rows.
@@ -432,25 +361,6 @@ void placeFrame()
     {
         column--;
     }
-}
-
-const char* fitText(char* out, size_t size, const char* text, uint8_t font, int16_t width)
-{
-    size_t n = getMaxTextLengthThatFitSpecificWidth(&fonts[font], text, width);
-    if (n > size - 1)
-    {
-        n = size - 1;
-    }
-    memmove(out, text, n);
-    out[n] = 0;
-    return out;
-}
-
-const char* fitValue(uint8_t c, const char* value)
-{
-    constexpr uint32_t kSecondLine = controlStyleFont2; // as showPage() sets it
-    return fitText(valueTexts[c], sizeof(valueTexts[c]), value, static_cast<uint8_t>(((kSecondLine >> 8) & 15) - 1),
-                   kColumnWidth - 6);
 }
 
 // ---- CE's instruments ---------------------------------------------------------------------------
@@ -751,19 +661,6 @@ bool fxFixed(uint8_t which)
 
 // ---- the region and the writing -----------------------------------------------------------------
 
-uint8_t trackLength(uint8_t track, uint8_t patternLength)
-{
-#if MT_HAS_TRACKLEN
-    if (on(Mod::tracklen))
-    {
-        return static_cast<uint8_t>(
-          tracklen::ownLength(tracklen::stored(mtProject.values.actualPattern, track), patternLength));
-    }
-#endif
-    (void)track;
-    return patternLength;
-}
-
 // The region (7.1): the selection's steps, or the whole pattern, cut per track at its own length; tracks from
 // the cursor's (or the selection's first) on, those the project shows. False if none.
 bool findRegion()
@@ -846,7 +743,7 @@ void clearTrack(void* ctx, uint8_t track)
 void writeStep(void* ctx, uint8_t track, uint8_t step, const Written& w)
 {
     (void)ctx;
-    Step& to = openedOn->track[track].step[regionFirst + step];
+    Step& to = openedPattern()->track[track].step[regionFirst + step];
     to.instrument = static_cast<uint8_t>(w.instrument >= 0 ? w.instrument : 0);
     to.micromove = w.micromove;
     to.volume = w.volume >= 0 ? w.volume : static_cast<int8_t>(Sequencer::STEP_VELO_DEFAULT);
@@ -858,16 +755,11 @@ void writeStep(void* ctx, uint8_t track, uint8_t step, const Written& w)
     hitBits[track][step / 8] = static_cast<uint8_t>(hitBits[track][step / 8] | 1u << (step % 8));
 }
 
-bool onItsPattern()
-{
-    return sequencer.getPatternToUI() == openedOn && mtProject.values.actualPattern == openedNumber;
-}
-
 void restoreTrack(uint8_t t)
 {
     if (region[t] != 0)
     {
-        memcpy(&openedOn->track[t].step[regionFirst], &copy.track[t].step[regionFirst], region[t] * sizeof(Step));
+        memcpy(&openedPattern()->track[t].step[regionFirst], &copy().track[t].step[regionFirst], region[t] * sizeof(Step));
     }
 }
 
@@ -894,7 +786,7 @@ void writeBeat(bool kept = false)
             {
                 if (!(hitBits[t][i / 8] >> (i % 8) & 1))
                 {
-                    clearStepIn(openedOn->track[t].step[regionFirst + i]);
+                    clearStepIn(openedPattern()->track[t].step[regionFirst + i]);
                 }
             }
         }
@@ -924,40 +816,6 @@ void restoreCopy()
 constexpr char kKitsDir[] = "/Mods/TR T0T/Kits";
 constexpr char kBeatsDir[] = "/Mods/TR T0T/Beats";
 
-const char* suffixOf(bool kits)
-{
-    return kits ? ".ttk" : ".ttb";
-}
-
-bool cardFree(bool lent)
-{
-    return !lent && newFileManager.getStatus() == fmIdle && cardFreeOfPatternLoad();
-}
-
-uint8_t listNames(const char* dir, const char* suffix, char (*names)[kNameSize + 4])
-{
-    const size_t n = trtotFiles().list(dir, suffix, &names[0][0], kLibraryMax, kNameSize + 4);
-    uint8_t kept = 0;
-    for (size_t i = 0; i < n; i++)
-    {
-        char* name = names[i];
-        const size_t length = strlen(name);
-        if (length > 4)
-        {
-            name[length - 4] = 0; // the suffix
-        }
-        if (validName(name))
-        {
-            if (kept != i)
-            {
-                memcpy(names[kept], name, kNameSize);
-            }
-            kept++;
-        }
-    }
-    return kept;
-}
-
 void buildPickRows()
 {
     for (uint8_t i = 0; i <= kBeats; i++)
@@ -975,42 +833,6 @@ void buildPickRows()
     }
 }
 
-void libraryPath(char* out, size_t size, bool kits, const char* name, const char* suffix)
-{
-    snprintf(out, size, "%s/%s%s", kits ? kKitsDir : kBeatsDir, name, suffix);
-}
-
-// What a Save cut short (a power cut) leaves: <name>.bak with no <name>.ttk is the old file, put back; a .bak
-// beside its file and any .tmp are removed. names is scratch for the listing.
-void tidyLibrary(bool kits, char (*names)[kNameSize + 4])
-{
-    FileIo& io = trtotFiles();
-    const char* dir = kits ? kKitsDir : kBeatsDir;
-    char from[64];
-    char to[64];
-    size_t n = io.list(dir, ".bak", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        names[i][strlen(names[i]) - 4] = 0;
-        libraryPath(from, sizeof(from), kits, names[i], ".bak");
-        libraryPath(to, sizeof(to), kits, names[i], suffixOf(kits));
-        if (!io.exists(to))
-        {
-            io.rename(from, to);
-        }
-        else
-        {
-            io.remove(from);
-        }
-    }
-    n = io.list(dir, ".tmp", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        snprintf(from, sizeof(from), "%s/%s", dir, names[i]);
-        io.remove(from);
-    }
-}
-
 void showSaved()
 {
     buildPickRows();
@@ -1020,10 +842,8 @@ void showSaved()
 
 void readLibrary()
 {
-    tidyLibrary(true, savedKits);
-    savedKitsCount = listNames(kKitsDir, ".ttk", savedKits);
-    tidyLibrary(false, savedBeats);
-    savedBeatsCount = listNames(kBeatsDir, ".ttb", savedBeats);
+    readNames(library, true);
+    readNames(library, false);
     listed = true;
     pendingKit = -1; // a pick waiting for the card was a place in the list before
     pendingBeat = -1;
@@ -1033,15 +853,10 @@ void readLibrary()
 // A file that can't be read leaves the list until the card is read again
 void dropSaved(bool kits, uint8_t index)
 {
-    char(*names)[kNameSize + 4] = kits ? savedKits : savedBeats;
-    uint8_t& count = kits ? savedKitsCount : savedBeatsCount;
-    if (index >= count)
+    if (dropName(library, kits, index))
     {
-        return;
+        showSaved();
     }
-    memmove(names[index], names[index + 1], static_cast<size_t>(count - index - 1) * sizeof(names[0]));
-    count--;
-    showSaved();
 }
 
 // A saved file into the settings; false if it can't be read. The file is read into jobData's room, so only
@@ -1049,7 +864,7 @@ void dropSaved(bool kits, uint8_t index)
 bool readSaved(bool kits, uint8_t index)
 {
     char path[64];
-    libraryPath(path, sizeof(path), kits, kits ? savedKits[index] : savedBeats[index], suffixOf(kits));
+    libraryPath(path, sizeof(path), library, kits, kits ? savedKits[index] : savedBeats[index], kits ? ".ttk" : ".ttb");
     const size_t n = trtotFiles().read(path, jobData, kJobDataSize);
     if (kits ? !decodeKit(jobData, n, s()) : !decodeBeat(jobData, n, s()))
     {
@@ -1073,63 +888,9 @@ size_t encodeFile(bool kits, uint8_t* data)
     return kits ? encodeKit(s(), data) : encodeBeat(s(), data);
 }
 
-// Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak first and
-// goes last, so a power cut leaves the old file or the new one (tidyLibrary).
-bool saveFile(bool kits, const char* name)
-{
-    FileIo& io = trtotFiles();
-    io.makeDir("/Mods");
-    io.makeDir("/Mods/TR T0T");
-    io.makeDir(kits ? kKitsDir : kBeatsDir);
-    char tmp[64];
-    char file[64];
-    char bak[64];
-    libraryPath(tmp, sizeof(tmp), kits, name, ".tmp");
-    libraryPath(file, sizeof(file), kits, name, suffixOf(kits));
-    libraryPath(bak, sizeof(bak), kits, name, ".bak");
-    if (!io.write(tmp, jobData, jobDataSize))
-    {
-        io.remove(tmp);
-        return false;
-    }
-    const bool replacing = io.exists(file);
-    if (replacing)
-    {
-        io.remove(bak);
-        if (!io.rename(file, bak))
-        {
-            io.remove(tmp);
-            return false;
-        }
-    }
-    if (!io.rename(tmp, file))
-    {
-        if (replacing)
-        {
-            io.rename(bak, file);
-        }
-        io.remove(tmp);
-        return false;
-    }
-    if (replacing)
-    {
-        io.remove(bak);
-    }
-    return true;
-}
-
 int savedIndex(bool kits)
 {
-    const char* name = kits ? s().kitName : s().beatName;
-    const uint8_t count = kits ? savedKitsCount : savedBeatsCount;
-    for (uint8_t i = 0; i < count && name[0]; i++)
-    {
-        if (strcmp(kits ? savedKits[i] : savedBeats[i], name) == 0)
-        {
-            return i;
-        }
-    }
-    return -1;
+    return fillpopup::savedIndex(library, kits, kits ? s().kitName : s().beatName);
 }
 
 // ---- what a column shows, and its edits ---------------------------------------------------------
@@ -2405,48 +2166,6 @@ class cTrTotView : public cDisplayControl
 
 // ---- the page on Fill's controls -----------------------------------------------------------------
 
-hControl listControl(uint8_t i)
-{
-    cPatternEditor& e = editor();
-    const hControl all[5] = { e.param3PopupListControl, e.param1PopupListControl, e.param2PopupListControl,
-                              e.intstrumentsFromPopupListControl, e.intstrumentsToPopupListControl };
-    return all[i];
-}
-
-hControl barControl(uint8_t i)
-{
-    cPatternEditor& e = editor();
-    const hControl all[3] = { e.val1PopupBar, e.val2PopupBar, e.val3PopupBar };
-    return all[i];
-}
-
-void hideFillControls()
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 5; i++)
-    {
-        display.setControlHide(listControl(i));
-        display.refreshControl(listControl(i));
-    }
-    for (uint8_t i = 0; i < 3; i++)
-    {
-        display.setControlHide(barControl(i));
-        display.refreshControl(barControl(i));
-    }
-    display.setControlHide(e.valCancelEmptyPopupBar);
-    display.setControlHide(e.valFillEmptyPopupBar);
-    display.refreshControl(e.valCancelEmptyPopupBar);
-    display.refreshControl(e.valFillEmptyPopupBar);
-}
-
-void showFrame()
-{
-    cPatternEditor& e = editor();
-    display.setControlValue(e.frameControl, column);
-    display.setControlShow(e.frameControl);
-    display.refreshControl(e.frameControl);
-}
-
 void lightPad(int pad)
 {
     if (pad >= 0 && pad < kPads)
@@ -2571,117 +2290,17 @@ void lightPads()
 
 void showPage()
 {
-    cPatternEditor& e = editor();
-    hideFillControls();
+    startPage();
     lightPads();
-    for (uint8_t i = 0; i < 8; i++) // as CE's Fill sets them; the name keyboard changes them
-    {
-        display.setControlStyle(e.label[i],
-                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow);
-        display.setControlStyle2(e.label[i], controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
-    }
-
-    uint8_t nextList = 0;
-    for (uint8_t c = 0; c < kColumns; c++)
-    {
-        Column col;
-        describe(kItems[page][c], c, col);
-        const int16_t x = columnX(c);
-        int16_t fy = kListY;
-        int16_t fh = kListH;
-        int16_t fw = static_cast<int16_t>(kColumnWidth * col.width - 3);
-        if (listsPage() && col.rows != nullptr && nextList < 5)
-        {
-            strList& l = lists[nextList];
-            l.linesCount = 13; // as CE's Fill
-            l.length = col.count;
-            l.start = col.at;
-            l.data = const_cast<char**>(col.rows);
-            l.lineWidthMax = static_cast<uint16_t>(kColumnWidth * col.width - 30);
-            l.lineTextLenMax = static_cast<uint16_t>(col.width > 1 ? kNameSize - 1 : 15);
-            const hControl h1 = listControl(nextList++);
-            display.setControlPosition(h1, x, kListY);
-            display.setControlSize(h1, fw, kListH);
-            display.setControlData(h1, &l);
-            display.setControlValue(h1, col.count ? col.at : -1);
-            display.setControlShow(h1);
-            display.refreshControl(h1);
-        }
-        else if (page != pageLibrary) // the frame is on the label: also the Beat page's columns under the preview
-        {
-            fy = kLabelY;
-            fh = kLabelH;
-        }
-        framePlaces[c][0] = static_cast<uint16_t>(x);
-        framePlaces[c][1] = static_cast<uint16_t>(fy);
-        framePlaces[c][2] = static_cast<uint16_t>(fw);
-        framePlaces[c][3] = static_cast<uint16_t>(fh);
-
-        display.setControlText(e.label[c], col.title);
-        if (col.button != nullptr) // its second line is the rest of its name, in the first's font and color
-        {
-            display.setControlStyle2(e.label[c], controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
-            display.setControlText2(e.label[c], col.button);
-            display.setControlValue(e.label[c], col.button[0] ? 1 : 0);
-            display.setControlColors(e.label[c], col.enabled ? display.getTheme().activeButtonLabelsColors
-                                                             : display.getTheme().inactiveButtonLabelsColors);
-        }
-        else
-        {
-            const bool second = col.value != nullptr && col.value[0] != 0;
-            display.setControlText2(e.label[c], second ? fitValue(c, col.value) : "");
-            display.setControlValue(e.label[c], second ? 1 : 0);
-            display.setControlColors(e.label[c], col.grey ? display.getTheme().inactiveLabelsColors
-                                                          : display.getTheme().activeLabelsColors);
-        }
-        display.refreshControl(e.label[c]);
-    }
-    for (uint8_t c = 0; c < kColumns; c++)
-    {
-        e.frameData.places[c] = &framePlaces[c][0];
-    }
-    e.frameData.placesCount = kColumns;
-
-    display.setControlText(e.label[5], "More");
-    display.setControlText2(e.label[5], "");
-    display.setControlText(e.label[6], "Cancel");
-    display.setControlText2(e.label[6], "");
-    display.setControlText(e.label[7], "Fill");
-    display.setControlText2(e.label[7], "");
-    // CE's dots under More, as its Pattern screen's pages have them (showActionButtonPage1Labels)
-    e.labelDataMore.dotIndicator.count = kPages;
-    e.labelDataMore.dotIndicator.current = page;
-    display.setControlData(e.label[5], &e.labelDataMore);
-    display.setAddControlStyle(e.label[5], controlStyleSpecialFx2);
-    display.setControlValue(e.label[5], 1); // More on the first of two lines, over the dots
-    for (uint8_t c = 5; c < 8; c++)
-    {
-        display.setControlColors(e.label[c], c == 5 ? theme().moreButtonColors : theme().activeLabelsColors);
-        display.refreshControl(e.label[c]);
-    }
-
-    if (!heldOpen) // its title is there
-    {
-        e.showActualParamOnBar(true); // CE's own right label
-    }
-    display.setControlText(e.patternPopupTitleLabel, page == pageKit && accentView ? kKitAccentTitle : kPageTitles[page]);
-    display.setControlShow(e.patternPopupLabel);
-    display.setControlShow(e.patternPopupTitleLabel);
-    e.trackerPattern.popupMode |= 1;
-    display.setControlHide(e.patternControl);
-    display.refreshControl(e.patternPopupLabel);
-    display.refreshControl(e.patternPopupTitleLabel);
-    display.refreshControl(e.patternControl);
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-
-    if (viewControl >= 0)
-    {
-        display.setControlShow(viewControl);
-        display.refreshControl(viewControl);
-    }
-    showFrame();
-    display.synchronizeRefresh();
+    // 13 lines as CE's Fill. The frame is on the label of a column with no list, also the Beat page's under the preview
+    showColumns(popup, { .lists = listsPage(),
+                         .listY = kListY,
+                         .listH = kListH,
+                         .lines = 13,
+                         .frameOnLabel = page != pageLibrary });
+    showButtons(popup);
+    showTitle(popup, page == pageKit && accentView ? kKitAccentTitle : kPageTitles[page]);
+    endPage(popup);
 }
 
 // ---- open, Fill and Cancel -----------------------------------------------------------------------
@@ -2689,193 +2308,17 @@ void showPage()
 void finish(bool keep, bool restartScreen);
 void bindButtons();
 
-// ---- Save and Delete: CE's name keyboard and confirm popup ------------------------------------
+// ---- Save and Delete: the card work ------------------------------------------------------------
 
-constexpr char kSaveKitTitle[] = "TR T0T: Save Kit";
-constexpr char kSaveBeatTitle[] = "TR T0T: Save Beat";
-
-void hidePage()
-{
-    cPatternEditor& e = editor();
-    hideFillControls();
-    const hControl own[4] = { viewControl, e.frameControl, e.patternPopupLabel, e.patternPopupTitleLabel };
-    for (hControl h : own)
-    {
-        if (h >= 0)
-        {
-            display.setControlHide(h);
-            display.refreshControl(h);
-        }
-    }
-}
-
-void endDialog()
-{
-    cPatternEditor& e = editor();
-    if (e.keyboardManager.getState())
-    {
-        e.keyboardManager.deactivateKeyboard();
-    }
-    if (dialog == dialogOverwrite || dialog == dialogDelete)
-    {
-        mtPopups.hideInfoPopup();
-    }
-    dialog = dialogNone;
-    nameEntered = false;
-    e.showTitleBar();
-}
-
-void keyEnter() { editor().keyboardManager.confirmKey(); }
-void nameCancel();
-void nameConfirm();
-void confirmNo();
-void confirmYes();
-
-void bindDialog()
-{
-    cPatternEditor& e = editor();
-    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
-    if (dialog == dialogName)
-    {
-        e.ip->setButtonObj(interfaceButton0, buttonPress, keyEnter);
-        e.ip->setButtonObj(interfaceButton6, buttonPress, nameCancel);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, nameConfirm);
-    }
-    else
-    {
-        e.ip->setButtonObj(interfaceButton6, buttonPress, confirmNo);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, confirmYes);
-    }
-}
-
-void showKeyboard(const char* name)
-{
-    cPatternEditor& e = editor();
-    dialog = dialogName;
-    nameEntered = false;
-    hidePage();
-    e.keyboardManager.fillName(name);
-    e.keyboardManager.activateKeyboard(kNameSize - 1);
-    e.showKeyboardNameEdit(dialogKits ? kSaveKitTitle : kSaveBeatTitle, false);
-    bindDialog();
-}
-
-// CE's confirm: the popup and two buttons, lit where CE lights them (showDeleteModLastWindow)
-void showConfirm(const char* text1, const char* text2, const char* no, const char* yes, bool lit)
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 8; i++)
-    {
-        display.setControlText(e.label[i], i == 6 ? no : i == 7 ? yes : "");
-        display.setControlText2(e.label[i], "");
-        display.setControlValue(e.label[i], 0);
-        display.setRemoveControlStyle(e.label[i], controlStyleSpecialFx2); // More's dots
-        if (lit && i >= 6)
-        {
-            display.setControlColors(e.label[i], theme().highlightedButtonLabelsColors);
-            display.setAddControlStyle(e.label[i], controlStyleBackground);
-        }
-        display.refreshControl(e.label[i]);
-    }
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-    mtPopups.showInfoPopup(text1, text2);
-    bindDialog();
-    display.synchronizeRefresh();
-}
-
-void backToPage()
-{
-    endDialog();
-    bindButtons();
-    redrawPending = true;
-}
-
-void startSave()
-{
-    dialogKits = !libraryBeats;
-    const uint8_t count = dialogKits ? savedKitsCount : savedBeatsCount;
-    const uint8_t at = dialogKits ? libraryKit : libraryBeat;
-    showKeyboard(count ? (dialogKits ? savedKits[at] : savedBeats[at]) : "");
-}
-
-void queueJob(uint8_t what, bool kits, const char* name)
+void queueJob(uint8_t what, bool kits) // on jobName
 {
     job = what;
     jobKits = kits;
-    if (name != jobName) // the dialogs have it there already
-    {
-        snprintf(jobName, kNameSize, "%s", name);
-    }
     if (what == jobSave)
     {
         jobDataSize = static_cast<uint16_t>(encodeFile(kits, jobData));
         jobEdits = edits;
     }
-}
-
-void nameCancel()
-{
-    backToPage();
-}
-
-void nameConfirm()
-{
-    nameEntered = true;
-}
-
-// The keyboard's Save, in update() once the card is free: it asks first if the card has the name. The card is
-// asked, not the list: FatFs takes "verse" for "Verse", and the list stops at 64 names.
-void checkName()
-{
-    nameEntered = false;
-    cPatternEditor& e = editor();
-    const char* name = e.keyboardManager.getName();
-    if (!validName(name))
-    {
-        return; // nothing to save under: the keyboard stays
-    }
-    snprintf(jobName, kNameSize, "%s", name);
-    char path[64];
-    libraryPath(path, sizeof(path), dialogKits, jobName, suffixOf(dialogKits));
-    if (trtotFiles().exists(path))
-    {
-        e.keyboardManager.deactivateKeyboard();
-        dialog = dialogOverwrite;
-        showConfirm("This name already exists.", "Do you want to overwrite it?", "No", "Yes", false);
-        return;
-    }
-    queueJob(jobSave, dialogKits, jobName);
-    backToPage();
-}
-
-void askDelete()
-{
-    dialogKits = !libraryBeats;
-    const uint8_t at = dialogKits ? libraryKit : libraryBeat;
-    snprintf(jobName, kNameSize, "%s", dialogKits ? savedKits[at] : savedBeats[at]);
-    dialog = dialogDelete;
-    snprintf(questionText, sizeof(questionText), "\"%s\"?", jobName);
-    showConfirm("Do you want to delete file:", questionText, "Cancel", "Delete", true);
-}
-
-void confirmNo()
-{
-    if (dialog == dialogOverwrite)
-    {
-        mtPopups.hideInfoPopup();
-        char name[kNameSize];
-        snprintf(name, sizeof(name), "%s", jobName);
-        showKeyboard(name); // back to the name, to change it
-        return;
-    }
-    backToPage();
-}
-
-void confirmYes()
-{
-    queueJob(dialog == dialogDelete ? jobDelete : jobSave, dialogKits, jobName);
-    backToPage();
 }
 
 // The card work, in update() once the card is free: Save or Delete, then the lists read again.
@@ -2885,13 +2328,11 @@ void runJob()
     bool done = false;
     if (job == jobSave)
     {
-        done = saveFile(kits, jobName);
+        done = saveFile(library, kits, jobData, jobDataSize);
     }
     else
     {
-        char path[64];
-        libraryPath(path, sizeof(path), kits, jobName, suffixOf(kits));
-        trtotFiles().remove(path);
+        removeFile(library, kits);
         done = true;
     }
     const uint8_t what = job;
@@ -2985,22 +2426,6 @@ void hearKit()
 
 // ---- the held lists ----------------------------------------------------------------------------
 
-void dropHeld()
-{
-    heldBy = kNotHeld;
-    if (!heldOpen)
-    {
-        return;
-    }
-    heldOpen = false;
-    mtPopups.hideHeldList();
-    if (mtConfig.general.patternInfo == 0)
-    {
-        songTimer.show(); // as cancelPopups()
-    }
-    redrawPending = true;
-}
-
 int16_t heldRow()
 {
     const Row& kit = s().row[kitRow()];
@@ -3060,23 +2485,13 @@ void openHeld()
         heldList->length = 1 + kRows;
         heldList->data = const_cast<char**>(kitRows);
     }
-    heldOpen = true;
-    heldList->start = heldRow();
-    heldList->lineWidthMax = 800 / 4 - 30;
-    heldList->lineTextLenMax = 21;
-    songTimer.hide();
-    editor().hideActualParamOnBar();
-    mtPopups.showHeldList(title, heldList);
-    redrawPending = true; // without what's under it
+    showHeld(popup, title, heldRow());
 }
 
 void pressHeld(uint8_t by, uint8_t c, bool wasOn)
 {
     pickColumn(c);
-    heldBy = by;
-    heldWasOn = wasOn;
-    heldSince = nowMs();
-    redrawPending = true;
+    startHeld(popup, by, wasOn);
 }
 
 void releaseHeld(uint8_t by)
@@ -3086,7 +2501,7 @@ void releaseHeld(uint8_t by)
         return;
     }
     const bool tapped = !heldOpen && heldWasOn;
-    dropHeld();
+    dropHeld(popup);
     if (tapped && changeByButton(kItems[page][column], column)) // a tap: one value on
     {
         rewritePending = true;
@@ -3161,8 +2576,8 @@ void buttonPressed(uint8_t button)
             }
             switch (item)
             {
-                case itSave: startSave(); return;
-                case itLibDelete: askDelete(); return;
+                case itSave: startSave(popup); return;
+                case itLibDelete: askDelete(popup); return;
                 case itLoad:
                     if (libraryBeats)
                     {
@@ -3228,27 +2643,6 @@ void bindButtons()
     }
 }
 
-void restoreControls()
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 5; i++)
-    {
-        display.setControlSize(listControl(i), kColumnWidth - 3, kListH);
-        display.setControlPosition(listControl(i), columnX(0), kListY);
-    }
-    for (uint16_t i = 0; i < savedPlacesCount && i < 12; i++)
-    {
-        e.frameData.places[i] = savedPlaces[i];
-    }
-    e.frameData.placesCount = savedPlacesCount;
-    e.labelDataMore.dotIndicator.count = savedDots;
-    if (viewControl >= 0)
-    {
-        display.setControlHide(viewControl);
-        display.refreshControl(viewControl);
-    }
-}
-
 void finish(bool keep, bool restartScreen)
 {
     if (!opened)
@@ -3257,17 +2651,17 @@ void finish(bool keep, bool restartScreen)
     }
     const bool here = onItsPattern(); // if not, its pattern is gone from the screen: only Cancel's part
     keep = keep && here;
-    dropHeld();
+    dropHeld(popup);
     if (dialog != dialogNone)
     {
-        endDialog();
+        endDialog(popup);
     }
     sequencer.previewNoteOff();
     hear = hearNone;
     heldPad = 255;
     soloRows = 0;
     restoreCopy();
-    opened = false; // after the copy is back, so a save (patternToSave) never has the preview
+    release(popup); // after the copy is back, so a save (fillPatternToSave) never has the preview
     if (keep)
     {
         newFileManager.storePatternUndoRevision();
@@ -3280,19 +2674,52 @@ void finish(bool keep, bool restartScreen)
     s().page = page;
     projectSettingEdited(); // the choices are the project's, Fill or Cancel
 
-    cPatternEditor& e = editor();
-    restoreControls();
-    e.fillState = 0;
-    e.selectedPlace = -1;
-    e.hideFillPopup();
-    e.lightUpPadBoard();          // the pads back to CE's (lightPads)
-    e.showActualParamOnBar(true); // the title bar's right label back to CE's (showPage)
-    display.setControlShow(e.patternControl);
-    if (restartScreen)
-    {
-        e.start(0);
-    }
+    leave(popup, restartScreen);
 }
+
+void describeColumn(uint8_t c, Column& col)
+{
+    describe(kItems[page][c], c, col);
+}
+
+const Library library = {
+    .root = "/Mods/TR T0T",
+    .dirs = { kKitsDir, kBeatsDir },
+    .suffixes = { ".ttk", ".ttb" },
+    .saveTitles = { "TR T0T: Save Kit", "TR T0T: Save Beat" },
+    .names = { savedKits, savedBeats },
+    .counts = { &savedKitsCount, &savedBeatsCount },
+    .picks = { &libraryKit, &libraryBeat },
+    .second = &libraryBeats,
+    .jobName = jobName,
+    .files = trtotFiles,
+    .validName = validName,
+};
+
+const Popup popup = {
+    .mod = Mod::trtot,
+    .fillState = 3,
+    .opened = &opened,
+    .close = close,
+    .beforePatternLoad = beforePatternLoad,
+    .pages = kPages,
+    .page = &page,
+    .column = &column,
+    .control = &viewControl,
+    .valueTexts = &valueTexts,
+    .heldOpen = &heldOpen,
+    .describe = describeColumn,
+    .heldBy = &heldBy,
+    .heldWasOn = &heldWasOn,
+    .heldSince = &heldSince,
+    .redrawPending = &redrawPending,
+    .library = &library,
+    .dialog = &dialog,
+    .nameEntered = &nameEntered,
+    .beforeDialog = nullptr,
+    .bindButtons = bindButtons,
+    .queueJob = queueJob,
+};
 
 } // namespace
 
@@ -3310,8 +2737,7 @@ bool isOpen()
 
 void createControl()
 {
-    memset(listsBytes, 0, sizeof(listsBytes));
-    memset(heldListBytes, 0, sizeof(heldListBytes));
+    clearLists();
     memset(valueTexts, 0, sizeof(valueTexts));
     // Every time: leaving the Pattern screen deletes all its controls, this one with them
     // (Interface::deactivateModule -> cDisplay::destroyModulesControls), and the slot goes to another control.
@@ -3326,28 +2752,15 @@ void createControl()
 
 void open()
 {
-    cPatternEditor& e = editor();
-    // a step popup's end gives the screen back to CE (cancelPopups), so not while one is up
-    if (opened || e.fillState != 0 || !on(Mod::trtot) || mtPopups.getStepPopupState() != stepPopupNone)
+    if (!begin(popup))
     {
         return;
     }
-    // Left while it plays, performance mode keeps other patterns' tracks in this one until it ends: a fill
-    // would mark the mix as changed, and CE would save it as the pattern (as Arp Fill).
-    if (sequencer.isPerformancePatternChanged())
-    {
-        return;
-    }
-    DISABLE_GLOBAL_INTERRUPTS(); // the two together: the interrupt changes both on a pattern switch
-    openedOn = sequencer.getPatternToUI();
-    openedNumber = mtProject.values.actualPattern;
-    ENABLE_GLOBAL_INTERRUPTS();
-    memcpy(&copy, openedOn, sizeof(Pattern));
     if (!findRegion())
     {
         return;
     }
-    opened = true;
+    hold(popup);
     wroteAny = false;
     writtenTracks = 0;
     leftOutHits = 0;
@@ -3386,17 +2799,7 @@ void open()
     buildPickRows();
     buildTextRows();
 
-    savedPlacesCount = e.frameData.placesCount;
-    savedDots = static_cast<uint8_t>(e.labelDataMore.dotIndicator.count);
-    for (uint16_t i = 0; i < 12; i++)
-    {
-        savedPlaces[i] = e.frameData.places[i];
-    }
-
-    e.focusOnPattern(); // before fillState 3, which leaves the focus to TR T0T
-    e.fillState = 3;
-    e.undoRedoButtonReleaseBlocker = 1;
-    e.trackerPattern.popupMode |= 1;
+    enter(popup);
     bindButtons();
 
     writeBeat();
@@ -3665,16 +3068,9 @@ void cardChanged()
     listed = false;
 }
 
-void* patternToSave(void* pattern)
-{
-    return opened && pattern == openedOn ? &copy : pattern;
-}
-
 void update(bool cardLent)
 {
-    // Its pattern gone (onItsPattern), or CE's screen no longer TR T0T's: close as Cancel. Open behind another
-    // screen it would draw over CE's and stop open() until power-off (Arp Fill's diag13 device run).
-    if (opened && (!onItsPattern() || editor().fillState != 3))
+    if (lost(popup))
     {
         finish(false, true);
     }
@@ -3686,7 +3082,7 @@ void update(bool cardLent)
     }
     if (nameEntered && job == jobNone && cardFree(cardLent))
     {
-        checkName();
+        checkName(popup);
     }
     if (job != jobNone && cardFree(cardLent))
     {
@@ -3701,7 +3097,7 @@ void update(bool cardLent)
     {
         return; // the keyboard or a confirm is on screen; the page is drawn when it closes
     }
-    if (heldBy != kNotHeld && !heldOpen && nowMs() - heldSince > cPatternEditor::kStepPopupShowDelay)
+    if (heldLongEnough(popup))
     {
         openHeld();
     }
@@ -3709,7 +3105,7 @@ void update(bool cardLent)
     {
         if (!listed)
         {
-            dropHeld(); // its rows can change
+            dropHeld(popup); // its rows can change
             readLibrary();
             redrawPending = true;
         }
@@ -3741,7 +3137,7 @@ void update(bool cardLent)
                 else
                 {
                     mtPopups.show(0, "Load failed");
-                    dropHeld(); // a row goes
+                    dropHeld(popup); // a row goes
                     dropSaved(kits, static_cast<uint8_t>(index));
                 }
             }
