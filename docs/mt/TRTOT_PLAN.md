@@ -1,7 +1,8 @@
 # TR T0T: plan
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
-Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`. The user answered decisions D1-D9 and asked for accents
+Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
+Arp Fill followed in `modular-1.5` (section 18). The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -1125,3 +1126,10 @@ One project, **"FP1 Fills"** (`make_trtot_test_projects.py`): both mods on, PERC
 held list, a save and a delete on the card, Cancel; in TR T0T also leaving for the Song screen, Fill and Undo. Every
 press was walked in the emulator first, on `trtot-1.0` and on this change, with the same 26 screens. From Kit, More
 reaches the Beat page with the frame on Layout, so Beat's button comes first.
+
+### 18.2 The FP1 run (2026-12-25)
+
+The recorder image of 2026-12-23, this section's firmware source: every step passed. From `/mfx_log.txt`: 5 plays, slowest
+audio block 26 %, none over time, longest main-loop gap 12 ms, max stack 7,977, free heap 58,164 at the lowest, no unforced
+FIFO error. Not run on the unit: one popup taking over from the other (only the emulator can bring it about), a
+card slow enough to matter, and the build without the recorder.
