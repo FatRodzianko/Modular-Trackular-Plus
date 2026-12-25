@@ -1099,8 +1099,9 @@ image without that line it fails.
 `startRequestedPatternLoad`) are one call, `mods::fillBeforePatternLoad`, in place of one for each mod.
 
 **One difference kept:** Arp Fill lets its held pads go before the keyboard or a question
-(`Popup::beforeDialog`); TR T0T doesn't. From reading only, not seen in a run: on TR T0T's Library page, a pad held
-while Save is pressed and let go on the keyboard probably stays lit after Cancel, until another pad is pressed.
+(`Popup::beforeDialog`); TR T0T doesn't. So on TR T0T's Library page a pad held while Save is pressed, and let go on the
+keyboard, stays lit after Cancel until another pad is pressed or the popup closes. Seen in the emulator on this change
+and on `trtot-1.0` alike (2026-12-24). Only the light: a pad's sound held from the Kit page ends as it should.
 
 **Memory** (`mem_budget.py`, MT build, against `trtot-1.0`): SDRAM 16,704 B given back (free 516,116 to 532,820),
 DTCM free 4,976 to 4,984 (floor 4,096), flash 5.6 KB given back, ITCM and OCRAM the same.
