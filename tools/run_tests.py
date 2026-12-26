@@ -142,7 +142,8 @@ def jobs_for(args, projects):
         Job("legato", e / "test_legato.py", mods, ref, inputs=both),
         Job("legato sound", e / "test_legato_sound.py", mods, inputs=[mods, ROOT / "build" / "Synths"]),
         # Gate Length on a note that starts late (m, Micro-move FX, a MIDI instrument's Offset)
-        Job("gate delay", e / "test_gate_delay.py", mods, ref, "--parts", "lengths,neighbours,other", inputs=both),
+        Job("gate delay", e / "test_gate_delay.py", mods, ref, "--parts", "lengths,neighbours,late,other", "--seeds", "8",
+            inputs=both),
         Job("gate delay arpfill", e / "test_gate_delay.py", mods, ref, "--parts", "arpfill", inputs=both),
         Job("visualizer", e / "test_visualizer.py", mods, ref, inputs=both),
         Job("resample", e / "test_resample.py", mods, ref, inputs=both),

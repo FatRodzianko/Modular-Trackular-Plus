@@ -485,9 +485,17 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
 
     int16_t randomisedValue = -1;
     int16_t gateLength = -1;
+    bool lateWaits = false; // MT: a note of the step before is still to start: m 99 and 100, or m with an Offset
+    bool playLate = false;  // MT: it starts now, as this step needs its place
 
     if (playerRow.uStep == 1)
     {
+        // MT: its time went by while the track was muted: left, it kept every note on time from playing
+        if (playerRow.micromove.isArmed && playerRow.micromove.timer > playerRow.micromove.offsetValue)
+        {
+            playerRow.micromove.reset();
+        }
+        lateWaits = playerRow.micromove.isArmed;
 
         if (stepToSend.fx[0].type == fx.FX_TYPE_RANDOM_VALUE)
         {
@@ -895,7 +903,21 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
             }
         }
 
-        if (!playerRow.cancelStep)
+        // MT: this step's own delay (or an OFF FX) took the late note's place: it starts now, not never,
+        // unless this step's note starts now too
+        if (lateWaits && playerRow.micromove.timer == 0)
+        {
+            lateWaits = false;
+            playLate = playerRow.micromove.isActive || stepToSend.note == STEP_NOTE_EMPTY;
+        }
+
+        if (playLate)
+        {
+            const strPlayer::strPlayerTrack::strSendStep late = playerRow.micromove.stepToMove;
+            playerRow.micromove.arm(playerRow.stepToSend);
+            playerRow.stepToSend = late;
+        }
+        else if (!playerRow.cancelStep)
         {
             playerRow.micromove.arm(playerRow.stepToSend);
         }
@@ -908,21 +930,30 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     if (stepToSend.note != STEP_NOTE_EMPTY)
     {
         // !micromove
-        if (!playerRow.micromove.isActive && playerRow.uStep == 1 && !playerRow.cancelStep)
+        // MT: a late note doesn't stop this one. Due now, it gives way; due later in this step, it still plays
+        if ((!playerRow.micromove.isActive || lateWaits) && playerRow.uStep == 1 && !playerRow.cancelStep &&
+            !playLate)
         {
             startStep = 1;
-            playerRow.micromove.reset();
+            if (!lateWaits || playerRow.micromove.timer >= playerRow.micromove.offsetValue)
+            {
+                playerRow.micromove.reset();
+            }
         }
     }
     // micromove
-    if (playerRow.micromove.isMicromoveReady())
+    if (playLate || playerRow.micromove.isMicromoveReady())
     {
-        playerRow.micromove.reset();
         startStep = 1;
-        playerRow.stepToSend = playerRow.micromove.stepToMove;
+        if (!playLate)
+        {
+            playerRow.micromove.reset();
+            playerRow.stepToSend = playerRow.micromove.stepToMove;
+        }
 
         // MT: a delayed step starts after uStep 1, where its Gate Length was read: read its own again.
-        // At m 99 and up it starts on the next step's uStep 1, with that step's Gate Length in gateLength
+        // At m 99 and up it starts on the next step's uStep 1, with that step's Gate Length and Rnd FX value here
+        randomisedValue = -1;
         gateLength = -1;
         for (int8_t fxIndex = 1; fxIndex >= 0; fxIndex--)
         {
@@ -1523,6 +1554,7 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
     for (int trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
         player.track[trackIdx].uStep = 1;
+        player.track[trackIdx].micromove.reset(); // MT: a note left waiting took the first note's place
         player.track[trackIdx].actual_pos = fromPos;
         player.track[trackIdx].actual_pos_absolute = fromPos;
 
@@ -1558,6 +1590,7 @@ void Sequencer::playSelection(bool looped) // potrzebuje aktualnego zaznaczenia
     for (uint8_t trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
         player.track[trackIdx].uStep = 1;
+        player.track[trackIdx].micromove.reset(); // MT: a note left waiting took the first note's place
         player.track[trackIdx].actual_pos = player.loopSelection.firstStep;
         player.track[trackIdx].actual_pos_absolute = player.loopSelection.firstStep;
         player.track[trackIdx].isActive = 0;
@@ -1894,6 +1927,7 @@ void Sequencer::stop(StopContext context)
         player.track[a].uStep = 0;
 
         player.track[a].roll.isOn = 0;
+        player.track[a].micromove.reset(); // MT: a delayed note still to start goes with the take
         player.track[a].isActive = 1;
 
         player.track[a].stepSent.note = STEP_NOTE_EMPTY;
