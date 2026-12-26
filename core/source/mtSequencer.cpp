@@ -920,6 +920,17 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
         playerRow.micromove.reset();
         startStep = 1;
         playerRow.stepToSend = playerRow.micromove.stepToMove;
+
+        // MT: a delayed step starts after uStep 1, where its Gate Length was read: read its own again.
+        // At m 99 and up it starts on the next step's uStep 1, with that step's Gate Length in gateLength
+        gateLength = -1;
+        for (int8_t fxIndex = 1; fxIndex >= 0; fxIndex--)
+        {
+            if (stepToSend.fx[fxIndex].type == fx.FX_TYPE_GATE_LENGTH)
+            {
+                gateLength = mapClamped<int>(stepToSend.fx[fxIndex].value, 0, 100, 0, 47);
+            }
+        }
     }
 
     // **************************
@@ -1087,8 +1098,12 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
         playerRow.stepTimer = 0; // od tej pory timer liczy w górę
 
         // ustawiamy nute
-        playerRow.noteLength = gateLength; // ustawiany z fxa, -1 to nieskonczonosc
-        playerRow.noteTimer = 0;           // od tej pory timer liczy w górę
+        // MT: a delayed step with no note leaves the end of the note still sounding alone
+        if (stepToSend.note != STEP_NOTE_EMPTY || playerRow.roll.isOn)
+        {
+            playerRow.noteLength = gateLength; // ustawiany z fxa, -1 to nieskonczonosc
+            playerRow.noteTimer = 0;           // od tej pory timer liczy w górę
+        }
 
         if (player.track[row].noteOpen && !player.track[row].recOpen && stepToSend.note >= 0)
         {
@@ -3273,6 +3288,7 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
                 if (doPreview)
                 {
                     player.track[tr].noteOpen = 1;
+                    player.track[tr].noteLength = -1; // MT: not the length of the track's last gated note
 
                     bool isSynth = isSynthInstrument(inst);
 
