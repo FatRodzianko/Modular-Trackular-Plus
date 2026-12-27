@@ -229,6 +229,24 @@ E4's four held notes make two stacks (each note takes a stack of four; the third
 first two's), so all 8 voices sound, and the sound is wide. Its log line is the hook's first run on
 the unit: note-ons there run in the audio interrupt.
 
+## The synth level set: WAVE, PHASE and DCO6 as loud as CE's, and no clicks
+
+`python tools/emu/make_synth_level_test_projects.py <mods.axf> "<project>" build/device/synth_levels`
+writes them. The card also needs this build's `WAVE.psyn`, `PHASE.psyn` and `DCO6.psyn` in
+`System/Synths`: the firmware alone changes only Synth FX. Listening first, then the CPU from the
+recorder's log.
+
+| Project | What it plays | What it checks |
+|---|---|---|
+| `LV1 levels` | Pattern 0x01: the same four notes on ACD, WAVE, PHASE in turn. 0x02: PHASE loud and soft, then jumping. 0x03: the same on WAVE | The levels, and the clicks each new note had |
+| `LV2 levels` | Pattern 0x01: ACD, DCO6, WTFM in turn. 0x02: DCO6 loud and soft, then jumping | The same for DCO6 |
+| `LV3 drive` | Pattern 0x01: ACD with no effect, with Overdrive, with Distortion | The trims, and that the card's old effect files were replaced: with them the last two are 6 and 8.5 dB quieter |
+| `LV4 8 voices DCO6 heavy` | E5's patch, 8 voices | The CPU. E5 before, on the unit: average 31-32 %, slowest 44-46 % |
+| `LV5 8 WAVE worst FX` | P2's setup, 8 voices. Loud: it reaches full scale, so turn the volume down first | The CPU, WAVE with both slots at their heaviest |
+
+In the emulator the phrase in pattern 0x01 averages ACD -12.2, WAVE -10.3, PHASE -12.2, DCO6 -10.8 and
+WTFM -10.5 (K-weighted, dB); LV3 reads -12.2, -12.0 and -15.1.
+
 ## The Resample set: the recorder with the tracker in it
 
 `python tools/emu/make_resample_test_projects.py "<project>" build/device/resample_card` writes the two

@@ -291,7 +291,10 @@ def blk(x, b, n=1):
 # cleared slot from block 2). The phase 1 build that as_before compares against keeps the 3.
 LATENCY = 2
 # What the default pack's trims went up by on 2026-12-17 (synthFxDsp.h's OD_TRIM, DS_TRIM), in dB: the
-# phase 1 build has the old ones, so as_before plays these two with Level that much lower
+# phase 1 build has the old ones, so as_before plays these two with Level that much lower. The two gains
+# then differ by float rounding (1.1e-6 and 7.2e-6), so a few samples round the other way as long as the
+# note sounds: 27 and 414 of 16,640, each by 1. With the plugin's gain made exactly the old one they
+# match sample for sample from block 36 and 76 (2026-12-27), so nothing else in them changed
 TRIM_RAISE_DB = {"Overdrive": 6.0, "Distortion": 8.5}
 BEFORE_LATENCY = 3
 
@@ -375,6 +378,7 @@ def _as_before(mods, before):
     for e, name in ((PERC, NAMES[PERC]),):   # PERC only (the docstring's 3)
         for what, old, new in AS_BEFORE:
             feedback = "Phaser" in what and "Feedback" in what
+            last_bit = feedback or any(p in TRIM_RAISE_DB for _, p, _ in new)   # never exact: held to the last bit
             n, settle, heard = (200, 170, 100) if feedback else (110, 80, 500)
             o = OldRig(before)
             o.fx_switch(True)
@@ -400,7 +404,7 @@ def _as_before(mods, before):
             while same_from > 0 and diffs[same_from - 1] == 0:
                 same_from -= 1
             sounding = peak(blk(want[0], min(close_from, n - at - 1), n - at - close_from))
-            ok = (close_from <= settle and (same_from <= settle or feedback) and sounding > heard and
+            ok = (close_from <= settle and (same_from <= settle or last_bit) and sounding > heard and
                   max(diffs) <= 2 * max(peak(want[0]), peak(want[1]), 1) and rules_ok(r))
             check(ok, f"{name}, {what}: as the built-in effect, within the last bit from block {close_from} after the "
                       f"pick, sample for sample from block {same_from} (plan: by {settle}); the sound there "

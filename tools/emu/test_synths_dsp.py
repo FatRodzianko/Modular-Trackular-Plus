@@ -137,7 +137,8 @@ class Rig:
         self.put(self.pr, ref)
 
     def play(self, engine: str, values: dict[int, float], script, which=("a", "r")) -> dict[str, np.ndarray]:
-        """script: ("on", note) / ("off",) / ("render", blocks) / ("bend", st) / ("set", id, v)."""
+        """script: ("on", note) / ("off",) / ("render", blocks) / ("bend", st) / ("volume", v) /
+        ("set", id, v)."""
         out = {}
         for side in which:
             vals = dict(values)
@@ -145,7 +146,7 @@ class Rig:
             self.call(f"{side}_{engine}_init", v)
             self.params(engine, vals)
             p = self.pa if side == "a" else self.pr
-            bend = 0.0
+            bend, volume = 0.0, 0.8
             self.set_ctl(bend=bend)
             chunks = []
             for step in script:
@@ -155,7 +156,10 @@ class Rig:
                     self.call(f"{side}_{engine}_off", v)
                 elif step[0] == "bend":
                     bend = step[1]
-                    self.set_ctl(bend=bend)
+                    self.set_ctl(bend=bend, volume=volume)
+                elif step[0] == "volume":
+                    volume = step[1]
+                    self.set_ctl(bend=bend, volume=volume)
                 elif step[0] == "set":
                     vals[step[1]] = step[2]
                     self.params(engine, vals)
@@ -246,6 +250,7 @@ OUT_GAIN = {"wave": 4.0, "phase": 5.5}     # wtEngine.h's WT_OUT_GAIN, phEngine.
 # WAVE (Env Amt -1: an 8-octave sweep), 2.71 dB and 0.06 dB for PHASE (2026-12-17).
 MOVED_BANDS_DB = 3.0
 MOVED_LEVEL_DB = 1.0
+CLICK_LIMIT = {"phase": 0.05, "wave": 0.15}     # clicks(): WAVE's own waveform has corners
 STILL = {"wave": {14: 0.0}, "phase": {14: 0.0, 38: 0.0}}   # the envelopes' amounts at 0: the filter and DCW still
 STILL_CASES = {   # the cases where, with STILL, nothing moves between blocks: these match sy9 exactly
     "wave": lambda n: n == "Init" or n.split()[0] in ("Type", "Wave", "Digital", "Noise", "Drive", "Reset", "Tune,"),
@@ -341,6 +346,36 @@ def parity(r: Rig, quick: bool) -> None:
 
 
 # ---- 2. the Chorus against sy9 --------------------------------------------------------------
+def clicks(r: Rig) -> None:
+    """The sharpest step where a note starts, against the same note once it's held: the third difference,
+    as a share of the held note's peak. On the unit PHASE clicked at each new note (2026-12): its shapes
+    and gains stepped at every block's edge, as sy9's do. sy9's PHASE runs here too, and must still show
+    it, or the check couldn't see a click."""
+    lead, after = 40, 40
+    cases = [("a new note", [("on", 60), ("render", after)], 0),
+             ("a softer retrigger", [("on", 60), ("render", lead), ("volume", 0.2), ("on", 60), ("render", after)], lead),
+             ("another note", [("on", 48), ("render", lead), ("on", 63), ("render", after)], lead)]
+    for engine, init in (("phase", PHASE_INIT), ("wave", WAVE_INIT)):
+        worst = {"a": 0.0, "r": 0.0}
+        for name, script, at in cases:
+            out = r.play(engine, {**init, **FX_INIT}, script)
+            line = []
+            for side in ("a", "r"):
+                y = out[side]
+                step = np.abs(np.diff(y, 3))
+                start = at * BLOCK
+                held = float(np.max(np.abs(y[start - 8 * BLOCK:start] if at else y[-8 * BLOCK:])))
+                there = float(np.max(step[max(start - 3, 0):start + 8 * BLOCK])) / held
+                usual = float(np.max(step[-8 * BLOCK:])) / held
+                worst[side] = max(worst[side], there)
+                line.append(f"{100 * there:.1f} % (held {100 * usual:.1f} %)")
+            print(f"info clicks {engine} {name}: ours {line[0]}, sy9's {line[1]}")
+        if engine == "phase":
+            check(worst["r"] > 0.2, f"clicks: sy9's PHASE shows them ({100 * worst['r']:.0f} % of the peak)")
+        check(worst["a"] < CLICK_LIMIT[engine], f"clicks: {engine.upper()}'s note starts have no step "
+              f"({100 * worst['a']:.1f} % of the peak, under {100 * CLICK_LIMIT[engine]:.0f} %)")
+
+
 def fx_state(r: Rig, owner: int) -> int:
     s = r.call("a_fx_claim", owner)
     assert s, "no effect state"
@@ -806,6 +841,7 @@ def main() -> int:
     print(f"sizes: WAVE voice {r.size['a_wave_size']} B (sy9 {r.size['r_wave_size']}), PHASE voice "
           f"{r.size['a_phase_size']} B (sy9 {r.size['r_phase_size']}), effect state {r.size['a_fx_size']} B")
     parity(r, quick)
+    clicks(r)
     chorus(r)
     modulation(r)
     distortion(r)

@@ -1208,14 +1208,23 @@ loudness of the final output over the loudest 400 ms, Init patch:
   OXIDE (10 dB quieter: +4.5, about +7.5 dB) and PERC (a decaying hit). Other notes spread more: at
   C1 Overdrive reads about -2.5 dB. Every project that uses either effect plays it louder now, on
   any synth: 6 dB and 8.5 dB at the same settings.
-  - The default pack's two files changed, so `build_pack.py`'s SHIPPED lists the ones they replace
+  - Three of the default pack's files changed (Bit Crusher's code carries the trims' table too), so
+    `build_pack.py`'s SHIPPED lists the ones they replace
     (the same bytes in every release that had the pack, CE_20261113 to trtot-1.1): a card
     holding exactly the old file gets the new one at start (3.17); a file a user changed stays.
+    Each start now also reads the size of those three files, 9 short reads for the list and 6 before.
   - Level A's Level default holds WAVE and PHASE within 2.5 dB of each type's target (0 dB,
     and -2.2 dB for Distortion), and a new check holds both types' peaks at Level 0 under 1.9 over
     Gain, Tone, sines and Init notes; and
     `test_synthfx.py`'s as_before plays these two with Level lowered by the raise, against the
-    phase 1 build's old trims.
+    phase 1 build's old trims. The two gains then differ by float rounding, so it holds them to the
+    last bit and no longer to an exact match: 27 (Overdrive) and 414 (Distortion) of 16,640 samples
+    are 1 apart, and with the gain made exactly the old one both match sample for sample again.
+- **State (2026-12-27):** on `modular` at trtot-1.1 (c874581). The release tier's 120 jobs pass, the
+  first full run after four checks were corrected (PAST_FAILURES.md, and as_before above), and the
+  host tests pass. The LV projects (DEVICE_TEST_LADDER.md) play in the boot rig, all five on the
+  plain image and LV1, LV4 and LV5 on the recorder's. `test_synths_dsp.py`'s clicks guards the note starts.
+  Not run: the unit.
 
 **Hardware checklist** (for you, after the tests): chords on 8 voices on each engine (the
 1.2.0 screech came only on the unit); the heaviest patch (both oscillators on the super saw,
