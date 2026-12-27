@@ -275,8 +275,8 @@ def jobs_for(args, projects):
         jobs.append(Job("trtot listen", e / "test_trtot_listen.py", mods, args.project,
                         inputs=[mods, Path(args.project)]))
         # the pads as CE's: each column's value from a pad and the pads lit, on PERC, MIDI, a sample, a Beat Slice
-        # and a Slice sample, and a pad's sound while it's held
-        for part in ("perc", "samples"):
+        # and a Slice sample, a pad's sound while it's held, and its light over Save and Delete
+        for part in ("perc", "samples", "light"):
             jobs.append(Job(f"trtot pads {part}", e / "test_trtot_pads.py", mods, args.project, part,
                             inputs=[mods, Path(args.project)]))
         # the beat in the pattern against the model on every kind of instrument, what CE then plays, and

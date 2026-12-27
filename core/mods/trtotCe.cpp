@@ -2643,6 +2643,18 @@ void bindButtons()
     }
 }
 
+// Before the name keyboard or a question: the keyboard gets the pads (functPads), a release with them, so the pad
+// held would stay lit when the page is back
+void dropPads()
+{
+    heldPad = 255;
+    if (hear == hearHeld) // its release would have ended it
+    {
+        sequencer.previewNoteOff();
+        hear = hearNone;
+    }
+}
+
 void finish(bool keep, bool restartScreen)
 {
     if (!opened)
@@ -2716,7 +2728,7 @@ const Popup popup = {
     .library = &library,
     .dialog = &dialog,
     .nameEntered = &nameEntered,
-    .beforeDialog = nullptr,
+    .beforeDialog = dropPads,
     .bindButtons = bindButtons,
     .queueJob = queueJob,
 };
