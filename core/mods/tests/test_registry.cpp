@@ -17,6 +17,7 @@
 #include "modsStore.h"
 #include "pnemqol.h"
 #include "arpfill.h"
+#include "trtot.h"
 #include "resample.h"
 #include "songloop.h"
 #include "swing.h"
@@ -179,6 +180,10 @@ const std::vector<Expected> kExpected = {
     { Mod::arpfill, arpfill::kRecord, arpfill::kRecordVersion, arpfill::init, arpfill::load, nullptr, nullptr,
       arpfill::storeIfEdited, nullptr },
 #endif
+#if MT_HAS_TRTOT
+    { Mod::trtot, trtot::kRecord, trtot::kRecordVersion, trtot::init, trtot::load, nullptr, nullptr,
+      trtot::storeIfEdited, nullptr },
+#endif
 };
 
 bool built(Mod id)
@@ -201,6 +206,7 @@ bool built(Mod id)
     case Mod::visualizer: return MT_HAS_VISUALIZER != 0;
     case Mod::pnemqol: return MT_HAS_PNEMQOL != 0;
     case Mod::arpfill: return MT_HAS_ARPFILL != 0;
+    case Mod::trtot: return MT_HAS_TRTOT != 0;
     default: return false; // not ported, or retired
     }
 }

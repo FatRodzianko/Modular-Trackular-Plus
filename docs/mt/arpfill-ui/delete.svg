@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>Arp Fill: Library</title><desc>The delete question with CE's quotes and its Cancel and Delete buttons</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="28" fill="#080808"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="val" x="9" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pattern 01</text>
+<text class="val" x="280" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">  0m:00s </text>
+<rect x="377.8" y="7" width="4" height="12" fill="#FFFFFF"/>
+<rect x="384.8" y="7" width="4" height="12" fill="#FFFFFF"/>
+<text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">P01.00</text>
+<rect x="0" y="32" width="800" height="389" fill="#000000"/>
+<rect x="0" y="29" width="799" height="26" fill="#080808"/>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> Arp Fill: Library</text>
+<rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
+<line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="300.5" y1="438.5" x2="300.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="400.5" y1="438.5" x2="400.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="500.5" y1="438.5" x2="500.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="600.5" y1="438.5" x2="600.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#777777" stroke-width="1"/>
+<rect x="1" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="1" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="4" y="62" width="91" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip23"><rect x="14" y="62" width="74" height="54"/></clipPath><g clip-path="url(#clip23)">
+<text class="lbl" x="14" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Chords</text>
+<text class="lbl" x="14" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Rhythms</text>
+</g>
+<rect x="101" y="58" width="397" height="364" fill="#0A0A0A"/>
+<rect x="101" y="412" width="397" height="12" fill="url(#shadow)"/>
+<rect x="104" y="89" width="391" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip30"><rect x="114" y="62" width="374" height="54"/></clipPath><g clip-path="url(#clip30)">
+<text class="val" x="114" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Chorus A</text>
+<text class="val" x="114" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Verse</text>
+</g>
+<rect x="501" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="501" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="601" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="601" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="701" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="701" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="101" y="58" width="397" height="364" fill="none" stroke="#CD1818" stroke-width="1.5"/>
+<rect x="200" y="200" width="400" height="80" fill="#222222"/>
+<text class="lbl" x="400" y="226" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Do you want to delete file:</text>
+<text class="val" x="400" y="253" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">"Verse"?</text>
+<rect x="603" y="424" width="94" height="55" fill="#222222"/>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
+<rect x="703" y="424" width="94" height="55" fill="#222222"/>
+<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Delete</text>
+<rect x="210" y="243" width="380" height="20" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+<rect x="605" y="427" width="190" height="49" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+</svg>

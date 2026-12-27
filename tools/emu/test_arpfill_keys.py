@@ -28,16 +28,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_arpfill_test_projects as projects  # noqa: E402
 import test_arpfill_screen as screen  # noqa: E402
 from machine import MAPS, MT_VALUES, STUB_BASE  # noqa: E402
-from test_arpfill_screen import BORDER_BLUE, BORDER_EDGES, BUTTON, DELETE, PATTERN, REC, SHIFT, SONG, labels, right_title  # noqa: E402
+from test_arpfill_screen import BORDER, BORDER_EDGES, BUTTON, DELETE, PATTERN, REC, SHIFT, SONG, labels, right_title  # noqa: E402
 
 PAGES = screen.TITLES
 # More places than the pages: two questions on Library, Edit Chord with the frame on Notes, where the pads
 # and Delete change the chord, Rhythm with the instrument list held open, and Rhythm's step FX view with an
 # FX on its step and with CE's Fx list held open
+# 1.2's: Edit Chord on All, with the frame on Voicing (the pads and Delete must leave the notes alone), and
+# Note Order on Random with the frame on Seed
 DIALOGS = ("the name keyboard", "the delete question", "Edit Chord, Notes picked", "Rhythm, the instrument list held",
-           "Rhythm's step FX", "Rhythm's step FX, the Fx list held")
-DIALOG_PAGE = (screen.LIBRARY, screen.LIBRARY, screen.EDIT, screen.RHYTHM, screen.RHYTHM, screen.RHYTHM)
-NOTES_PICKED, LIST_HELD, STEP_FX, FX_HELD = 3, 4, 5, 6
+           "Rhythm's step FX", "Rhythm's step FX, the Fx list held", "Edit Chord on All, Voicing picked",
+           "Note Order on Random, Seed picked")
+DIALOG_PAGE = (screen.LIBRARY, screen.LIBRARY, screen.EDIT, screen.RHYTHM, screen.RHYTHM, screen.RHYTHM, screen.EDIT,
+               screen.ORDER)
+NOTES_PICKED, LIST_HELD, STEP_FX, FX_HELD, EDIT_ALL, ORDER_SEED = 3, 4, 5, 6, 7, 8
 HELD_BY = {LIST_HELD: 4, FX_HELD: 20}                      # the button a held list is open on: Button 5, FX1
 FX_KEYS = (20, 21)
 # The keys as printed on the unit. 20 is FX1: it runs functFx1 and opens "Fill Fx 1", whatever CE's
@@ -212,6 +216,24 @@ def ask(k: Keys, dialog: int) -> None:
     """On Library: 1 the name keyboard with a letter typed, 2 the delete question about a saved name.
     On Edit Chord: 3 the frame on Notes. On Rhythm: 4 the instrument list, its button still down, 5 the step FX
     with Chance on the step and the frame on Value, 6 CE's Fx list, FX1 still down"""
+    if dialog == EDIT_ALL:
+        k.tap(BUTTON[0])
+        k.u.jog(-10)
+        k.tap(BUTTON[3])
+        f = k.u.r.shoot()
+        check({"All", "Voicing"} <= set(labels(f)) and "Notes" not in labels(f) and k.m.r8(k.column) == 3,
+              "Edit Chord on All, the frame on Voicing", str(labels(f)))
+        return
+    if dialog == ORDER_SEED:
+        k.tap(BUTTON[0])
+        k.u.jog(-10)                    # All
+        k.tap(BUTTON[1])
+        k.u.jog(20)                     # Random, the last row
+        k.tap(BUTTON[2])
+        f = k.u.r.shoot()
+        check({"Random", "Seed"} <= set(labels(f)) and k.m.r8(k.column) == 2, "Note Order on Random, the frame on Seed",
+              str(labels(f)))
+        return
     if dialog == NOTES_PICKED:
         k.tap(BUTTON[4])
         check(k.m.r8(k.column) == 4, "the frame is on Notes")
@@ -225,7 +247,7 @@ def ask(k: Keys, dialog: int) -> None:
         k.tap(PADS + 10)
         k.tap(BUTTON[4])
         k.tap(PADS + 20)
-        check({"Chance", "Value"} <= set(labels(k.u.r.shoot())), "the step FX view is up, Chance on the step",
+        check({"Chance", "Fx Value"} <= set(labels(k.u.r.shoot())), "the step FX view is up, Chance on the step",
               str(labels(k.u.r.shoot())))
         if dialog == FX_HELD:
             k.u.hold(FX_KEYS[0])
@@ -297,7 +319,7 @@ class Case:
             frame = k.u.r.shoot()
             if shots:
                 frame.save(shots / f"{name.replace(', ', '_').replace(' ', '_')}.png")
-            module, blue = k.module(), sum(frame.count_color(BORDER_BLUE, e) for e in BORDER_EDGES)
+            module, blue = k.module(), sum(frame.count_color(BORDER, e) for e in BORDER_EDGES)
             on_pattern = module == "patternEditor"
             check(bool(opened) == (fill == 2) and not (opened and not on_pattern) and fill != 1,
                   f"{name}: Arp Fill's flag and CE's fillState agree",
@@ -308,8 +330,8 @@ class Case:
                 page, dialog = m.r8(k.page), m.r8(k.dialog)
                 shown = what_page(frame)
                 # the step FX view: by an FX key, or there already and not left by a page change or its way out
-                fx_view = shown.endswith(", step FX")
-                check(dialog != 0 or shown.removesuffix(", step FX") == PAGES[page], f"{name}: the title is the page's",
+                fx_view = shown.endswith(", step Fx")
+                check(dialog != 0 or shown.removesuffix(", step Fx") == PAGES[page], f"{name}: the title is the page's",
                       f"{shown}, page {PAGES[page]}")
                 want = page == screen.RHYTHM and (self.view and (key != screen.INSTRUMENT or self.held is not None)
                                                   or key in FX_KEYS and self.held is None)
@@ -407,7 +429,7 @@ def events(k: Keys, base: Snapshot, original: bytes, shots: Path | None) -> None
 
     def clean(name: str) -> None:
         f = r.shoot()
-        check(closed() and what_page(f) == "" and not sum(f.count_color(BORDER_BLUE, e) for e in BORDER_EDGES),
+        check(closed() and what_page(f) == "" and not sum(f.count_color(BORDER, e) for e in BORDER_EDGES),
               f"{name}: closed, and nothing of it on the screen", f"{k.state()}, {what_page(f)}")
 
     def opens(name: str) -> None:
@@ -607,7 +629,7 @@ def events(k: Keys, base: Snapshot, original: bytes, shots: Path | None) -> None
             f = r.shoot()
             check(m.r8(k.editor + VIEW_MODE) == mode, f"{name}: Pattern switches it", str(m.r8(k.editor + VIEW_MODE)))
             check(opened() and what_page(f) == PAGES[page] and {"More", "Cancel", "Fill"} <= set(labels(f))
-                  and (sum(f.count_color(BORDER_BLUE, e) for e in BORDER_EDGES) > 0) == (page == len(PAGES) - 1),
+                  and (sum(f.count_color(BORDER, e) for e in BORDER_EDGES) > 0) == (page == len(PAGES) - 1),
                   f"{name}: Arp Fill's page stays whole", f"{k.state()}, {what_page(f)}, {labels(f)}")
             check(k.pattern() == preview, f"{name}: the preview stays")
             if shots and mode:

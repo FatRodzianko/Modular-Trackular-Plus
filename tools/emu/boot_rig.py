@@ -152,6 +152,8 @@ class BootRig(SoundRig):
 
     def _write(self, mm):
         """At the file's position, creating it: FakeSd only appends to files opened as new."""
+        if self.sd.full:                     # a card with no room (FakeSd.full)
+            return 0
         h = self.sd.handles[mm.arg(3)]
         data = bytes(mm.read(mm.arg(1), mm.arg(2)))
         old = self.sd.files.get(h[0], b"")

@@ -8,6 +8,7 @@
 
 #include "mtSequencer.h"
 #include "arpfill.h" // MT:
+#include "trtot.h"   // MT:
 
 #include "fileManager.h"
 #include "fileTransfer.h"
@@ -359,8 +360,8 @@ void cFileManager::startRequestedPatternLoad()
     {
         return;
     }
-#if MT_HAS_ARPFILL // MT: Arp Fill puts its copy back and closes before the pattern is saved
-    mods::arpfill::beforePatternLoad();
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: Arp Fill or TR T0T puts its copy back and closes before the pattern is saved
+    mods::fillBeforePatternLoad();
 #endif
 
     stopAutosave(); // TODO: sprawdzic czy nie opoznia ladowania patternu

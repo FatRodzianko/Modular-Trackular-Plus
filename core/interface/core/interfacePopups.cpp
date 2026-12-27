@@ -300,7 +300,7 @@ void InterfacePopups::hideNoteKeyboardPopup()
     display.setControlHide(notesKeyboard);
 }
 
-#if MT_HAS_ARPFILL // MT:
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT:
 void InterfacePopups::showHeldList(const char* title, strList* list)
 {
     // as showInstrumentsPopup draws it

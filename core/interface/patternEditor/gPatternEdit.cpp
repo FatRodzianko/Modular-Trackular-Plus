@@ -7,6 +7,7 @@
 #include "performanceMode/performanceMode.h"
 #include "modsPatternButtons.h" // MT:
 #include "arpfill.h"            // MT:
+#include "trtot.h"              // MT:
 #include "pnemqol.h"            // MT:
 #include "scales.h"
 
@@ -74,6 +75,9 @@ void cPatternEditor::initDisplayControls()
 {
 #if MT_HAS_ARPFILL // MT: Arp Fill's row control first: drawn last, over Fill's popup
     mods::arpfill::createControl();
+#endif
+#if MT_HAS_TRTOT // MT: TR T0T's view control the same
+    mods::trtot::createControl();
 #endif
     strControlProperties prop;
     // ramka
@@ -578,6 +582,13 @@ void cPatternEditor::showFillPopup()
     if (fillState == 2)
     {
         mods::arpfill::redraw();
+        return;
+    }
+#endif
+#if MT_HAS_TRTOT // MT: the same for TR T0T
+    if (fillState == 3)
+    {
+        mods::trtot::redraw();
         return;
     }
 #endif

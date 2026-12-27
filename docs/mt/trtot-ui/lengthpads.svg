@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>TR T0T: Length by pad</title><desc>The length each pad sets, as CE's Length button</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<text class="demo" x="28" y="34" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Steps page, Length: what each pad sets</text>
+<text class="demo" x="28" y="62" font-size="14" font-weight="300" fill="#909090" text-anchor="start" dominant-baseline="central" xml:space="preserve">Lit: the row's length, 16.</text>
+<rect x="28" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="55" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">4</text>
+<rect x="90" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="117" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">8</text>
+<rect x="152" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="179" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">12</text>
+<rect x="214" y="92" width="54" height="74" rx="6" fill="#FFFFFF"/>
+<text class="demo" x="241" y="120" font-size="17" font-weight="700" fill="#000000" text-anchor="middle" dominant-baseline="central" xml:space="preserve">16</text>
+<rect x="276" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="303" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">20</text>
+<rect x="338" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="365" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">24</text>
+<rect x="400" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="427" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">28</text>
+<rect x="462" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="489" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">32</text>
+<rect x="524" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="551" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">36</text>
+<rect x="586" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="613" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">40</text>
+<rect x="648" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="675" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">44</text>
+<rect x="710" y="92" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="737" y="120" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">48</text>
+<rect x="28" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="55" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">52</text>
+<rect x="90" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="117" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">56</text>
+<rect x="152" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="179" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">60</text>
+<rect x="214" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="241" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">64</text>
+<rect x="276" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="303" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">68</text>
+<rect x="338" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="365" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">72</text>
+<rect x="400" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="427" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">76</text>
+<rect x="462" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="489" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">80</text>
+<rect x="524" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="551" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">84</text>
+<rect x="586" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="613" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">88</text>
+<rect x="648" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="675" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">92</text>
+<rect x="710" y="176" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="737" y="204" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">96</text>
+<rect x="28" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="55" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">100</text>
+<rect x="90" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="117" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">104</text>
+<rect x="152" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="179" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">108</text>
+<rect x="214" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="241" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">112</text>
+<rect x="276" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="303" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">116</text>
+<rect x="338" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="365" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">120</text>
+<rect x="400" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="427" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">124</text>
+<rect x="462" y="260" width="54" height="74" rx="6" fill="#2A2A2A"/>
+<text class="demo" x="489" y="288" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">128</text>
+<rect x="524" y="260" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="551" y="288" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="586" y="260" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="613" y="288" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="648" y="260" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="675" y="288" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="710" y="260" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="737" y="288" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="28" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="55" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="90" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="117" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="152" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="179" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="214" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="241" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="276" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="303" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="338" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="365" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="400" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="427" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="462" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="489" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="524" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="551" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="586" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="613" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="648" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="675" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<rect x="710" y="344" width="54" height="74" rx="6" fill="#101010"/>
+<text class="demo" x="737" y="372" font-size="17" font-weight="700" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">-</text>
+<text class="demo" x="28" y="446" font-size="14" font-weight="300" fill="#909090" text-anchor="start" dominant-baseline="central" xml:space="preserve">The same pads as CE's own Length button. The jog wheel sets the lengths in between.</text>
+</svg>

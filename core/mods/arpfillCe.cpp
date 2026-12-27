@@ -15,9 +15,7 @@
 
 #include "modsCardGuard.h"
 #include "modsFileIo.h"
-#if MT_HAS_TRACKLEN
-#include "tracklen.h"
-#endif
+#include "modsFillPopup.h"
 
 #include "FT812.h"
 #include "core/interfaceDefs.h"
@@ -50,13 +48,8 @@ namespace arpfill
 namespace
 {
 
-using Pattern = Sequencer::strPattern;
-using Step = Sequencer::strPattern::strTrack::strStep;
-
-cPatternEditor& editor()
-{
-    return patternEditor;
-}
+using namespace fillpopup;
+static_assert(kNameSize == kNameRoom, "modsFillPopup.h's names are as long");
 
 // ---- pages and their columns --------------------------------------------------------------------
 
@@ -75,7 +68,7 @@ enum Page : uint8_t
 const char* const kPageTitles[kPages] = { " Arp Fill: Key & Timing", " Arp Fill: Chords", " Arp Fill: Edit Chord",
                                           " Arp Fill: Note Order",   " Arp Fill: Rhythm", " Arp Fill: Library",
                                           " Arp Fill: Pattern" };
-constexpr char kStepFxTitle[] = " Arp Fill: Rhythm, step FX";
+constexpr char kStepFxTitle[] = " Arp Fill: Rhythm, step Fx";
 
 enum Item : uint8_t
 {
@@ -98,6 +91,9 @@ enum Item : uint8_t
     itOrderChord, // Note Order's: All, or one chord
     itChordOrder,
     itStart,
+    itEditChord,  // Edit Chord's: All, or one chord (1.2)
+    itSeed,       // Note Order on All, while Random is used
+    itRepeat,     // Note Order on All
     itAdd,
     itDelete,
     itLength,
@@ -113,13 +109,11 @@ enum Item : uint8_t
     itLibDelete,
 };
 
-constexpr uint8_t kColumns = 5;
-constexpr uint8_t kPads = 48;
 constexpr Item kItems[kPages][kColumns] = {
     { itRoot, itScale, itTime, itGate, itVelocity },
     { itChords, itChord, itSteps, itAdd, itDelete },
-    { itChord, itDegree, itType, itInversion, itNotes },
-    { itOrderChord, itChordOrder, itStart, itOctaves, itNone }, // itemAt(): what All and one chord show
+    { itEditChord, itDegree, itType, itInversion, itNotes },     // itemAt(): what All and one chord show
+    { itOrderChord, itChordOrder, itStart, itOctaves, itRepeat }, // itemAt(): what All and one chord show
     { itRhythm, itLength, itStep, itLevel, itInstr }, // itemAt(): FX and Value in the step FX view
     { itShow, itName, itLoad, itSave, itLibDelete },
     { itRoot, itChords, itTime, itGate, itOrder },
@@ -137,41 +131,15 @@ bool isSetting(Item item)
     return item != itNone && !isButton(item);
 }
 
-// What a column shows: its label's two lines, and a list or a bar above it.
-struct Column
-{
-    const char* title = "";
-    const char* value = "";
-    const char* const* rows = nullptr; // a list
-    uint16_t count = 0;
-    int16_t at = 0;
-    int8_t bar = -1;                   // a bar, 0-100
-    const char* button = nullptr;      // a button: "", or its label's second line
-    bool enabled = true;
-    uint8_t width = 1;                 // columns
-};
+// ---- the layout under the chord row (9.2; the rest is modsFillPopup.h's) -------------------------
 
-// ---- the layout (gPatternEdit.cpp's popup) ------------------------------------------------------
-
-constexpr int16_t kColumnWidth = 800 / 8;
-constexpr int16_t kListY = 58;
-constexpr int16_t kListH = 364;
-constexpr int16_t kRowH = 136;                       // the chord row (9.2)
+constexpr int16_t kRowH = 136;                       // the chord row
 constexpr int16_t kLowerY = kListY + kRowH + 4;      // the lists under it
 constexpr int16_t kLowerH = kListH - kRowH - 4;
-constexpr int16_t kLabelY = 423;
-constexpr int16_t kLabelH = 55;
 
-int16_t columnX(uint8_t c)
-{
-    return kColumnWidth * c + 1;
-}
-
-// The frame's places for the page shown: one a column (0-4), as x, y, w, h.
-// The UI's state in SDRAM (none of it runs in the interrupt), set before each use
-MT_SDRAM(uint16_t) framePlaces[kColumns][4];
-MT_SDRAM(const uint16_t*) savedPlaces[12];
-uint16_t savedPlacesCount = 0;
+// Under finish(): this mod to modsFillPopup.cpp
+extern const Library library;
+extern const Popup popup;
 
 // ---- the open state (DTCM, small) ---------------------------------------------------------------
 
@@ -183,13 +151,12 @@ struct Region // in SDRAM, so no default values (modsSdram.h): findRegions() set
 };
 
 bool opened = false;       // and CE's fillState is 2: update() closes Arp Fill if they ever differ
-Pattern* openedOn = nullptr; // the RAM pattern it opened on: the audio interrupt can swap the two (8.2)
-uint8_t openedNumber = 0;  // and its number
 uint8_t page = pageKey;
 uint8_t column = 0;        // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;  // the one the user picked, kept past a page where it's a button
 uint8_t chordAt = 0;       // the chord the Chords, Edit Chord and Note Order pages are on
 bool orderAll = true;      // Note Order's Chord is All: the order and octaves of every chord
+bool editAll = false;      // Edit Chord's Chord is All: the voicing of every chord
 uint8_t noteAt = 0;        // Edit Chord's note
 uint8_t stepAt = 0;        // the Rhythm page's step
 bool fxView = false;       // and its step FX view: the columns FX and Value in place of Level and Instrument
@@ -205,8 +172,7 @@ hControl rowControl = -1;
 // A list while a button is held, on the Rhythm page: the rhythms for the button under Rhythm, the instruments
 // for the one under Instrument or the Instrument key, CE's FX for the one under FX or an FX key. It opens after
 // CE's delay for a step popup.
-constexpr uint8_t kNotHeld = 255;
-constexpr uint8_t kInstrumentKey = 8; // heldBy: 0-7 the screen's buttons
+// heldBy, after the screen's buttons and kInstrumentKey
 constexpr uint8_t kFxKey = 9;         // FX1 or FX2
 constexpr uint8_t kFxColumn = 3;      // the step FX view's columns
 constexpr uint8_t kFxValueColumn = 4;
@@ -215,17 +181,19 @@ bool heldOpen = false;
 bool heldWasOn = false; // the frame was there already: a tap is one value on
 uint32_t heldSince = 0;
 
-// ---- SDRAM: the copy, the steps worked out, the lists' rows ----------------------------------------
+uint64_t heldPads = 0;      // the pads down, one bit each: CE lights them, and lightPads() keeps them lit
+constexpr uint8_t kNoPad = 255;
+uint8_t soundingPad = kNoPad; // the one whose note plays
 
-MT_SDRAM(Pattern) copy;
+// ---- SDRAM: the steps worked out, the lists' rows ----------------------------------------------------
+
 // Written has default values, which a __NOINIT array can't hold: raw bytes, all set by fill()
 MT_SDRAM_ALIGNED(Written, uint8_t) writtenBytes[sizeof(Written) * kMaxSteps];
 Written* const written = reinterpret_cast<Written*>(writtenBytes);
 
 // The library's names, read when Arp Fill opens (section 8.4)
-constexpr uint8_t kLibraryMax = 64;
-MT_SDRAM(char) savedChords[kLibraryMax][kNameSize + 4];
-MT_SDRAM(char) savedRhythms[kLibraryMax][kNameSize + 4];
+MT_SDRAM(SavedName) savedChords[kLibraryMax];
+MT_SDRAM(SavedName) savedRhythms[kLibraryMax];
 uint8_t savedChordsCount = 0;
 uint8_t savedRhythmsCount = 0;
 bool listed = false;
@@ -234,23 +202,9 @@ int16_t pendingRhythm = -1;
 bool loadAsked = false;     // by the Library's Load, which shows nothing else once it's read
 bool lentNow = false;       // the card is lent as USB storage: the Library page's buttons are greyed
 
-// Save and Delete (8.4): what's on screen in place of the page, and the card work update() does
-enum Dialog : uint8_t
-{
-    dialogNone,
-    dialogName,      // CE's name keyboard
-    dialogOverwrite, // "This name already exists."
-    dialogDelete,    // "Do you want to delete file:"
-};
-uint8_t dialog = dialogNone;
+// Save and Delete (8.4)
+uint8_t dialog = dialogNone; // what's on screen in place of the page
 bool nameEntered = false; // the keyboard's Save was pressed: update() looks for the name on the card
-bool dialogChords = true; // the progression's or the rhythm's
-enum Job : uint8_t
-{
-    jobNone,
-    jobSave,
-    jobDelete,
-};
 uint8_t job = jobNone;
 bool jobChords = true;
 MT_SDRAM(char) jobName[kNameSize];
@@ -267,6 +221,7 @@ MT_SDRAM(const char*) timeRows[kTimes];
 MT_SDRAM(const char*) typeRows[kTypeRows];
 MT_SDRAM(const char*) noteRows[kMaxNotes];
 MT_SDRAM(const char*) instrumentRows[1 + kTotalInstrumentsCount]; // Default, then CE's Instrument popup's order
+uint8_t instrumentCount = 0; // its instruments: fewer on MIDI tracks (midiOnly)
 MT_SDRAM(const char*) chordNumberRows[1 + kMaxChords]; // All, then the chords
 MT_SDRAM(const char*) degreeRows[12];
 MT_SDRAM(char) degreeTexts[12][16];
@@ -279,19 +234,15 @@ MT_SDRAM(const char*) libraryRhythmRows[kLibraryMax];
 
 const char* const kOctaveRows[4] = { "1", "2", "3", "4" };
 const char* const kShowRows[2] = { "Chords", "Rhythms" };
-const char* const kInversionRows[4] = { "Root", "1st", "2nd", "3rd" };
-MT_SDRAM(const char*) chordOrderRows[1 + kOrders]; // "Same", then orderName's
+// Edit Chord's Voicing list: the inversions, then the voicings that move a chord by octaves (1.2)
+const char* const kVoicingRows[6] = { "Root", "1st", "2nd", "3rd", "Near root", "Smooth" };
+MT_SDRAM(const char*) voicingRows[6]; // one chord's: the inversions it has notes for, then the voicings
+MT_SDRAM(const char*) chordOrderRows[1 + kOrders]; // "Same", then the Order list's rows (orderAt)
+MT_SDRAM(const char*) seedRows[kMaxSeed];
+MT_SDRAM(char) seedTexts[kMaxSeed][4];
 const char* const kNumbers[1 + kMaxChords] = { "All", "1", "2", "3", "4", "5", "6", "7", "8" };
 
-MT_SDRAM(char) valueTexts[kColumns][24];
-
-// Fill's five lists, in the order the page's columns take them. strList has default values, so an
-// array of it would get a static constructor, which writes SDRAM before main has set SDRAM up and
-// hangs the unit at boot: raw bytes instead, zeroed in createControl() (test_static_init.py).
-MT_SDRAM_ALIGNED(strList, uint8_t) listsBytes[sizeof(strList) * 5];
-strList* const lists = reinterpret_cast<strList*>(listsBytes);
-MT_SDRAM_ALIGNED(strList, uint8_t) heldListBytes[sizeof(strList)]; // as lists
-strList* const heldList = reinterpret_cast<strList*>(heldListBytes);
+MT_SDRAM(ValueTexts) valueTexts;
 
 // ---- small helpers ------------------------------------------------------------------------------
 
@@ -318,25 +269,51 @@ uint8_t chordNotes(const Chord& c)
     return chordTones(settings.root, settings.scale, c, tones);
 }
 
+// Chord i's notes as it plays them (Near root and Smooth applied)
+uint8_t voicedNotes(uint8_t i, int16_t* tones)
+{
+    return voicedTones(settings, i, tones);
+}
+
 // Edit Chord's note, where its chord has that many
 uint8_t noteIndex()
 {
-    const uint8_t n = chordNotes(settings.chord[chordAt]);
+    int16_t tones[kMaxNotes];
+    const uint8_t n = voicedNotes(chordAt, tones);
     return noteAt < n ? noteAt : static_cast<uint8_t>(n - 1);
 }
 
-uint32_t nowMs()
-{
-    return Tracker::getInstance()->getPlatform()->getTimer()->millis();
-}
-
-// The chord's cycle, for Start (Note Order)
-uint8_t chordCycle(const Chord& c, int8_t* out)
+// Chord i's cycle, for Start (Note Order)
+uint8_t chordCycle(uint8_t i, int8_t* out)
 {
     int16_t tones[kMaxNotes];
-    const uint8_t n = chordTones(settings.root, settings.scale, c, tones);
+    const uint8_t n = voicedNotes(i, tones);
+    const Chord& c = settings.chord[i];
     const uint8_t order = c.order ? static_cast<uint8_t>(c.order - 1) : settings.order;
     return cycle(tones, n, settings.octaves, order, out);
+}
+
+// A chord's order on its Order list's row: 0 Same, else 1 + the All list's row
+uint8_t chordOrderRow(const Chord& c)
+{
+    return c.order == 0 || c.order > kOrders ? 0 : static_cast<uint8_t>(1 + orderRow(static_cast<uint8_t>(c.order - 1)));
+}
+
+// Whether Random is used, on All or by a chord: Note Order shows Seed then
+bool randomUsed()
+{
+    if (settings.order == orderRandom)
+    {
+        return true;
+    }
+    for (uint8_t i = 0; i < settings.chordCount && i < kMaxChords; i++)
+    {
+        if (settings.chord[i].order == 1 + orderRandom)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 // What a chord's Degree list goes up to: the scale's notes, or the chord's own degree from a longer scale
@@ -346,13 +323,47 @@ uint8_t degreesFor(const Chord& c)
     return c.degree > n && c.degree <= 12 ? c.degree : n;
 }
 
-// The inversion and the first note that play, as chordTones() and fill() take them: another Type, Order or
-// Octaves can leave a chord with fewer notes than it was set on
-uint8_t inversionOf(const Chord& c)
+// One chord's Voicing list: Root up to the inversions it has notes for (as chordTones() takes them: another Type
+// can leave a chord with fewer notes than it was set on), then Near root and Smooth, which a chord of the user's
+// own notes doesn't have. Rows and the inversion they stand for.
+uint8_t inversionRows(const Chord& c)
 {
     const uint8_t notes = chordNotes(c);
-    const uint8_t last = static_cast<uint8_t>((notes < 4 ? notes : 4) - 1);
-    return c.inversion < last ? c.inversion : last;
+    return static_cast<uint8_t>(notes < 4 ? notes : 4);
+}
+
+uint8_t voicingCount(const Chord& c)
+{
+    return static_cast<uint8_t>(inversionRows(c) + (c.type == kOwnType ? 0 : 2));
+}
+
+uint8_t voicingRow(const Chord& c)
+{
+    const uint8_t base = inversionRows(c);
+    if (c.inversion >= kNearRoot && c.type != kOwnType)
+    {
+        return static_cast<uint8_t>(base + c.inversion - kNearRoot);
+    }
+    const uint8_t inv = c.inversion >= kNearRoot ? 0 : c.inversion;
+    return inv < base ? inv : static_cast<uint8_t>(base - 1);
+}
+
+uint8_t voicingAt(const Chord& c, uint8_t row)
+{
+    const uint8_t base = inversionRows(c);
+    return row < base ? row : static_cast<uint8_t>(kNearRoot + row - base);
+}
+
+// Edit Chord on All: the whole list, whatever each chord has (a chord without a 3rd inversion plays its last)
+uint8_t allVoicingRow()
+{
+    const uint8_t v = settings.inversionAll;
+    return v >= kNearRoot ? static_cast<uint8_t>(4 + v - kNearRoot) : (v < 4 ? v : 0);
+}
+
+uint8_t allVoicingAt(uint8_t row)
+{
+    return row < 4 ? row : static_cast<uint8_t>(kNearRoot + row - 4);
 }
 
 uint8_t startOf(const Chord& c, uint8_t length)
@@ -379,10 +390,15 @@ Item itemAt(uint8_t c)
         switch (item)
         {
             case itChordOrder: return orderAll ? itOrder : item;
-            case itStart: return orderAll ? itNone : item;
-            case itOctaves: return orderAll ? item : itNone;
+            case itStart: return orderAll ? (randomUsed() ? itSeed : itNone) : item;
+            case itOctaves:
+            case itRepeat: return orderAll ? item : itNone;
             default: break;
         }
+    }
+    if (page == pageEdit && editAll)
+    {
+        return item == itEditChord || item == itInversion ? item : itNone;
     }
     if (page == pageRhythm && fxView)
     {
@@ -406,8 +422,32 @@ void fxValueText(char* out, uint8_t type, uint8_t value, bool aligned)
                                       aligned ? Sequencer::fxValLabelAlign_right : Sequencer::fxValLabelAlign_center);
 }
 
+// Every filled track is a MIDI one, where a sample can't play: CE's Instrument popup lists no samples there
+bool midiOnly()
+{
+    for (uint8_t t = 0; t < kSampleTracks; t++)
+    {
+        if (regions[t].length != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// A rhythm step's own instrument here, 0 for Default. A sample on MIDI tracks reads Default, which is what
+// writeStep() writes for it.
+uint8_t stepInstrument(uint8_t step)
+{
+    const uint8_t instrument = settings.instrument[step];
+    return instrument > kTotalInstrumentsCount ||
+               (instrument != 0 && isSampleInstrument(instrument - 1) && midiOnly())
+             ? 0
+             : instrument;
+}
+
 // An instrument's row in the list, which is in the Instrument popup's order (listInstruments: the synths, the
-// samples, MIDI), and back. Both 0 for Default, else 1 + the instrument.
+// samples but on MIDI tracks, MIDI), and back. Both 0 for Default, else 1 + the instrument.
 uint8_t instrumentRow(uint8_t instrument)
 {
     if (instrument == 0 || instrument > kTotalInstrumentsCount)
@@ -415,8 +455,9 @@ uint8_t instrumentRow(uint8_t instrument)
         return 0;
     }
     const uint8_t i = instrument - 1;
+    const uint8_t samples = midiOnly() ? kSampleInstrumentsCount : 0; // the rows left out
     return static_cast<uint8_t>(
-      1 + (i >= SYNTH_INSTRUMENTS_START_IDX ? i - SYNTH_INSTRUMENTS_START_IDX : i + kSynthInstrumentsCount));
+      1 + (i >= SYNTH_INSTRUMENTS_START_IDX ? i - SYNTH_INSTRUMENTS_START_IDX : i - samples + kSynthInstrumentsCount));
 }
 
 uint8_t instrumentAt(uint8_t row)
@@ -426,8 +467,9 @@ uint8_t instrumentAt(uint8_t row)
         return 0;
     }
     const uint8_t i = row - 1;
+    const uint8_t samples = midiOnly() ? kSampleInstrumentsCount : 0;
     return static_cast<uint8_t>(
-      1 + (i < kSynthInstrumentsCount ? i + SYNTH_INSTRUMENTS_START_IDX : i - kSynthInstrumentsCount));
+      1 + (i < kSynthInstrumentsCount ? i + SYNTH_INSTRUMENTS_START_IDX : i - kSynthInstrumentsCount + samples));
 }
 
 // The user's pick, which every later page opens on
@@ -448,36 +490,7 @@ void placeFrame()
     }
 }
 
-// A value's text in its column's own buffer, cut to the label's width: CE's label cuts its first line
-// only (controlStyleLimitTextWidth), and a saved name or an instrument's is wider than a column.
-const char* fitValue(uint8_t c, const char* value)
-{
-    constexpr uint32_t kSecondLine = controlStyleFont2; // as showPage() sets it
-    const strFont* font = &fonts[((kSecondLine >> 8) & 15) - 1];
-    size_t n = getMaxTextLengthThatFitSpecificWidth(font, value, kColumnWidth - 6);
-    if (n > sizeof(valueTexts[c]) - 1)
-    {
-        n = sizeof(valueTexts[c]) - 1;
-    }
-    memmove(valueTexts[c], value, n); // value can be this buffer
-    valueTexts[c][n] = 0;
-    return valueTexts[c];
-}
-
 // ---- the region and the writing -----------------------------------------------------------------
-
-uint8_t trackLength(uint8_t track, uint8_t patternLength)
-{
-#if MT_HAS_TRACKLEN
-    if (on(Mod::tracklen))
-    {
-        return static_cast<uint8_t>(
-          tracklen::ownLength(tracklen::stored(mtProject.values.actualPattern, track), patternLength));
-    }
-#endif
-    (void)track;
-    return patternLength;
-}
 
 bool hasNote(const Step& s)
 {
@@ -486,7 +499,7 @@ bool hasNote(const Step& s)
 
 uint8_t fillInstrument(uint8_t track, const Region& r, uint8_t patternLength)
 {
-    const Pattern::strTrack& t = copy.track[track];
+    const Pattern::strTrack& t = copy().track[track];
     for (uint8_t i = 0; i < r.length; i++)
     {
         if (hasNote(t.step[r.first + i]))
@@ -624,18 +637,11 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
     to.note = out.note;
 }
 
-// False once the sequencer has moved on to another pattern by itself: song mode, or a queued pattern,
-// whose file was already loaded when Arp Fill opened, so beforePatternLoad() had nothing to catch.
-bool onItsPattern()
-{
-    return sequencer.getPatternToUI() == openedOn && mtProject.values.actualPattern == openedNumber;
-}
-
 // Both write to the pattern Arp Fill opened on, wherever it is now. After a swap that's the RAM pattern
 // the next load fills, so neither can reach another pattern's steps.
 void writeArp()
 {
-    Pattern* pattern = openedOn;
+    Pattern* pattern = openedPattern();
     const uint8_t b = bar();
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
@@ -647,7 +653,7 @@ void writeArp()
         fill(settings, r.length, b, written);
         for (uint8_t i = 0; i < r.length; i++)
         {
-            writeStep(pattern->track[t].step[r.first + i], copy.track[t].step[r.first + i], written[i], t,
+            writeStep(pattern->track[t].step[r.first + i], copy().track[t].step[r.first + i], written[i], t,
                       r.instrument);
         }
     }
@@ -656,13 +662,13 @@ void writeArp()
 
 void restoreCopy()
 {
-    Pattern* pattern = openedOn;
+    Pattern* pattern = openedPattern();
     for (uint8_t t = 0; t < kAllTracks; t++)
     {
         const Region& r = regions[t];
         if (r.length != 0)
         {
-            memcpy(&pattern->track[t].step[r.first], &copy.track[t].step[r.first], r.length * sizeof(Step));
+            memcpy(&pattern->track[t].step[r.first], &copy().track[t].step[r.first], r.length * sizeof(Step));
         }
     }
 }
@@ -671,35 +677,6 @@ void restoreCopy()
 
 constexpr char kChordsDir[] = "/Mods/Arp Fill/Chords";
 constexpr char kRhythmsDir[] = "/Mods/Arp Fill/Rhythms";
-
-bool cardFree(bool lent)
-{
-    return !lent && newFileManager.getStatus() == fmIdle && cardFreeOfPatternLoad();
-}
-
-uint8_t listNames(const char* dir, const char* suffix, char (*names)[kNameSize + 4])
-{
-    const size_t n = arpfillFiles().list(dir, suffix, &names[0][0], kLibraryMax, kNameSize + 4);
-    uint8_t kept = 0;
-    for (size_t i = 0; i < n; i++)
-    {
-        char* name = names[i];
-        const size_t length = strlen(name);
-        if (length > 4)
-        {
-            name[length - 4] = 0; // the suffix
-        }
-        if (validName(name))
-        {
-            if (kept != i)
-            {
-                memcpy(names[kept], name, kNameSize);
-            }
-            kept++;
-        }
-    }
-    return kept;
-}
 
 void buildPickRows()
 {
@@ -725,42 +702,6 @@ void buildPickRows()
     }
 }
 
-void libraryPath(char* out, size_t size, bool chords, const char* name, const char* suffix)
-{
-    snprintf(out, size, "%s/%s%s", chords ? kChordsDir : kRhythmsDir, name, suffix);
-}
-
-// What a Save cut short (a power cut) leaves: <name>.bak with no <name>.afc is the old file, put
-// back; a .bak beside its file and any .tmp are removed. names is scratch for the listing.
-void tidyLibrary(bool chords, char (*names)[kNameSize + 4])
-{
-    FileIo& io = arpfillFiles();
-    const char* dir = chords ? kChordsDir : kRhythmsDir;
-    char from[64];
-    char to[64];
-    size_t n = io.list(dir, ".bak", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        names[i][strlen(names[i]) - 4] = 0;
-        libraryPath(from, sizeof(from), chords, names[i], ".bak");
-        libraryPath(to, sizeof(to), chords, names[i], chords ? ".afc" : ".afr");
-        if (!io.exists(to))
-        {
-            io.rename(from, to);
-        }
-        else
-        {
-            io.remove(from);
-        }
-    }
-    n = io.list(dir, ".tmp", &names[0][0], kLibraryMax, kNameSize + 4);
-    for (size_t i = 0; i < n; i++)
-    {
-        snprintf(from, sizeof(from), "%s/%s", dir, names[i]);
-        io.remove(from);
-    }
-}
-
 // The lists' rows after the names changed, with the Library's picks still in them
 void showSaved()
 {
@@ -771,10 +712,8 @@ void showSaved()
 
 void readLibrary()
 {
-    tidyLibrary(true, savedChords);
-    savedChordsCount = listNames(kChordsDir, ".afc", savedChords);
-    tidyLibrary(false, savedRhythms);
-    savedRhythmsCount = listNames(kRhythmsDir, ".afr", savedRhythms);
+    readNames(library, true);
+    readNames(library, false);
     listed = true;
     pendingChords = -1; // a pick waiting for the card was a place in the list before
     pendingRhythm = -1;
@@ -785,23 +724,18 @@ void readLibrary()
 // would hold the jog: every step on from the one before it would pick it again.
 void dropSaved(bool chords, uint8_t index)
 {
-    char(*names)[kNameSize + 4] = chords ? savedChords : savedRhythms;
-    uint8_t& count = chords ? savedChordsCount : savedRhythmsCount;
-    if (index >= count)
+    if (dropName(library, chords, index))
     {
-        return;
+        showSaved();
     }
-    memmove(names[index], names[index + 1], static_cast<size_t>(count - index - 1) * sizeof(names[0]));
-    count--;
-    showSaved();
 }
 
 // A saved item's file into settings; false if it can't be read.
 bool readSaved(bool chords, uint8_t index)
 {
     char path[64];
-    snprintf(path, sizeof(path), "%s/%s%s", chords ? kChordsDir : kRhythmsDir,
-             chords ? savedChords[index] : savedRhythms[index], chords ? ".afc" : ".afr");
+    libraryPath(path, sizeof(path), library, chords, chords ? savedChords[index] : savedRhythms[index],
+                chords ? ".afc" : ".afr");
     uint8_t data[kRhythmFileSize > kChordsFileSize ? kRhythmFileSize : kChordsFileSize];
     const size_t n = arpfillFiles().read(path, data, sizeof(data));
     Settings s = settings;
@@ -824,68 +758,14 @@ bool readSaved(bool chords, uint8_t index)
     return true;
 }
 
-// Save: <name>.tmp is written whole, then takes the name. A file there already becomes <name>.bak
-// first and goes last, so a power cut leaves the old file or the new one (tidyLibrary).
 size_t encodeSettings(bool chords, uint8_t* data)
 {
     return chords ? encodeChords(settings, data) : encodeRhythm(settings, data);
 }
 
-bool saveFile(bool chords, const char* name)
-{
-    FileIo& io = arpfillFiles();
-    io.makeDir("/Mods");
-    io.makeDir("/Mods/Arp Fill");
-    io.makeDir(chords ? kChordsDir : kRhythmsDir);
-    char tmp[64];
-    char file[64];
-    char bak[64];
-    libraryPath(tmp, sizeof(tmp), chords, name, ".tmp");
-    libraryPath(file, sizeof(file), chords, name, chords ? ".afc" : ".afr");
-    libraryPath(bak, sizeof(bak), chords, name, ".bak");
-    if (!io.write(tmp, jobData, jobDataSize))
-    {
-        io.remove(tmp);
-        return false;
-    }
-    const bool replacing = io.exists(file);
-    if (replacing)
-    {
-        io.remove(bak);
-        if (!io.rename(file, bak))
-        {
-            io.remove(tmp);
-            return false;
-        }
-    }
-    if (!io.rename(tmp, file))
-    {
-        if (replacing)
-        {
-            io.rename(bak, file);
-        }
-        io.remove(tmp);
-        return false;
-    }
-    if (replacing)
-    {
-        io.remove(bak);
-    }
-    return true;
-}
-
 int savedIndex(bool chords)
 {
-    const char* name = chords ? settings.chordsName : settings.rhythmName;
-    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
-    for (uint8_t i = 0; i < count; i++)
-    {
-        if (strcmp(chords ? savedChords[i] : savedRhythms[i], name) == 0)
-        {
-            return i;
-        }
-    }
-    return -1;
+    return fillpopup::savedIndex(library, chords, chords ? settings.chordsName : settings.rhythmName);
 }
 
 // ---- what a column shows, and its edits ---------------------------------------------------------
@@ -901,15 +781,22 @@ void buildTextRows()
         typeRows[i] = typeName(typeAt(i));
     }
     instrumentRows[0] = "Default";
-    mtPopups.listInstruments(stepPopupInstr); // CE's names, as its Instrument popup has them
-    for (uint8_t i = 0; i < kTotalInstrumentsCount; i++)
+    // CE's names, as its Instrument popup has them
+    instrumentCount =
+      static_cast<uint8_t>(mtPopups.listInstruments(midiOnly() ? stepPopupOnlySynthAndMidiInstr : stepPopupInstr));
+    for (uint8_t i = 0; i < instrumentCount; i++)
     {
         instrumentRows[1 + i] = interfaceGlobals.ptrIntrumentsNames[i];
     }
     chordOrderRows[0] = "Same";
-    for (uint8_t i = 0; i < kOrders; i++)
+    for (uint8_t row = 0; row < kOrders; row++)
     {
-        chordOrderRows[1 + i] = orderName(1 + i); // orderName takes a chord's order: 0 Same, 1 + Order
+        chordOrderRows[1 + row] = orderName(static_cast<uint8_t>(1 + orderAt(row))); // a chord's order: 1 + Order
+    }
+    for (uint16_t i = 0; i < kMaxSeed; i++)
+    {
+        snprintf(seedTexts[i], sizeof(seedTexts[i]), "%d", i + 1);
+        seedRows[i] = seedTexts[i];
     }
     for (uint8_t i = 0; i <= kMaxChords; i++)
     {
@@ -950,6 +837,14 @@ const char* chordsText()
 const char* rhythmText()
 {
     return settings.rhythm == kSavedRhythm ? settings.rhythmName : rhythmName(settings.rhythm);
+}
+
+// Gate as its pads count it: 5 % to 100 %, then Hold
+constexpr uint8_t kGateRows = 21;
+
+uint8_t gateRow()
+{
+    return settings.gate == kHold ? kGateRows - 1 : static_cast<uint8_t>(settings.gate / 5 - 1);
 }
 
 uint8_t levelIndex(uint8_t level)
@@ -999,10 +894,27 @@ void describe(Item item, uint8_t c, Column& col)
             break;
         case itOrder:
             col.title = "Order";
-            col.value = orderName(1 + settings.order);
+            col.value = orderName(static_cast<uint8_t>(1 + settings.order));
             col.rows = &chordOrderRows[1];
             col.count = kOrders;
-            col.at = settings.order;
+            col.at = orderRow(settings.order);
+            break;
+        case itSeed:
+        {
+            col.title = "Seed";
+            const uint16_t seed = settings.seed >= 1 && settings.seed <= kMaxSeed ? settings.seed : 1;
+            col.value = seedRows[seed - 1];
+            col.rows = seedRows;
+            col.count = kMaxSeed;
+            col.at = static_cast<int16_t>(seed - 1);
+            break;
+        }
+        case itRepeat:
+            col.title = "Repeat";
+            col.value = kNumbers[settings.repeat];
+            col.rows = &kNumbers[1];
+            col.count = kMaxRepeat;
+            col.at = static_cast<int16_t>(settings.repeat - 1);
             break;
         case itTime:
             col.title = "Time";
@@ -1020,7 +932,7 @@ void describe(Item item, uint8_t c, Column& col)
             }
             else
             {
-                snprintf(text, sizeof(valueTexts[c]), "%d%%", settings.gate);
+                snprintf(text, sizeof(valueTexts[c]), "%d %%", settings.gate);
                 col.bar = static_cast<int8_t>(settings.gate);
             }
             break;
@@ -1051,8 +963,11 @@ void describe(Item item, uint8_t c, Column& col)
             col.at = chordAt;
             break;
         case itOrderChord:
+        case itEditChord:
+        {
+            const bool all = item == itOrderChord ? orderAll : editAll;
             col.title = "Chord";
-            if (orderAll)
+            if (all)
             {
                 col.value = kNumbers[0];
             }
@@ -1062,8 +977,9 @@ void describe(Item item, uint8_t c, Column& col)
             }
             col.rows = chordNumberRows;
             col.count = static_cast<uint16_t>(1 + settings.chordCount);
-            col.at = static_cast<int16_t>(orderAll ? 0 : 1 + chordAt);
+            col.at = static_cast<int16_t>(all ? 0 : 1 + chordAt);
             break;
+        }
         case itDegree:
         {
             col.title = "Degree";
@@ -1090,21 +1006,34 @@ void describe(Item item, uint8_t c, Column& col)
             col.count = kTypeRows;
             col.at = typeRow(chord.type);
             break;
-        case itInversion:
+        case itInversion: // titled Voicing: Near root and Smooth aren't inversions
         {
-            col.title = "Inversion";
-            const uint8_t notes = chordNotes(chord);
-            col.value = kInversionRows[inversionOf(chord)];
-            col.rows = kInversionRows;
-            col.count = static_cast<uint16_t>(notes < 4 ? notes : 4);
-            col.at = inversionOf(chord);
+            col.title = "Voicing";
+            if (page == pageEdit && editAll)
+            {
+                col.rows = kVoicingRows;
+                col.count = 6;
+                col.at = allVoicingRow();
+                col.value = kVoicingRows[col.at];
+                break;
+            }
+            const uint8_t base = inversionRows(chord);
+            const uint8_t count = voicingCount(chord);
+            for (uint8_t i = 0; i < count; i++)
+            {
+                voicingRows[i] = kVoicingRows[i < base ? i : 4 + i - base];
+            }
+            col.rows = voicingRows;
+            col.count = count;
+            col.at = voicingRow(chord);
+            col.value = voicingRows[col.at];
             break;
         }
         case itNotes:
         {
             col.title = "Notes";
             int16_t tones[kMaxNotes];
-            col.count = chordTones(settings.root, settings.scale, chord, tones);
+            col.count = voicedNotes(chordAt, tones);
             for (uint8_t i = 0; i < col.count; i++)
             {
                 noteRows[i] = noteText(tones[i]);
@@ -1123,16 +1052,16 @@ void describe(Item item, uint8_t c, Column& col)
             break;
         case itChordOrder:
             col.title = "Order";
-            col.value = chordOrderRows[chord.order <= kOrders ? chord.order : 0];
+            col.at = chordOrderRow(chord);
+            col.value = chordOrderRows[col.at];
             col.rows = chordOrderRows;
             col.count = 1 + kOrders;
-            col.at = chord.order;
             break;
         case itStart:
         {
             col.title = "Start";
             int8_t notes[kMaxCycle];
-            const uint8_t n = chordCycle(chord, notes);
+            const uint8_t n = chordCycle(chordAt, notes);
             for (uint8_t i = 0; i < n; i++)
             {
                 snprintf(startTexts[i], sizeof(startTexts[i]), "%d %s", i + 1, noteText(notes[i]));
@@ -1176,30 +1105,31 @@ void describe(Item item, uint8_t c, Column& col)
             }
             else
             {
-                snprintf(text, sizeof(valueTexts[c]), "%d%%", level);
+                snprintf(text, sizeof(valueTexts[c]), "%d %%", level);
             }
             break;
         }
         case itInstr:
         {
             col.title = "Instrument";
-            const int idx = settings.instrument[stepAt] - 1;
+            const uint8_t instrument = stepInstrument(stepAt);
+            const int idx = instrument - 1;
             if (idx >= MIDI_INSTRUMENTS_START_IDX && idx < SYNTH_INSTRUMENTS_START_IDX)
             {
                 snprintf(text, sizeof(valueTexts[c]), "MIDI %d", idx - MIDI_INSTRUMENTS_START_IDX + 1);
             }
             else
             {
-                col.value = instrumentRows[instrumentRow(settings.instrument[stepAt])];
+                col.value = instrumentRows[instrumentRow(instrument)];
             }
             break;
         }
         case itFx:
-            col.title = "FX";
+            col.title = "Fx";
             col.value = interfaceGlobals.ptrAllFxNamesShort[1 + fxRow(settings.fx[stepAt])]; // after its Random Fx
             break;
         case itFxValue:
-            col.title = "Value";
+            col.title = "Fx Value";
             if (settings.fx[stepAt] == kFxNone)
             {
                 col.value = "--";
@@ -1262,6 +1192,7 @@ void pick(bool chords, int index)
             settings.chords = static_cast<uint8_t>(index);
             chordAt = 0;
             orderAll = true;
+            editAll = false;
             noteAt = 0;
         }
         else
@@ -1318,7 +1249,18 @@ bool change(Item item, int16_t delta)
             break;
         }
         case itOctaves: settings.octaves = static_cast<uint8_t>(clampTo(settings.octaves + delta, 1, 4)); break;
-        case itOrder: settings.order = static_cast<uint8_t>(clampTo(settings.order + delta, 0, kOrders - 1)); break;
+        case itOrder:
+            settings.order = orderAt(static_cast<uint8_t>(clampTo(orderRow(settings.order) + delta, 0, kOrders - 1)));
+            break;
+        case itSeed:
+        {
+            const int seed = settings.seed >= 1 && settings.seed <= kMaxSeed ? settings.seed : 1;
+            settings.seed = static_cast<uint16_t>(clampTo(seed + delta, 1, kMaxSeed));
+            break;
+        }
+        case itRepeat:
+            settings.repeat = static_cast<uint8_t>(clampTo(settings.repeat + delta, 1, kMaxRepeat));
+            break;
         case itTime:
         {
             int t = settings.time;
@@ -1369,10 +1311,12 @@ bool change(Item item, int16_t delta)
             noteAt = 0;
             return false;
         case itOrderChord:
+        case itEditChord:
         {
-            const int to = clampTo((orderAll ? 0 : 1 + chordAt) + delta, 0, settings.chordCount);
-            orderAll = to == 0;
-            if (!orderAll && chordAt != to - 1)
+            bool& all = item == itOrderChord ? orderAll : editAll;
+            const int to = clampTo((all ? 0 : 1 + chordAt) + delta, 0, settings.chordCount);
+            all = to == 0;
+            if (!all && chordAt != to - 1)
             {
                 chordAt = static_cast<uint8_t>(to - 1);
                 noteAt = 0;
@@ -1380,8 +1324,11 @@ bool change(Item item, int16_t delta)
             return false;
         }
         case itNotes:
-            noteAt = static_cast<uint8_t>(clampTo(noteIndex() + delta, 0, chordNotes(chord) - 1));
+        {
+            int16_t tones[kMaxNotes];
+            noteAt = static_cast<uint8_t>(clampTo(noteIndex() + delta, 0, voicedNotes(chordAt, tones) - 1));
             return false;
+        }
         case itDegree:
             chord.degree = static_cast<uint8_t>(clampTo(chord.degree + delta, 1, degreesFor(chord)));
             clamp(settings);
@@ -1392,20 +1339,31 @@ bool change(Item item, int16_t delta)
             clamp(settings);
             break;
         case itInversion:
-        {
-            const uint8_t notes = chordNotes(chord);
-            chord.inversion = static_cast<uint8_t>(clampTo(inversionOf(chord) + delta, 0, (notes < 4 ? notes : 4) - 1));
+            if (page == pageEdit && editAll) // every chord: like Root or Scale, the progression keeps its name
+            {
+                const uint8_t to = allVoicingAt(static_cast<uint8_t>(clampTo(allVoicingRow() + delta, 0, 5)));
+                if (to == settings.inversionAll)
+                {
+                    return false;
+                }
+                setInversionAll(settings, to);
+                return true;
+            }
+            chord.inversion =
+              voicingAt(chord, static_cast<uint8_t>(clampTo(voicingRow(chord) + delta, 0, voicingCount(chord) - 1)));
             break;
-        }
         case itSteps: chord.steps = static_cast<uint8_t>(clampTo(chord.steps + delta, 1, kMaxSteps)); break;
         case itChordOrder:
-            chord.order = static_cast<uint8_t>(clampTo(chord.order + delta, 0, kOrders));
+        {
+            const uint8_t row = static_cast<uint8_t>(clampTo(chordOrderRow(chord) + delta, 0, kOrders));
+            chord.order = row == 0 ? 0 : static_cast<uint8_t>(1 + orderAt(static_cast<uint8_t>(row - 1)));
             chord.start = 0; // a new order starts at its first note (5.3)
             break;
+        }
         case itStart:
         {
             int8_t notes[kMaxCycle];
-            const uint8_t n = chordCycle(chord, notes);
+            const uint8_t n = chordCycle(chordAt, notes);
             chord.start = static_cast<uint8_t>(clampTo(startOf(chord, n) + delta, 0, n ? n - 1 : 0));
             break;
         }
@@ -1423,9 +1381,16 @@ bool change(Item item, int16_t delta)
             settings.level[stepAt] = levelFrom(clampTo(levelIndex(settings.level[stepAt]) + delta, 0, 11));
             break;
         case itInstr:
-            settings.instrument[stepAt] = instrumentAt(
-              static_cast<uint8_t>(clampTo(instrumentRow(settings.instrument[stepAt]) + delta, 0, kTotalInstrumentsCount)));
+        {
+            const uint8_t from = instrumentRow(stepInstrument(stepAt));
+            const uint8_t to = static_cast<uint8_t>(clampTo(from + delta, 0, instrumentCount));
+            if (to == from) // a sample that reads Default here stays the step's own
+            {
+                return false;
+            }
+            settings.instrument[stepAt] = instrumentAt(to);
             break;
+        }
         case itFx:
         {
             const uint8_t type = static_cast<uint8_t>(interfaceGlobals.fxNameToId(
@@ -1507,7 +1472,7 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
                 return false;
             }
             int16_t tones[kMaxNotes];
-            const uint8_t n = chordTones(settings.root, settings.scale, settings.chord[chordAt], tones);
+            const uint8_t n = voicedNotes(chordAt, tones);
             for (uint8_t i = 0; i < n; i++)
             {
                 if (tones[i] == note) // added: the list goes to it
@@ -1518,10 +1483,10 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
             noteAt = noteIndex();
             return true;
         }
-        case itGate: // 5% to 100%, then Hold
-            at = settings.gate == kHold ? 20 : settings.gate / 5 - 1;
-            to = (padIndex * 20 + (kPads - 1) / 2) / (kPads - 1);
-            count = 21;
+        case itGate:
+            at = gateRow();
+            to = (padIndex * (kGateRows - 1) + (kPads - 1) / 2) / (kPads - 1);
+            count = kGateRows;
             break;
         case itVelocity:
             at = settings.velocity;
@@ -1548,8 +1513,9 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
             count = 12;
             break;
         case itInstr:
-            at = instrumentRow(settings.instrument[stepAt]);
-            count = 1 + kTotalInstrumentsCount;
+            at = instrumentRow(stepInstrument(stepAt));
+            to = padIndex + 1; // the first pad is the first instrument, as in CE's popup; Default is the jog's
+            count = 1 + instrumentCount;
             break;
         case itFx:
             at = fxRow(settings.fx[stepAt]);
@@ -1586,7 +1552,7 @@ bool atLast(Item item, uint8_t c)
         case itLength: return settings.rhythmLength >= kMaxRhythm;
         case itStep: return stepAt + 1 >= settings.rhythmLength;
         case itLevel: return settings.level[stepAt] == kTie;
-        case itInstr: return instrumentRow(settings.instrument[stepAt]) >= kTotalInstrumentsCount;
+        case itInstr: return instrumentRow(stepInstrument(stepAt)) >= instrumentCount;
         case itFx: return fxRow(settings.fx[stepAt]) + 1 >= kFxRows;
         case itFxValue:
         {
@@ -1646,18 +1612,49 @@ bool press(Item item)
     return true;
 }
 
-// ---- the mod's control: page dots, the chord row, the step row (section 9.2) ---------------------
+// ---- the mod's control: the chord row, the step row, the panels (section 9.2) --------------------
 
-constexpr uint32_t kGrey08 = 0x080808;
-constexpr uint32_t kGrey0A = 0x0A0A0A;
-constexpr uint32_t kGrey22 = 0x222222;
-constexpr uint32_t kGrey33 = 0x333333;
-constexpr uint32_t kGrey57 = 0x575757;
-constexpr uint32_t kGrey77 = 0x777777;
-constexpr uint32_t kGrey90 = 0x909090;
-constexpr uint32_t kWhite = 0xFFFFFF;
-constexpr uint32_t kBlack = 0x000000;
-constexpr uint32_t kBorderBlue = 0x2F9BFF; // the Pattern page's border, the user's choice
+// Every color is the theme's, by the role CE gives it: a bar's for the panels and steps, a list's for the names
+// and notes, the pattern's row numbers' for the numbers. Read when it's drawn.
+const Theme& theme()
+{
+    return display.getTheme();
+}
+
+uint32_t panelColor()
+{
+    return theme().activeBarColors[4];
+}
+
+uint32_t textColor()
+{
+    return theme().activeListColors[5]; // a list's picked row: the card's themes dim its other rows
+}
+
+uint32_t numberColor()
+{
+    return theme().patternTrackerColors[16];
+}
+
+// num/den of the way from one color to another
+uint32_t mixed(uint32_t from, uint32_t to, int32_t num, int32_t den)
+{
+    uint32_t c = 0;
+    for (uint8_t shift = 0; shift < 24; shift += 8)
+    {
+        const int32_t a = from >> shift & 0xFF;
+        const int32_t b = to >> shift & 0xFF;
+        c |= static_cast<uint32_t>(a + (b - a) * num / den) << shift;
+    }
+    return c;
+}
+
+// Ties and rests: between a step's cell and its level, 0x777777 on Original. No role of the theme's shows beside
+// both in every theme, and a tie is as big as a level of 10 %, so its color has to tell them apart.
+uint32_t markColor()
+{
+    return mixed(theme().activeBarColors[3], theme().activeBarColors[0], 45, 100);
+}
 
 // The display list is counted against the frame's 8,172 bytes (CLAUDE.md), so the rectangles go
 // in one RECTS block, between beginRects() and API_END(), with a colour word only where it changes,
@@ -1684,6 +1681,43 @@ void rect(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
     color(c);
     API_VERTEX2F(x, y);
     API_VERTEX2F(x + w - 1, y + h - 1);
+}
+
+// The fade at a panel's foot, where the theme has one, as CE's lists and bars draw it
+constexpr int16_t kFadeUnder = 2; // it runs on under the panel
+
+void fade(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
+{
+    if (theme().bottomScreenShadow == 0)
+    {
+        return;
+    }
+    constexpr int16_t height = 12;
+    const int16_t top = static_cast<int16_t>(y + h + kFadeUnder - height);
+    API_SAVE_CONTEXT();
+    API_SCISSOR_XY(x, top);
+    API_SCISSOR_SIZE(w, height);
+    API_CMD_GRADIENT(0, top, c, 0, top + height, 0x0);
+    API_RESTORE_CONTEXT();
+}
+
+// Columns first to last as panels: one rectangle and one fade, with the gaps between the columns drawn back
+// over them. A fade takes 112 bytes, and one for each panel wouldn't fit Edit Chord's frame.
+void panels(uint8_t first, uint8_t last, int16_t y, int16_t h)
+{
+    const int16_t w = static_cast<int16_t>(kColumnWidth * (last - first + 1) - 3);
+    beginRects();
+    rect(columnX(first), y, w, h, panelColor());
+    API_END();
+    fade(columnX(first), y, w, h, panelColor());
+    beginRects();
+    for (uint8_t c = first; c < last; c++)
+    {
+        rect(static_cast<int16_t>(columnX(c) + kColumnWidth - 3), y, 3,
+             static_cast<int16_t>(h + (theme().bottomScreenShadow != 0 ? kFadeUnder : 0)),
+             theme().patternFillBgLabelColors[1]);
+    }
+    API_END();
 }
 
 void outline(int16_t x, int16_t y, int16_t w, int16_t h, uint32_t c)
@@ -1736,7 +1770,6 @@ class cArpFillRow : public cDisplayControl
             return;
         }
         lastColor = 0xFFFFFFFF;
-        dots();
         if (showsVisuals())
         {
             covers();
@@ -1755,7 +1788,8 @@ class cArpFillRow : public cDisplayControl
             if (!heldOpen) // the list is over it
             {
                 drawText(792, 41, kFont14, OPT_RIGHTX | OPT_CENTERY,
-                         fxView ? "Instrument: Level and Instrument" : "FX1 or FX2: step FX", kGrey77);
+                         fxView ? "Instrument: Level and Instrument" : "Fx 1 or Fx 2: step Fx",
+                         theme().topBarLabelColors[0]);
             }
         }
         else if (page == pagePattern)
@@ -1769,10 +1803,12 @@ class cArpFillRow : public cDisplayControl
     void hints()
     {
         constexpr int16_t x = kColumnWidth * 5 + 14;
-        const bool full = chordNotes(settings.chord[chordAt]) >= kMaxNotes;
+        int16_t tones[kMaxNotes];
+        const bool full = voicedNotes(chordAt, tones) >= kMaxNotes;
+        const uint32_t c = theme().activeLabelsColors[0];
         drawText(x, kLowerY + 20, kFont14, OPT_CENTERY,
-                 full ? "6 notes: remove one first" : "Pads: add or remove a note", kGrey90);
-        drawText(x, kLowerY + 47, kFont14, OPT_CENTERY, "Delete: remove this note", kGrey90);
+                 full ? "6 notes: remove one first" : "Pads: add or remove a note", c);
+        drawText(x, kLowerY + 47, kFont14, OPT_CENTERY, "Delete: remove this note", c);
     }
 
     // The columns with no list or bar, as CE's Fill covers them. The Library's name list is four wide.
@@ -1780,56 +1816,46 @@ class cArpFillRow : public cDisplayControl
     {
         const int16_t y = lowerLists() ? kLowerY : kListY;
         const int16_t h = lowerLists() ? kLowerH : kListH;
-        beginRects();
         for (uint8_t c = 0; c < 8; c++)
         {
-            if (c >= kColumns || (!isSetting(itemAt(c)) && page != pageLibrary))
+            uint8_t end = c;
+            while (end < 8 && (end >= kColumns || (!isSetting(itemAt(end)) && page != pageLibrary)))
             {
-                rect(columnX(c), y, kColumnWidth - 3, h, kGrey0A);
+                end++;
+            }
+            if (end > c)
+            {
+                panels(c, static_cast<uint8_t>(end - 1), y, h);
+                c = end;
             }
         }
-        API_END();
     }
 
-    void dots()
-    {
-        API_LINE_WIDTH(48); // a 3 pixel radius
-        API_BEGIN(RECTS);
-        for (uint8_t d = 0; d < kPages; d++)
-        {
-            const int16_t cx = static_cast<int16_t>(kColumnWidth * 5 + kColumnWidth / 2 - 39 + 13 * d);
-            color(d == page ? kGrey77 : kGrey22);
-            API_VERTEX2F(cx, 463);
-            API_VERTEX2F(cx, 463);
-        }
-        API_END();
-    }
-
-    // The Pattern page looks like CE's pattern screen: a 3 pixel line round it says it's still Arp Fill's.
+    // The Pattern page looks like CE's pattern screen: a 3 pixel line round it, in the theme's cyan (the user's
+    // choice), says it's still Arp Fill's.
     // It starts under the title bar's line (y 28): CE makes the title bar's controls at boot, so they're
     // drawn after this one, over it. Under it, nothing covers the line (gPatternEdit.cpp).
     void border()
     {
         constexpr int16_t top = 29;
+        const uint32_t c = theme().cyan;
         beginRects();
-        rect(0, top, 800, 3, kBorderBlue);
-        rect(0, 477, 800, 3, kBorderBlue);
-        rect(0, top, 3, 480 - top, kBorderBlue);
-        rect(797, top, 3, 480 - top, kBorderBlue);
+        rect(0, top, 800, 3, c);
+        rect(0, 477, 800, 3, c);
+        rect(0, top, 3, 480 - top, c);
+        rect(797, top, 3, 480 - top, c);
         API_END();
     }
 
     void chordRow()
     {
         constexpr int16_t w = kColumnWidth - 3;
+        panels(0, kMaxChords - 1, kListY, kRowH);
         beginRects();
-        for (uint8_t i = 0; i < kMaxChords; i++)
+        if (!(page == pageOrder && orderAll) && !(page == pageEdit && editAll))
         {
-            rect(columnX(i), kListY, w, kRowH, kGrey0A);
-        }
-        if (page != pageOrder || !orderAll)
-        {
-            outline(static_cast<int16_t>(columnX(chordAt) + 2), kListY + 2, kColumnWidth - 7, kRowH - 4, kWhite);
+            outline(static_cast<int16_t>(columnX(chordAt) + 2), kListY + 2, kColumnWidth - 7, kRowH - 4,
+                    theme().activeListColors[0]);
         }
         API_END();
 
@@ -1839,24 +1865,27 @@ class cArpFillRow : public cDisplayControl
         {
             const int16_t x = columnX(i);
             snprintf(t, sizeof(t), "%d", i + 1);
-            drawText(x + 8, kListY + 14, kFont12, OPT_CENTERY, t, kGrey57);
+            drawText(x + 8, kListY + 14, kFont12, OPT_CENTERY, t, numberColor());
             snprintf(t, sizeof(t), "%d", settings.chord[i].steps);
-            drawText(x + kColumnWidth - 12, kListY + 14, kFont12, OPT_CENTERY | OPT_RIGHTX, t, kGrey57);
+            drawText(x + kColumnWidth - 12, kListY + 14, kFont12, OPT_CENTERY | OPT_RIGHTX, t, numberColor());
         }
+        int16_t voiced[kMaxChords][kMaxNotes]; // as they play: Smooth works from the chord before
+        uint8_t counts[kMaxChords] = {};
+        voiceAll(settings, voiced, counts);
         for (uint8_t i = 0; i < settings.chordCount; i++)
         {
             const Chord& c = settings.chord[i];
             const int16_t mid = static_cast<int16_t>(columnX(i) + w / 2);
             degreeName(settings.root, settings.scale, c, t, sizeof(t));
-            drawText(mid, kListY + 40, kFont17Bold, OPT_CENTERX | OPT_CENTERY, t, kWhite);
-            int16_t tones[kMaxNotes];
-            const uint8_t n = chordTones(settings.root, settings.scale, c, tones);
+            drawText(mid, kListY + 40, kFont17Bold, OPT_CENTERX | OPT_CENTERY, t, textColor());
+            const int16_t* tones = voiced[i];
+            const uint8_t n = counts[i];
             for (uint8_t k = 0; k < n; k++)
             {
                 // 5 or 6 in two columns of 3: a 5th line would be on the order's text
                 const int16_t tx = n <= 4 ? mid : static_cast<int16_t>(k < 3 ? mid - 20 : mid + 20);
                 drawText(tx, static_cast<int16_t>(kListY + 64 + 15 * (n <= 4 ? k : k % 3)), kFont12,
-                         OPT_CENTERX | OPT_CENTERY, noteText(tones[k]), kWhite);
+                         OPT_CENTERX | OPT_CENTERY, noteText(tones[k]), textColor());
             }
         }
         for (uint8_t i = 0; i < settings.chordCount; i++)
@@ -1865,11 +1894,11 @@ class cArpFillRow : public cDisplayControl
             if (c.order != 0 || c.start != 0)
             {
                 int8_t notes[kMaxCycle];
-                const uint8_t length = chordCycle(c, notes);
-                snprintf(t, sizeof(t), "%s %s", chordOrderRows[c.order <= kOrders ? c.order : 0],
+                const uint8_t length = chordCycle(i, notes);
+                snprintf(t, sizeof(t), "%s %s", orderName(c.order <= kOrders ? c.order : 0),
                          length ? noteText(notes[startOf(c, length)]) : "");
                 drawText(static_cast<int16_t>(columnX(i) + w / 2), kListY + 126, kFont12,
-                         OPT_CENTERX | OPT_CENTERY, t, kGrey77);
+                         OPT_CENTERX | OPT_CENTERY, t, theme().activeLabelsColors[0]);
             }
         }
     }
@@ -1894,19 +1923,62 @@ class cArpFillRow : public cDisplayControl
         return heldOpen && n % 16 >= 12;
     }
 
-    void stepRow()
+    // A CE bar's left edge on each cell, from black to the cell's color over 8 pixels, in 4 steps: CE's own
+    // gradient would take 112 bytes a cell. The two rows' cells share a strip, and the panel goes back between.
+    static void shade(uint8_t length, uint32_t box)
     {
-        const uint8_t length = settings.rhythmLength;
-        beginRects();
-        rect(1, kListY, 797, kListH, kGrey0A);
-        for (uint8_t pass = 0; pass < 2; pass++) // the cells inside the rhythm, then those past it
+        constexpr uint8_t kSteps = 4;
+        constexpr uint8_t kPerRow = 16;
+        const uint8_t columns = length < kPerRow ? length : kPerRow;
+        for (uint8_t s = 0; s < kSteps; s++)
         {
-            for (uint8_t n = pass ? length : 0; n < (pass ? kMaxRhythm : length); n++)
+            const uint32_t c = mixed(0, box, 2 * s + 1, 2 * kSteps);
+            if (c == box)
+            {
+                continue;
+            }
+            for (uint8_t n = 0; n < columns; n++)
             {
                 if (!hidden(n))
                 {
-                    rect(cellX(n), cellY(n), kCellW - 6, kCellH, pass ? kBlack : kGrey08);
+                    const bool both = n + kPerRow < length;
+                    rect(static_cast<int16_t>(cellX(n) + 2 * s), cellY(n), 2,
+                         static_cast<int16_t>(both ? cellY(n + kPerRow) - cellY(n) + kCellH : kCellH), c);
                 }
+            }
+        }
+        if (length > kPerRow)
+        {
+            rect(cellX(0), cellY(0) + kCellH, cellX(length - kPerRow - 1) - cellX(0) + kCellW - 6, kCellGap, panelColor());
+        }
+    }
+
+    void stepRow()
+    {
+        const uint8_t length = settings.rhythmLength;
+        const uint32_t mark = markColor();
+        beginRects();
+        rect(1, kListY, 797, kListH, panelColor());
+        API_END();
+        fade(1, kListY, 797, kListH, panelColor());
+        beginRects();
+        const uint32_t box = theme().activeBarColors[3];
+        for (uint8_t n = 0; n < length; n++) // the cells inside the rhythm
+        {
+            if (!hidden(n))
+            {
+                rect(cellX(n), cellY(n), kCellW - 6, kCellH, box);
+            }
+        }
+        if (theme().barShadow != 0)
+        {
+            shade(length, box);
+        }
+        for (uint8_t n = length; n < kMaxRhythm; n++) // those past it
+        {
+            if (!hidden(n))
+            {
+                rect(cellX(n), cellY(n), kCellW - 6, kCellH, theme().patternFillBgLabelColors[1]);
             }
         }
         for (uint8_t n = 0; n < length; n++) // the levels
@@ -1915,7 +1987,7 @@ class cArpFillRow : public cDisplayControl
             if (v != kTie && v != kRest && !hidden(n))
             {
                 const int16_t h = static_cast<int16_t>((kCellH - 8) * v / 100);
-                rect(cellX(n) + 4, cellY(n) + kCellH - h - 4, kCellW - 14, h, kWhite);
+                rect(cellX(n) + 4, cellY(n) + kCellH - h - 4, kCellW - 14, h, theme().activeBarColors[0]);
             }
         }
         for (uint8_t n = 0; n < length; n++) // ties and rests
@@ -1927,16 +1999,16 @@ class cArpFillRow : public cDisplayControl
             }
             if (v == kTie) // a gray bar at the foot of its own box, where a rest's dot sits (the user's choice)
             {
-                rect(cellX(n) + 4, cellY(n) + kCellH - 14, kCellW - 14, 10, kGrey57);
+                rect(cellX(n) + 4, cellY(n) + kCellH - 14, kCellW - 14, 10, mark);
             }
             else if (v == kRest)
             {
-                rect(cellX(n) + (kCellW - 6) / 2 - 3, cellY(n) + kCellH - 13, 6, 6, kGrey57);
+                rect(cellX(n) + (kCellW - 6) / 2 - 3, cellY(n) + kCellH - 13, 6, 6, mark);
             }
         }
         if (!hidden(stepAt))
         {
-            outline(cellX(stepAt) - 2, cellY(stepAt) - 2, kCellW - 2, kCellH + 4, display.getTheme().frameColors[0]);
+            outline(cellX(stepAt) - 2, cellY(stepAt) - 2, kCellW - 2, kCellH + 4, theme().frameColors[0]);
         }
         API_END();
 
@@ -1953,13 +2025,13 @@ class cArpFillRow : public cDisplayControl
                 }
                 snprintf(t, sizeof(t), "%d", n + 1);
                 drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 11, kFont12, OPT_CENTERX | OPT_CENTERY, t,
-                         pass ? kGrey33 : kGrey57);
+                         pass ? theme().inactiveLabelsColors[0] : numberColor());
             }
         }
         for (uint8_t n = 0; n < length; n++)
         {
-            const uint8_t instr = settings.instrument[n];
-            if (instr == 0 || instr > kTotalInstrumentsCount || hidden(n))
+            const uint8_t instr = stepInstrument(n);
+            if (instr == 0 || hidden(n))
             {
                 continue;
             }
@@ -1977,7 +2049,7 @@ class cArpFillRow : public cDisplayControl
                 snprintf(t, sizeof(t), "%02d", idx + 1);
             }
             drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 26, kFont12, OPT_CENTERX | OPT_CENTERY, t,
-                     kWhite);
+                     textColor());
         }
         for (uint8_t n = 0; n < length; n++)
         {
@@ -1986,55 +2058,13 @@ class cArpFillRow : public cDisplayControl
                 t[0] = interfaceGlobals.fxNames[fxRow(settings.fx[n])][0]; // "C - Chance": C
                 fxValueText(t + 1, settings.fx[n], settings.fxValue[n], true);
                 drawText(cellX(n) + (kCellW - 6) / 2, cellY(n) + kCellH + 41, kFont12, OPT_CENTERX | OPT_CENTERY, t,
-                         kWhite);
+                         textColor());
             }
         }
     }
 };
 
 // ---- the page on Fill's controls -----------------------------------------------------------------
-
-hControl listControl(uint8_t i)
-{
-    cPatternEditor& e = editor();
-    const hControl all[5] = { e.param3PopupListControl, e.param1PopupListControl, e.param2PopupListControl,
-                              e.intstrumentsFromPopupListControl, e.intstrumentsToPopupListControl };
-    return all[i];
-}
-
-hControl barControl(uint8_t i)
-{
-    cPatternEditor& e = editor();
-    const hControl all[3] = { e.val1PopupBar, e.val2PopupBar, e.val3PopupBar };
-    return all[i];
-}
-
-void hideFillControls()
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 5; i++)
-    {
-        display.setControlHide(listControl(i));
-        display.refreshControl(listControl(i));
-    }
-    for (uint8_t i = 0; i < 3; i++)
-    {
-        display.setControlHide(barControl(i));
-        display.refreshControl(barControl(i));
-    }
-    display.setControlHide(e.valCancelEmptyPopupBar);
-    display.setControlHide(e.valFillEmptyPopupBar);
-    display.refreshControl(e.valCancelEmptyPopupBar);
-    display.refreshControl(e.valFillEmptyPopupBar);
-}
-
-void showFrame()
-{
-    cPatternEditor& e = editor();
-    display.setControlValue(e.frameControl, column);
-    display.setControlShow(e.frameControl);
-    display.refreshControl(e.frameControl);
-}
 
 void lightNote(int16_t note)
 {
@@ -2051,9 +2081,23 @@ void lightNote(int16_t note)
     }
 }
 
-// The pads: on Root the root's pads, on Notes the chord's, lit as CE lights a step's note
-// (lightUpPadBoard), and none on a list or a bar, as in CE's Fill. Otherwise CE's light for the note
-// under the cursor stays from before Arp Fill opened. finish() gives the pads back to CE.
+void lightPad(int pad)
+{
+    if (pad >= 0 && pad < kPads)
+    {
+        padsBacklight.setBackLayer(1, mtConfig.values.padsLightBack, static_cast<uint8_t>(pad));
+    }
+}
+
+// A value's pad among as many as the pads are spread over, as CE lights Volume (lightUpPadBoard)
+int spreadPad(int value, int most, int lastPad)
+{
+    return (2 * value * lastPad + most) / (2 * most);
+}
+
+// The pads show what they'd set, as CE's columns and popups light theirs (lightUpPadBoard, lightUpPads): a
+// note's pads on Root and Notes, or the value's. None on the pages' lists, as in CE's Fill. The pads held down
+// stay lit. finish() gives the pads back to CE.
 void lightPads()
 {
     padsBacklight.clearGlobalPads(1, 1, 0);
@@ -2061,123 +2105,68 @@ void lightPads()
     {
         return;
     }
-    const Item item = itemAt(column);
-    if (item == itRoot)
+    for (uint8_t i = 0; i < kPads; i++)
     {
-        lightNote(settings.root);
-    }
-    else if (item == itNotes)
-    {
-        int16_t tones[kMaxNotes];
-        const uint8_t n = chordTones(settings.root, settings.scale, settings.chord[chordAt], tones);
-        for (uint8_t i = 0; i < n; i++)
+        if (heldPads >> i & 1)
         {
-            lightNote(tones[i]);
+            padsBacklight.setFrontLayer(1, mtConfig.values.padsLightFront, i);
         }
+    }
+    switch (itemAt(column))
+    {
+        case itRoot: lightNote(settings.root); break;
+        case itNotes:
+        {
+            int16_t tones[kMaxNotes];
+            const uint8_t n = voicedNotes(chordAt, tones);
+            for (uint8_t i = 0; i < n; i++)
+            {
+                lightNote(tones[i]);
+            }
+            break;
+        }
+        case itGate: lightPad(spreadPad(gateRow(), kGateRows - 1, kPads - 1)); break;
+        case itVelocity: lightPad(spreadPad(settings.velocity, 100, kPads - 1)); break;
+        case itLength: lightPad(settings.rhythmLength - 1); break;
+        case itStep: lightPad(stepAt); break;
+        case itLevel: lightPad(levelIndex(settings.level[stepAt])); break;
+        case itInstr: lightPad(instrumentRow(stepInstrument(stepAt)) - 1); break; // none on Default
+        case itFx: lightPad(fxRow(settings.fx[stepAt])); break;
+        case itFxValue:
+        {
+            uint8_t min = 0;
+            uint8_t max = 0;
+            if (fxRange(settings.fx[stepAt], min, max) && max > min && settings.fxValue[stepAt] >= min &&
+                settings.fxValue[stepAt] <= max)
+            {
+                const int range = max - min;
+                lightPad(spreadPad(settings.fxValue[stepAt] - min, range, range < kPads - 1 ? range : kPads - 1));
+            }
+            break;
+        }
+        default: break;
     }
 }
 
 void showPage()
 {
-    cPatternEditor& e = editor();
-    hideFillControls();
+    if (!isSetting(itemAt(column))) // a column that went with its setting: Seed when Random is no longer used
+    {
+        placeFrame();
+    }
+    startPage();
     lightPads();
-    for (uint8_t i = 0; i < 8; i++) // as CE's Fill sets them; the name keyboard changes them
-    {
-        display.setControlStyle(e.label[i],
-                                controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow);
-        display.setControlStyle2(e.label[i], controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
-    }
-
-    uint8_t nextList = 0;
-    uint8_t nextBar = 0;
-    for (uint8_t c = 0; c < kColumns; c++)
-    {
-        Column col;
-        describe(itemAt(c), c, col);
-        const int16_t x = columnX(c);
-        int16_t fy = kListY;
-        int16_t fh = kListH;
-        int16_t fw = static_cast<int16_t>(kColumnWidth * col.width - 3);
-        if (showsVisuals() && col.rows != nullptr && nextList < 5)
-        {
-            strList& l = lists[nextList];
-            const int16_t y = lowerLists() ? kLowerY : kListY;
-            const int16_t h = lowerLists() ? kLowerH : kListH;
-            l.linesCount = lowerLists() ? 7 : 13; // 13 as CE's Fill
-            l.length = col.count;
-            l.start = col.at;
-            l.data = const_cast<char**>(col.rows);
-            l.lineWidthMax = static_cast<uint16_t>(kColumnWidth * col.width - 30);
-            l.lineTextLenMax = static_cast<uint16_t>(col.width > 1 ? kNameSize - 1 : 15);
-            const hControl h1 = listControl(nextList++);
-            display.setControlPosition(h1, x, y);
-            display.setControlSize(h1, fw, h);
-            display.setControlData(h1, &l);
-            display.setControlValue(h1, col.count ? col.at : -1);
-            display.setControlShow(h1);
-            display.refreshControl(h1);
-            fy = y;
-            fh = h;
-        }
-        else if (showsVisuals() && col.bar >= 0 && nextBar < 3)
-        {
-            const hControl h1 = barControl(nextBar++);
-            display.setControlPosition(h1, x, -1);
-            display.setControlValue(h1, col.bar);
-            display.setControlShow(h1);
-            display.refreshControl(h1);
-        }
-        else if (!showsVisuals()) // the frame is on the label
-        {
-            fy = kLabelY;
-            fh = kLabelH;
-            fw = kColumnWidth - 1;
-        }
-        framePlaces[c][0] = static_cast<uint16_t>(page == pagePattern || page == pageRhythm ? kColumnWidth * c : x);
-        framePlaces[c][1] = static_cast<uint16_t>(fy);
-        framePlaces[c][2] = static_cast<uint16_t>(fw);
-        framePlaces[c][3] = static_cast<uint16_t>(fh);
-
-        display.setControlText(e.label[c], col.title);
-        // cLabel draws its second line only with a value of 1 or more (label.cpp), as CE's Fill sets it
-        if (col.button != nullptr) // its second line is the rest of its name, in the first's font and color
-        {
-            display.setControlStyle2(e.label[c], controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
-            display.setControlText2(e.label[c], col.button);
-            display.setControlValue(e.label[c], col.button[0] ? 1 : 0);
-            display.setControlColors(e.label[c], col.enabled ? display.getTheme().activeButtonLabelsColors
-                                                             : display.getTheme().inactiveButtonLabelsColors);
-        }
-        else
-        {
-            const bool second = col.value != nullptr && col.value[0] != 0;
-            display.setControlText2(e.label[c], second ? fitValue(c, col.value) : "");
-            display.setControlValue(e.label[c], second ? 1 : 0);
-            display.setControlColors(e.label[c], display.getTheme().activeLabelsColors);
-        }
-        display.refreshControl(e.label[c]);
-    }
-    for (uint8_t c = 0; c < kColumns; c++)
-    {
-        e.frameData.places[c] = &framePlaces[c][0];
-    }
-    e.frameData.placesCount = kColumns;
-
-    display.setControlText(e.label[5], "More");
-    display.setControlText2(e.label[5], "");
-    display.setControlText(e.label[6], "Cancel");
-    display.setControlText2(e.label[6], "");
-    display.setControlText(e.label[7], "Fill");
-    display.setControlText2(e.label[7], "");
-    for (uint8_t c = 5; c < 8; c++)
-    {
-        display.setControlColors(e.label[c], display.getTheme().activeLabelsColors);
-        display.refreshControl(e.label[c]);
-    }
-
+    const bool lower = lowerLists();
+    // 13 lines as CE's Fill. With no lists the frame is on the label
+    showColumns(popup, { .lists = showsVisuals(),
+                         .listY = lower ? kLowerY : kListY,
+                         .listH = lower ? kLowerH : kListH,
+                         .lines = static_cast<uint8_t>(lower ? 7 : 13),
+                         .frameOnLabel = !showsVisuals() });
+    showButtons(popup);
     if (page == pagePattern)
     {
+        cPatternEditor& e = editor();
         display.setControlHide(e.patternPopupLabel);
         display.setControlHide(e.patternPopupTitleLabel);
         e.trackerPattern.popupMode &= ~1;
@@ -2191,30 +2180,9 @@ void showPage()
     }
     else
     {
-        if (!heldOpen) // its title is there
-        {
-            e.showActualParamOnBar(true); // CE's own right label on the other pages
-        }
-        display.setControlText(e.patternPopupTitleLabel,
-                               page == pageRhythm && fxView ? kStepFxTitle : kPageTitles[page]);
-        display.setControlShow(e.patternPopupLabel);
-        display.setControlShow(e.patternPopupTitleLabel);
-        e.trackerPattern.popupMode |= 1;
-        display.setControlHide(e.patternControl);
+        showTitle(popup, page == pageRhythm && fxView ? kStepFxTitle : kPageTitles[page]);
     }
-    display.refreshControl(e.patternPopupLabel);
-    display.refreshControl(e.patternPopupTitleLabel);
-    display.refreshControl(e.patternControl);
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-
-    if (rowControl >= 0)
-    {
-        display.setControlShow(rowControl);
-        display.refreshControl(rowControl);
-    }
-    showFrame();
-    display.synchronizeRefresh();
+    endPage(popup);
 }
 
 // ---- open, Fill and Cancel -----------------------------------------------------------------------
@@ -2222,187 +2190,65 @@ void showPage()
 void finish(bool keep, bool restartScreen);
 void bindButtons();
 
-// ---- Save and Delete: CE's name keyboard and confirm popup (8.4) -------------------------------
+// ---- a pad's note -------------------------------------------------------------------------------
 
-constexpr char kSaveChordsTitle[] = "Arp Fill: Save Chords";
-constexpr char kSaveRhythmTitle[] = "Arp Fill: Save Rhythm";
-
-void hidePage()
+// The pad on Root, Notes or Instrument, as CE's pads sound in those columns and in its Instrument popup: on the
+// first filled track, only while stopped (previewNote), until it's let go.
+void playPad(uint8_t padIndex)
 {
-    cPatternEditor& e = editor();
-    hideFillControls();
-    const hControl own[4] = { rowControl, e.frameControl, e.patternPopupLabel, e.patternPopupTitleLabel };
-    for (hControl h : own)
+    uint8_t track = 0;
+    while (track < kAllTracks - 1 && regions[track].length == 0)
     {
-        if (h >= 0)
-        {
-            display.setControlHide(h);
-            display.refreshControl(h);
-        }
+        track++;
     }
-}
-
-// Back to the page from the keyboard or a confirm.
-void endDialog()
-{
-    cPatternEditor& e = editor();
-    if (e.keyboardManager.getState())
+    int note = settings.root;
+    uint8_t instrument = regions[track].instrument;
+    const Item item = itemAt(column);
+    if (item == itRoot || item == itNotes)
     {
-        e.keyboardManager.deactivateKeyboard();
+        note = mtPadBoard.getNoteFromPad(static_cast<int8_t>(padIndex));
     }
-    if (dialog == dialogOverwrite || dialog == dialogDelete)
+    else if (item == itInstr && padIndex < instrumentCount)
     {
-        mtPopups.hideInfoPopup();
-    }
-    dialog = dialogNone;
-    nameEntered = false;
-    e.showTitleBar();
-}
-
-void keyEnter() { editor().keyboardManager.confirmKey(); }
-void nameCancel();
-void nameConfirm();
-void confirmNo();
-void confirmYes();
-
-void bindDialog()
-{
-    cPatternEditor& e = editor();
-    e.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
-    if (dialog == dialogName)
-    {
-        e.ip->setButtonObj(interfaceButton0, buttonPress, keyEnter);
-        e.ip->setButtonObj(interfaceButton6, buttonPress, nameCancel);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, nameConfirm);
+        instrument = static_cast<uint8_t>(instrumentAt(static_cast<uint8_t>(padIndex + 1)) - 1);
     }
     else
     {
-        e.ip->setButtonObj(interfaceButton6, buttonPress, confirmNo);
-        e.ip->setButtonObj(interfaceButton7, buttonPress, confirmYes);
+        return;
     }
-}
-
-void showKeyboard(const char* name)
-{
-    cPatternEditor& e = editor();
-    dialog = dialogName;
-    nameEntered = false;
-    hidePage();
-    e.keyboardManager.fillName(name);
-    e.keyboardManager.activateKeyboard(kNameSize - 1);
-    e.showKeyboardNameEdit(dialogChords ? kSaveChordsTitle : kSaveRhythmTitle, false);
-    bindDialog();
-}
-
-// CE's confirm, as its overwrite and delete questions look: the popup, No and Yes.
-void showConfirm(const char* text1, const char* text2)
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 8; i++)
+    if (note >= 0 && note <= 127)
     {
-        display.setControlText(e.label[i], i == 6 ? "No" : i == 7 ? "Yes" : "");
-        display.setControlText2(e.label[i], "");
-        display.setControlValue(e.label[i], 0);
-        display.refreshControl(e.label[i]);
+        sequencer.previewNote(track, instrument, static_cast<uint8_t>(note));
+        soundingPad = padIndex;
     }
-    display.setControlValue(e.bgLabel, 255);
-    display.refreshControl(e.bgLabel);
-    mtPopups.showInfoPopup(text1, text2);
-    bindDialog();
-    display.synchronizeRefresh();
 }
 
-void backToPage()
+void stopPad()
 {
-    endDialog();
-    bindButtons();
-    redrawPending = true;
+    if (soundingPad != kNoPad)
+    {
+        sequencer.previewNoteOff();
+        soundingPad = kNoPad;
+    }
 }
 
-void startSave()
+// Before something else takes the pads: their releases may not come here
+void dropPads()
 {
-    const bool chords = !libraryRhythms;
-    dialogChords = chords;
-    const uint8_t count = chords ? savedChordsCount : savedRhythmsCount;
-    const uint8_t at = chords ? libraryChord : libraryRhythm;
-    showKeyboard(count ? (chords ? savedChords[at] : savedRhythms[at]) : "");
+    stopPad();
+    heldPads = 0;
 }
 
-void queueJob(uint8_t what, bool chords, const char* name)
+// ---- Save and Delete: the card work (8.4) ------------------------------------------------------
+
+void queueJob(uint8_t what, bool chords) // on jobName
 {
     job = what;
     jobChords = chords;
-    if (name != jobName) // the dialogs have it there already
-    {
-        snprintf(jobName, sizeof(jobName), "%s", name);
-    }
     if (what == jobSave)
     {
         jobDataSize = static_cast<uint8_t>(encodeSettings(chords, jobData));
     }
-}
-
-void nameCancel()
-{
-    backToPage();
-}
-
-void nameConfirm()
-{
-    nameEntered = true;
-}
-
-// The keyboard's Save, in update() once the card is free: it asks first if the card has the name. The
-// card is asked, not the list: FatFs takes "verse" for "Verse", and the list stops at 64 names.
-void checkName()
-{
-    nameEntered = false;
-    cPatternEditor& e = editor();
-    const char* name = e.keyboardManager.getName();
-    if (!validName(name))
-    {
-        return; // nothing to save under: the keyboard stays
-    }
-    snprintf(jobName, sizeof(jobName), "%s", name);
-    char path[64];
-    libraryPath(path, sizeof(path), dialogChords, jobName, dialogChords ? ".afc" : ".afr");
-    if (arpfillFiles().exists(path))
-    {
-        e.keyboardManager.deactivateKeyboard();
-        dialog = dialogOverwrite;
-        showConfirm("This name already exists.", "Do you want to overwrite it?");
-        return;
-    }
-    queueJob(jobSave, dialogChords, jobName);
-    backToPage();
-}
-
-void askDelete()
-{
-    dialogChords = !libraryRhythms;
-    const uint8_t at = dialogChords ? libraryChord : libraryRhythm;
-    snprintf(jobName, sizeof(jobName), "%s", dialogChords ? savedChords[at] : savedRhythms[at]);
-    dialog = dialogDelete;
-    showConfirm("Do you want to delete file:", jobName);
-}
-
-void confirmNo()
-{
-    if (dialog == dialogOverwrite)
-    {
-        mtPopups.hideInfoPopup();
-        char name[kNameSize];
-        snprintf(name, sizeof(name), "%s", jobName);
-        showKeyboard(name); // back to the name, to change it
-        return;
-    }
-    backToPage();
-}
-
-void confirmYes()
-{
-    queueJob(dialog == dialogDelete ? jobDelete : jobSave, dialogChords, jobName);
-    backToPage();
 }
 
 // The card work, in update() once the card is free: Save or Delete, then the lists read again.
@@ -2412,13 +2258,11 @@ void runJob()
     bool done = false;
     if (job == jobSave)
     {
-        done = saveFile(chords, jobName);
+        done = saveFile(library, chords, jobData, jobDataSize);
     }
     else
     {
-        char path[64];
-        libraryPath(path, sizeof(path), chords, jobName, chords ? ".afc" : ".afr");
-        arpfillFiles().remove(path);
+        removeFile(library, chords);
         done = true;
     }
     const uint8_t what = job;
@@ -2426,7 +2270,7 @@ void runJob()
     readLibrary();
     if (!done)
     {
-        mtPopups.show(0, "Couldn't save");
+        mtPopups.show(0, "Save failed");
         return;
     }
     uint8_t now[kJobDataSize];
@@ -2453,38 +2297,21 @@ void runJob()
 
 // ---- the held lists (the Rhythm page) -----------------------------------------------------------
 
-void dropHeld()
-{
-    heldBy = kNotHeld;
-    if (!heldOpen)
-    {
-        return;
-    }
-    heldOpen = false;
-    mtPopups.hideHeldList();
-    if (mtConfig.general.patternInfo == 0)
-    {
-        songTimer.show(); // as cancelPopups()
-    }
-    redrawPending = true;
-}
-
 int16_t heldRow()
 {
     switch (itemAt(column))
     {
         case itRhythm: return rhythmAt();
         case itFx: return fxRow(settings.fx[stepAt]);
-        default: return instrumentRow(settings.instrument[stepAt]);
+        default: return instrumentRow(stepInstrument(stepAt));
     }
 }
 
 void openHeld()
 {
-    heldOpen = true;
     const Item item = itemAt(column);
     const char* title = "  Instruments";
-    heldList->length = 1 + kTotalInstrumentsCount;
+    heldList->length = static_cast<uint16_t>(1 + instrumentCount);
     heldList->linesCount = 14; // as CE's Instrument popup; its Fx one has 15
     heldList->data = const_cast<char**>(instrumentRows);
     if (item == itRhythm)
@@ -2501,23 +2328,14 @@ void openHeld()
         heldList->linesCount = 15;
         heldList->data = (char**)interfaceGlobals.ptrFxNames; // as showFxesPopup
     }
-    heldList->start = heldRow();
-    heldList->lineWidthMax = 800 / 4 - 30;
-    heldList->lineTextLenMax = 21;
-    songTimer.hide();
-    editor().hideActualParamOnBar();
-    mtPopups.showHeldList(title, heldList);
-    redrawPending = true; // without the steps under it
+    showHeld(popup, title, heldRow());
 }
 
 // A press that may be held. wasOn: the frame was on the column already.
 void pressHeld(uint8_t by, uint8_t c, bool wasOn)
 {
     pickColumn(c);
-    heldBy = by;
-    heldWasOn = wasOn;
-    heldSince = nowMs();
-    redrawPending = true;
+    startHeld(popup, by, wasOn);
 }
 
 void releaseHeld(uint8_t by)
@@ -2527,7 +2345,7 @@ void releaseHeld(uint8_t by)
         return;
     }
     const bool tapped = !heldOpen && heldWasOn;
-    dropHeld();
+    dropHeld(popup);
     if (tapped && changeByButton(itemAt(column), column)) // a tap: one value on
     {
         rewritePending = true;
@@ -2563,8 +2381,8 @@ void buttonPressed(uint8_t button)
             }
             switch (item)
             {
-                case itSave: startSave(); return;
-                case itLibDelete: askDelete(); return;
+                case itSave: startSave(popup); return;
+                case itLibDelete: askDelete(popup); return;
                 case itLoad:
                     if (libraryRhythms)
                     {
@@ -2635,41 +2453,22 @@ void bindButtons()
     }
 }
 
-void restoreControls()
-{
-    cPatternEditor& e = editor();
-    for (uint8_t i = 0; i < 5; i++)
-    {
-        display.setControlSize(listControl(i), kColumnWidth - 3, kListH);
-        display.setControlPosition(listControl(i), columnX(0), kListY);
-    }
-    for (uint16_t i = 0; i < savedPlacesCount && i < 12; i++)
-    {
-        e.frameData.places[i] = savedPlaces[i];
-    }
-    e.frameData.placesCount = savedPlacesCount;
-    if (rowControl >= 0)
-    {
-        display.setControlHide(rowControl);
-        display.refreshControl(rowControl);
-    }
-}
-
 void finish(bool keep, bool restartScreen)
 {
     if (!opened)
     {
         return;
     }
+    dropPads();
     const bool here = onItsPattern(); // if not, its pattern is gone from the screen: only Cancel's part
     keep = keep && here;
-    dropHeld();
+    dropHeld(popup);
     if (dialog != dialogNone)
     {
-        endDialog();
+        endDialog(popup);
     }
     restoreCopy();
-    opened = false; // after the copy is back, so a save (patternToSave) never has the preview
+    release(popup); // after the copy is back, so a save (fillPatternToSave) never has the preview
     if (keep)
     {
         newFileManager.storePatternUndoRevision();
@@ -2682,19 +2481,52 @@ void finish(bool keep, bool restartScreen)
     settings.page = page;
     projectSettingEdited(); // the choices are the project's, Fill or Cancel
 
-    cPatternEditor& e = editor();
-    restoreControls();
-    e.fillState = 0;
-    e.selectedPlace = -1;
-    e.hideFillPopup();
-    e.lightUpPadBoard(); // the pads back to CE's (lightPads)
-    e.showActualParamOnBar(true); // the title bar's right label back to CE's (showPage)
-    display.setControlShow(e.patternControl);
-    if (restartScreen)
-    {
-        e.start(0);
-    }
+    leave(popup, restartScreen);
 }
+
+void describeColumn(uint8_t c, Column& col)
+{
+    describe(itemAt(c), c, col);
+}
+
+const Library library = {
+    .root = "/Mods/Arp Fill",
+    .dirs = { kChordsDir, kRhythmsDir },
+    .suffixes = { ".afc", ".afr" },
+    .saveTitles = { "Arp Fill: Save Chords", "Arp Fill: Save Rhythm" },
+    .names = { savedChords, savedRhythms },
+    .counts = { &savedChordsCount, &savedRhythmsCount },
+    .picks = { &libraryChord, &libraryRhythm },
+    .second = &libraryRhythms,
+    .jobName = jobName,
+    .files = arpfillFiles,
+    .validName = validName,
+};
+
+const Popup popup = {
+    .mod = Mod::arpfill,
+    .fillState = 2,
+    .opened = &opened,
+    .close = close,
+    .beforePatternLoad = beforePatternLoad,
+    .pages = kPages,
+    .page = &page,
+    .column = &column,
+    .control = &rowControl,
+    .valueTexts = &valueTexts,
+    .heldOpen = &heldOpen,
+    .describe = describeColumn,
+    .heldBy = &heldBy,
+    .heldWasOn = &heldWasOn,
+    .heldSince = &heldSince,
+    .redrawPending = &redrawPending,
+    .library = &library,
+    .dialog = &dialog,
+    .nameEntered = &nameEntered,
+    .beforeDialog = dropPads, // the keyboard takes their releases (functPads)
+    .bindButtons = bindButtons,
+    .queueJob = queueJob,
+};
 
 } // namespace
 
@@ -2729,8 +2561,7 @@ bool isOpen()
 
 void createControl()
 {
-    memset(listsBytes, 0, sizeof(listsBytes));
-    memset(heldListBytes, 0, sizeof(heldListBytes));
+    clearLists();
     memset(valueTexts, 0, sizeof(valueTexts));
     // Every time: leaving the Pattern screen deletes all its controls, this one with them
     // (Interface::deactivateModule -> cDisplay::destroyModulesControls), and the slot goes to another
@@ -2746,28 +2577,15 @@ void createControl()
 
 void open()
 {
-    cPatternEditor& e = editor();
-    // a step popup's end gives the screen back to CE (cancelPopups), so not while one is up
-    if (opened || e.fillState != 0 || !on(Mod::arpfill) || mtPopups.getStepPopupState() != stepPopupNone)
+    if (!begin(popup))
     {
         return;
     }
-    // Left while it plays, performance mode keeps other patterns' tracks in this one until it ends (the
-    // title says Pattern PERF). A fill would mark the mix as changed, and CE would save it as the pattern.
-    if (sequencer.isPerformancePatternChanged())
-    {
-        return;
-    }
-    DISABLE_GLOBAL_INTERRUPTS(); // the two together: the interrupt changes both on a pattern switch
-    openedOn = sequencer.getPatternToUI();
-    openedNumber = mtProject.values.actualPattern;
-    ENABLE_GLOBAL_INTERRUPTS();
-    memcpy(&copy, openedOn, sizeof(Pattern));
     if (!findRegions())
     {
         return;
     }
-    opened = true;
+    hold(popup);
     wroteAny = false;
     if (!timeAvailable(settings.time, bar()))
     {
@@ -2780,8 +2598,11 @@ void open()
     pickColumn(0);
     heldBy = kNotHeld;
     heldOpen = false;
+    heldPads = 0;
+    soundingPad = kNoPad;
     chordAt = 0;
     orderAll = true;
+    editAll = false;
     noteAt = 0;
     libraryRhythms = false;
     loadAsked = false;
@@ -2799,16 +2620,7 @@ void open()
     buildPickRows();
     buildTextRows();
 
-    savedPlacesCount = e.frameData.placesCount;
-    for (uint16_t i = 0; i < 12; i++)
-    {
-        savedPlaces[i] = e.frameData.places[i];
-    }
-
-    e.focusOnPattern(); // before fillState 2, which leaves the focus to Arp Fill
-    e.fillState = 2;
-    e.undoRedoButtonReleaseBlocker = 1;
-    e.trackerPattern.popupMode |= 1;
+    enter(popup);
     bindButtons();
 
     writeArp();
@@ -2830,7 +2642,12 @@ void jog(int16_t value)
         return;
     }
     heldWasOn = false; // turned while a button is held: its release changes nothing more
-    if (change(itemAt(column), value))
+    const Item item = itemAt(column);
+    if (item == itRoot && editor().buttons->isButtonPressed(interfaceButtonShift))
+    {
+        value = static_cast<int16_t>(value * 12); // octaves, as Shift and the jog on a note (changeSelectionNote)
+    }
+    if (change(item, value))
     {
         rewritePending = true;
     }
@@ -2856,6 +2673,7 @@ void arrow(int8_t x, int8_t y)
     {
         if (heldOpen)
         {
+            jog(static_cast<int16_t>(x * 12)); // as in CE's Instrument and Fx popups (changeStepPopupValue)
             return;
         }
         heldBy = kNotHeld; // a held button's list is its own column's
@@ -2916,7 +2734,7 @@ void deleteKey()
     else if (item == itNotes && column == last) // the note the list is on
     {
         int16_t tones[kMaxNotes];
-        chordTones(settings.root, settings.scale, settings.chord[chordAt], tones);
+        voicedNotes(chordAt, tones);
         if (toggleNote(settings, chordAt, tones[noteIndex()]))
         {
             noteAt = noteIndex();
@@ -2926,17 +2744,32 @@ void deleteKey()
     }
 }
 
-void pad(uint8_t padIndex)
+void pad(uint8_t padIndex, uint8_t state)
 {
-    if (!opened || dialog != dialogNone)
+    if (!opened || padIndex >= kPads)
     {
         return;
     }
+    if (state == buttonRelease) // CE has put its light out (functPads)
+    {
+        heldPads &= ~(uint64_t(1) << padIndex);
+        if (padIndex == soundingPad)
+        {
+            stopPad();
+        }
+        return;
+    }
+    if (dialog != dialogNone)
+    {
+        return;
+    }
+    heldPads |= uint64_t(1) << padIndex;
     heldWasOn = false; // as jog()
     if (changeByPad(column, padIndex))
     {
         rewritePending = true;
     }
+    playPad(padIndex);
     redrawPending = true;
 }
 
@@ -3000,16 +2833,9 @@ void cardChanged()
     listed = false;
 }
 
-void* patternToSave(void* pattern)
-{
-    return opened && pattern == openedOn ? &copy : pattern;
-}
-
 void update(bool cardLent)
 {
-    // Its pattern gone (onItsPattern), or CE's screen no longer Arp Fill's: close as Cancel. Open behind
-    // another screen it would draw over CE's and stop open() until power-off (the diag13 device run).
-    if (opened && (!onItsPattern() || editor().fillState != 2))
+    if (lost(popup))
     {
         finish(false, true); // the Pattern screen is up: its stop() closes Arp Fill before it goes
     }
@@ -3021,7 +2847,7 @@ void update(bool cardLent)
     }
     if (nameEntered && job == jobNone && cardFree(cardLent))
     {
-        checkName();
+        checkName(popup);
     }
     if (job != jobNone && cardFree(cardLent))
     {
@@ -3036,7 +2862,7 @@ void update(bool cardLent)
     {
         return; // the keyboard or a confirm is on screen; the page is drawn when it closes
     }
-    if (heldBy != kNotHeld && !heldOpen && nowMs() - heldSince > cPatternEditor::kStepPopupShowDelay)
+    if (heldLongEnough(popup))
     {
         openHeld();
     }
@@ -3044,7 +2870,7 @@ void update(bool cardLent)
     {
         if (!listed)
         {
-            dropHeld(); // its rows can change
+            dropHeld(popup); // its rows can change
             readLibrary();
             redrawPending = true;
         }
@@ -3064,6 +2890,7 @@ void update(bool cardLent)
                     {
                         chordAt = 0;
                         orderAll = true;
+                        editAll = false;
                         noteAt = 0;
                     }
                     else
@@ -3078,8 +2905,8 @@ void update(bool cardLent)
                 }
                 else
                 {
-                    mtPopups.show(0, "Couldn't load");
-                    dropHeld(); // a row goes
+                    mtPopups.show(0, "Load failed");
+                    dropHeld(popup); // a row goes
                     dropSaved(chords, static_cast<uint8_t>(index));
                 }
             }

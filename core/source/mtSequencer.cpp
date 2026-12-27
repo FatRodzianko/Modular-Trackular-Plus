@@ -10,6 +10,7 @@
 #include "mtSequencer.h"
 #include "mtStructs.h"
 #include "arpfill.h" // MT:
+#include "trtot.h"   // MT:
 #include "legato.h" // MT:
 #include "songloop.h" // MT:
 #include "swing.h" // MT:
@@ -484,9 +485,17 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
 
     int16_t randomisedValue = -1;
     int16_t gateLength = -1;
+    bool lateWaits = false; // MT: a note of the step before is still to start: m 99 and 100, or m with an Offset
+    bool playLate = false;  // MT: it starts now, as this step needs its place
 
     if (playerRow.uStep == 1)
     {
+        // MT: its time went by while the track was muted: left, it kept every note on time from playing
+        if (playerRow.micromove.isArmed && playerRow.micromove.timer > playerRow.micromove.offsetValue)
+        {
+            playerRow.micromove.reset();
+        }
+        lateWaits = playerRow.micromove.isArmed;
 
         if (stepToSend.fx[0].type == fx.FX_TYPE_RANDOM_VALUE)
         {
@@ -894,7 +903,21 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
             }
         }
 
-        if (!playerRow.cancelStep)
+        // MT: this step's own delay (or an OFF FX) took the late note's place: it starts now, not never,
+        // unless this step's note starts now too
+        if (lateWaits && playerRow.micromove.timer == 0)
+        {
+            lateWaits = false;
+            playLate = playerRow.micromove.isActive || stepToSend.note == STEP_NOTE_EMPTY;
+        }
+
+        if (playLate)
+        {
+            const strPlayer::strPlayerTrack::strSendStep late = playerRow.micromove.stepToMove;
+            playerRow.micromove.arm(playerRow.stepToSend);
+            playerRow.stepToSend = late;
+        }
+        else if (!playerRow.cancelStep)
         {
             playerRow.micromove.arm(playerRow.stepToSend);
         }
@@ -907,18 +930,38 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     if (stepToSend.note != STEP_NOTE_EMPTY)
     {
         // !micromove
-        if (!playerRow.micromove.isActive && playerRow.uStep == 1 && !playerRow.cancelStep)
+        // MT: a late note doesn't stop this one. Due now, it gives way; due later in this step, it still plays
+        if ((!playerRow.micromove.isActive || lateWaits) && playerRow.uStep == 1 && !playerRow.cancelStep &&
+            !playLate)
         {
             startStep = 1;
-            playerRow.micromove.reset();
+            if (!lateWaits || playerRow.micromove.timer >= playerRow.micromove.offsetValue)
+            {
+                playerRow.micromove.reset();
+            }
         }
     }
     // micromove
-    if (playerRow.micromove.isMicromoveReady())
+    if (playLate || playerRow.micromove.isMicromoveReady())
     {
-        playerRow.micromove.reset();
         startStep = 1;
-        playerRow.stepToSend = playerRow.micromove.stepToMove;
+        if (!playLate)
+        {
+            playerRow.micromove.reset();
+            playerRow.stepToSend = playerRow.micromove.stepToMove;
+        }
+
+        // MT: a delayed step starts after uStep 1, where its Gate Length was read: read its own again.
+        // At m 99 and up it starts on the next step's uStep 1, with that step's Gate Length and Rnd FX value here
+        randomisedValue = -1;
+        gateLength = -1;
+        for (int8_t fxIndex = 1; fxIndex >= 0; fxIndex--)
+        {
+            if (stepToSend.fx[fxIndex].type == fx.FX_TYPE_GATE_LENGTH)
+            {
+                gateLength = mapClamped<int>(stepToSend.fx[fxIndex].value, 0, 100, 0, 47);
+            }
+        }
     }
 
     // **************************
@@ -1086,8 +1129,12 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
         playerRow.stepTimer = 0; // od tej pory timer liczy w górę
 
         // ustawiamy nute
-        playerRow.noteLength = gateLength; // ustawiany z fxa, -1 to nieskonczonosc
-        playerRow.noteTimer = 0;           // od tej pory timer liczy w górę
+        // MT: a delayed step with no note leaves the end of the note still sounding alone
+        if (stepToSend.note != STEP_NOTE_EMPTY || playerRow.roll.isOn)
+        {
+            playerRow.noteLength = gateLength; // ustawiany z fxa, -1 to nieskonczonosc
+            playerRow.noteTimer = 0;           // od tej pory timer liczy w górę
+        }
 
         if (player.track[row].noteOpen && !player.track[row].recOpen && stepToSend.note >= 0)
         {
@@ -1507,6 +1554,7 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
     for (int trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
         player.track[trackIdx].uStep = 1;
+        player.track[trackIdx].micromove.reset(); // MT: a note left waiting took the first note's place
         player.track[trackIdx].actual_pos = fromPos;
         player.track[trackIdx].actual_pos_absolute = fromPos;
 
@@ -1542,6 +1590,7 @@ void Sequencer::playSelection(bool looped) // potrzebuje aktualnego zaznaczenia
     for (uint8_t trackIdx = 0; trackIdx < kAllTracks; trackIdx++)
     {
         player.track[trackIdx].uStep = 1;
+        player.track[trackIdx].micromove.reset(); // MT: a note left waiting took the first note's place
         player.track[trackIdx].actual_pos = player.loopSelection.firstStep;
         player.track[trackIdx].actual_pos_absolute = player.loopSelection.firstStep;
         player.track[trackIdx].isActive = 0;
@@ -1728,6 +1777,65 @@ void Sequencer::stopOpenNoteOnTrack(int track, bool leaveStepOpen)
     }
 }
 
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: a sound heard in Arp Fill (a pad) or TR T0T (a pad, or a row on its Kit page),
+// played as handleNoteOn plays a live note but on a given instrument, so play() and stop() end it with the other open
+// notes (stopAllOpenNotes). Main loop, as CE's pads; only while stopped. The FX plays a sample's slice.
+constexpr int16_t kPreviewSource = -2; // no pad or MIDI note has it
+
+void Sequencer::previewNoteOff()
+{
+    for (int track = 0; track < kAllTracks; track++)
+    {
+        if (player.track[track].recOpen && player.track[track].noteSource == kPreviewSource)
+        {
+            stopOpenNoteOnTrack(track);
+            player.track[track].noteSource = -1;
+        }
+    }
+}
+
+void Sequencer::previewNote(uint8_t firstTrack, uint8_t instrument, uint8_t note, uint8_t fxType, uint8_t fxValue)
+{
+    previewNoteOff();
+    if (isPlay() || isRec() || player.preRecMetronomeActive)
+    {
+        return;
+    }
+    engine.endAllFx(true); // as handleNoteOn: a synth's FX aren't ended by stop()
+    const bool sample = isSampleInstrument(instrument);
+    const int tracks = sample ? kSampleTracks : kAllTracks;
+    for (int i = 0; i < tracks; i++)
+    {
+        const int track = (firstTrack + i) % tracks;
+        if (isTrackEngineMuted(track) || player.track[track].noteOpen)
+        {
+            continue;
+        }
+        auto& t = player.track[track];
+        t.noteOpen = 1;
+        t.noteLength = -1;
+        t.recOpen = 1;
+        t.noteSource = kPreviewSource;
+        t.stepSent.note = note;
+        t.stepSent.instrument = instrument;
+        t.stepSent.fx[0].type = fx.FX_TYPE_NONE; // a chord left there would end as a chord
+        t.stepSent.fx[1].type = fx.FX_TYPE_NONE;
+        const int velocity = getInstrumentVelo(instrument);
+        if (sample)
+        {
+            instrumentPlayer[track].noteOff();
+            instrumentPlayer[track].noteOn(instrument, note, velocityToVolume(velocity), 0, 0, fxType, fxValue);
+            engine.setLastUsedVoice(track);
+        }
+        else
+        {
+            sendMidiNoteOn(note, velocity, instrumentIdxToMidiChannel(instrument), isSynthInstrument(instrument));
+        }
+        return;
+    }
+}
+#endif
+
 AUDIO_CORE_RAM void Sequencer::stopManualNotes(void)
 {
     for (uint8_t tr = 0; tr < kAllTracks; tr++)
@@ -1819,6 +1927,7 @@ void Sequencer::stop(StopContext context)
         player.track[a].uStep = 0;
 
         player.track[a].roll.isOn = 0;
+        player.track[a].micromove.reset(); // MT: a delayed note still to start goes with the take
         player.track[a].isActive = 1;
 
         player.track[a].stepSent.note = STEP_NOTE_EMPTY;
@@ -3213,6 +3322,7 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
                 if (doPreview)
                 {
                     player.track[tr].noteOpen = 1;
+                    player.track[tr].noteLength = -1; // MT: not the length of the track's last gated note
 
                     bool isSynth = isSynthInstrument(inst);
 
@@ -3304,6 +3414,9 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
                     mtInterface.isPatternScreenActive() &&
 #if MT_HAS_ARPFILL // MT: the note sounds, but isn't written into the pattern under Arp Fill
                     !mods::arpfill::isOpen() &&
+#endif
+#if MT_HAS_TRTOT // MT: nor under TR T0T
+                    !mods::trtot::isOpen() &&
 #endif
                     mtPopups.getStepPopupState() == stepPopupNone)
                 {
@@ -4255,8 +4368,8 @@ bool Sequencer::copyBufferToBufferPattern(uint8_t* srcBuff)
 
 bool Sequencer::copyCurrentPatternToBuff(uint8_t* destBuff)
 {
-#if MT_HAS_ARPFILL // MT: an autosave with Arp Fill open saves the pattern without its preview
-    uint8_t* srcPattern = (uint8_t*)mods::arpfill::patternToSave(currentPattern);
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: an autosave with Arp Fill or TR T0T open saves the pattern without its preview
+    uint8_t* srcPattern = (uint8_t*)mods::fillPatternToSave(currentPattern);
 #else
     uint8_t* srcPattern = (uint8_t*)currentPattern;
 #endif

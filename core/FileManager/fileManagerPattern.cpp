@@ -269,10 +269,10 @@ bool cFileManager::saveWorkspacePatternNow(uint8_t index)
     {
         changesFlags.pattern[index] = 0;
         snprintf(patternToSave, PATCH_SIZE, cWorkspacePatternFileFormat, index);
-#if MT_HAS_ARPFILL // MT: the pattern without Arp Fill's preview
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: the pattern without Arp Fill's or TR T0T's preview
         status = writePatternFile(patternToSave,
                                   static_cast<Sequencer::strPattern*>(
-                                    mods::arpfill::patternToSave(sequencer.getPatternToSaveToFile())));
+                                    mods::fillPatternToSave(sequencer.getPatternToSaveToFile())));
 #else
         status = writePatternFile(patternToSave, sequencer.getPatternToSaveToFile());
 #endif

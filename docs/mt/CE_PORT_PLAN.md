@@ -2039,7 +2039,8 @@ memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the us
   pages. The pattern holds the arp while it's open (rewritten from a copy on every change); Fill
   keeps it with one Undo revision, Cancel, leaving the screen or a pattern load puts the copy back.
   A Library of progressions and rhythms on the card (`/Mods/Arp Fill`), shared by every project.
-- **Switch:** `mods::Mod::arpfill`, id 18, per project; its settings in `mods.bin` (241 bytes, 305 with an FX on a rhythm step, from 1.1);
+- **Switch:** `mods::Mod::arpfill`, id 18, per project; its settings in `mods.bin` (241 bytes; 305 with an FX on a
+  rhythm step, from 1.1; 307 with All's Voicing or Repeat set, from 1.2);
   Bar length, Rests and ties and Note placement in Project Settings -> Arp Fill, Time names for the unit in Config -> Mods -> Arp Fill
   (`mods.cfg`).
 - **Interrupt:** none. Every write is in the main loop (CE's button, jog and pad callbacks,
@@ -2048,9 +2049,18 @@ memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the us
 - **Memory:** 1.1, measured 2026-12-17 with `tools/mem_budget.py` against the same tree built with
   `MT_HAS_ARPFILL=0`: flash +37,392 B, SDRAM +26,560 B of the mods' 1 MiB, DTCM gap -624 B (5,264 B left,
   above the 4,096 B floor), ITCM 0, OCRAM 0, heap 0. Card: 103 bytes a saved progression, 71 a rhythm, 135
-  with an FX on a step.
+  with an FX on a step. 1.2 adds flash 3,048 B and SDRAM 8,064 B (nearly all of it Seed's list) to 1.1;
+  DTCM and ITCM are unchanged.
 - **1.1 (2026-12-17):** an FX for each rhythm step, in FX 2 ([ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md)). Every
   step passed on the unit (recorder build diag16): slowest audio block 25 %, none over time.
+- **1.2 (2026-12-19):** Voicing in place of Inversion, with Near root, Smooth and All; five more orders; Repeat;
+  Seed for Random ([ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md), from the comparison in
+  [ARPFILL_CAKEARP_COMPARISON.md](ARPFILL_CAKEARP_COMPARISON.md)). Every step passed on the unit: slowest audio
+  block 27 %, none over time.
+- **1.3 (2026-12-23):** screens and pads that follow CE's: the theme's colors, pads lit as CE's and playing their note
+  while stopped on Root, Notes and Instrument (`Sequencer::previewNote`), CE's own list on Instrument, CE's delete
+  question ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)). Every step passed on the unit: slowest audio block 25 %, none
+  over time. Against 1.2: flash 2,836 B, SDRAM 32 B, DTCM 8 B.
 
 ## 4. Order and why
 

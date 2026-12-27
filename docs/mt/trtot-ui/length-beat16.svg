@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
+<title>TR T0T: Beat</title><desc>House 3 shortened to 16 steps</desc>
+<defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="480" fill="#000000"/>
+<rect x="0" y="0" width="800" height="28" fill="#080808"/>
+<line x1="0" y1="28.5" x2="800" y2="28.5" stroke="#FFFFFF" stroke-width="1"/>
+<text class="val" x="9" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Pattern 01</text>
+<text class="val" x="280" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">  0m:00s </text>
+<rect x="377.8" y="7" width="4" height="12" fill="#FFFFFF"/>
+<rect x="384.8" y="7" width="4" height="12" fill="#FFFFFF"/>
+<text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">P01.00</text>
+<rect x="0" y="32" width="800" height="389" fill="#000000"/>
+<rect x="0" y="29" width="799" height="26" fill="#080808"/>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> TR T0T: Beat</text>
+<text class="lbl" x="792" y="41" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">Shift+Length: duplicate</text>
+<rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
+<line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="300.5" y1="438.5" x2="300.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="400.5" y1="438.5" x2="400.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="500.5" y1="438.5" x2="500.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="600.5" y1="438.5" x2="600.5" y2="479" stroke="#777777" stroke-width="1"/>
+<line x1="700.5" y1="438.5" x2="700.5" y2="479" stroke="#777777" stroke-width="1"/>
+<rect x="1" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="1" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="4" y="62" width="85" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip24"><rect x="14" y="62" width="68" height="351"/></clipPath><g clip-path="url(#clip24)">
+<text class="lbl" x="14" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Custom</text>
+<text class="lbl" x="14" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">House 1</text>
+<text class="lbl" x="14" y="129.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">House 2</text>
+<text class="lbl" x="14" y="156.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">House 3</text>
+<text class="lbl" x="14" y="183.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Jackin</text>
+<text class="lbl" x="14" y="210.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Minimal</text>
+<text class="lbl" x="14" y="237.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Tech hse</text>
+<text class="lbl" x="14" y="264.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Detroit</text>
+<text class="lbl" x="14" y="291.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Techno</text>
+<text class="lbl" x="14" y="318.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Disco</text>
+<text class="lbl" x="14" y="345.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Boom bap</text>
+<text class="lbl" x="14" y="372.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Hip hop</text>
+<text class="lbl" x="14" y="399.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">W. Coast</text>
+</g>
+<rect x="92" y="66" width="3" height="350" fill="#000000"/>
+<rect x="92.5" y="68" width="2" height="130" fill="#575757"/>
+<rect x="101" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="101" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="104" y="62" width="91" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip44"><rect x="114" y="62" width="74" height="135"/></clipPath><g clip-path="url(#clip44)">
+<text class="lbl" x="114" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Normal</text>
+<text class="lbl" x="114" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Half</text>
+<text class="lbl" x="114" y="129.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Quarter</text>
+<text class="lbl" x="114" y="156.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Triplet</text>
+<text class="lbl" x="114" y="183.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Half trip</text>
+</g>
+<rect x="201" y="58" width="97" height="364" fill="#0A0A0A"/>
+<rect x="201" y="412" width="97" height="12" fill="url(#shadow)"/>
+<rect x="204" y="62" width="91" height="27" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+<clipPath id="clip54"><rect x="214" y="62" width="74" height="54"/></clipPath><g clip-path="url(#clip54)">
+<text class="lbl" x="214" y="75.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Own tracks</text>
+<text class="lbl" x="214" y="102.5" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Fewest</text>
+</g>
+<rect x="301" y="58" width="497" height="364" fill="#0A0A0A"/>
+<rect x="301" y="412" width="497" height="12" fill="url(#shadow)"/>
+<text class="val" x="313" y="72" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Custom</text>
+<text class="val" x="786" y="72" font-size="14" font-weight="300" fill="#777777" text-anchor="end" dominant-baseline="central" xml:space="preserve">16 steps</text>
+<rect x="349" y="88" width="86" height="16" fill="#333333"/>
+<text class="val" x="355" y="96" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">1-16</text>
+<text class="val" x="313" y="126" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">KD</text>
+<rect x="349" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="351" y="114" width="20.3125" height="26" fill="#FFFFFF"/>
+<rect x="376.312" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="430.938" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="460.25" y="114" width="20.3125" height="26" fill="#FFFFFF"/>
+<rect x="485.562" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="569.5" y="114" width="20.3125" height="26" fill="#FFFFFF"/>
+<rect x="594.812" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="112" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="678.75" y="114" width="20.3125" height="26" fill="#FFFFFF"/>
+<rect x="704.062" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="112" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="val" x="313" y="164" font-size="14" font-weight="400" fill="#404040" text-anchor="start" dominant-baseline="central" xml:space="preserve">SN</text>
+<rect x="349" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="376.312" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="430.938" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="485.562" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="594.812" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="150" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="704.062" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="150" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="val" x="313" y="202" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CP</text>
+<rect x="349" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="376.312" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="430.938" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="460.25" y="190" width="20.3125" height="26" fill="#FFFFFF"/>
+<rect x="485.562" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="594.812" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="188" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="678.75" y="190" width="20.3125" height="26" fill="#FFFFFF"/>
+<rect x="704.062" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="188" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="val" x="313" y="240" font-size="14" font-weight="400" fill="#404040" text-anchor="start" dominant-baseline="central" xml:space="preserve">RS</text>
+<rect x="349" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="376.312" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="430.938" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="485.562" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="594.812" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="226" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="704.062" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="226" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="val" x="313" y="278" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CH</text>
+<rect x="349" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="351" y="274" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="376.312" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="405.625" y="282" width="20.3125" height="10" fill="#FFFFFF"/>
+<rect x="430.938" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="460.25" y="274" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="485.562" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="542.188" y="282" width="20.3125" height="10" fill="#FFFFFF"/>
+<rect x="567.5" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="569.5" y="274" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="594.812" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="596.812" y="282" width="20.3125" height="10" fill="#FFFFFF"/>
+<rect x="622.125" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="264" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="678.75" y="274" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="704.062" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="264" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="760.688" y="282" width="20.3125" height="10" fill="#FFFFFF"/>
+<text class="val" x="313" y="316" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">OH</text>
+<rect x="349" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="376.312" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="405.625" y="312" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="430.938" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="485.562" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="514.875" y="312" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="540.188" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="594.812" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="624.125" y="312" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="649.438" y="302" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="704.062" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="733.375" y="312" width="20.3125" height="18" fill="#FFFFFF"/>
+<rect x="758.688" y="302" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="val" x="313" y="354" font-size="14" font-weight="400" fill="#404040" text-anchor="start" dominant-baseline="central" xml:space="preserve">RD</text>
+<rect x="349" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="376.312" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="430.938" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="485.562" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="594.812" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="340" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="704.062" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="340" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="val" x="313" y="392" font-size="14" font-weight="400" fill="#404040" text-anchor="start" dominant-baseline="central" xml:space="preserve">SH</text>
+<rect x="349" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="376.312" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="403.625" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="430.938" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="458.25" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="485.562" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="512.875" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="540.188" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="567.5" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="594.812" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="622.125" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="649.438" y="378" width="24.3125" height="30" fill="#171717"/>
+<rect x="676.75" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="704.062" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="731.375" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<rect x="758.688" y="378" width="24.3125" height="30" fill="#0E0E0E"/>
+<text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Beat</text>
+<text class="val" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Custom</text>
+<text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Speed</text>
+<text class="lbl" x="150" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Normal</text>
+<text class="lbl" x="250" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Layout</text>
+<text class="lbl" x="250" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Own</text>
+<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Length</text>
+<text class="val" x="350" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">16</text>
+<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Show</text>
+<text class="val" x="450" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">1-16</text>
+<text class="lbl" x="550" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">More</text>
+<circle cx="530.5" cy="463" r="3" fill="#777777"/>
+<circle cx="543.5" cy="463" r="3" fill="#222222"/>
+<circle cx="556.5" cy="463" r="3" fill="#222222"/>
+<circle cx="569.5" cy="463" r="3" fill="#222222"/>
+<text class="lbl" x="650" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Cancel</text>
+<text class="lbl" x="750" y="451" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fill</text>
+<rect x="301" y="423" width="97" height="55" fill="none" stroke="#CD1818" stroke-width="1.5"/>
+<rect x="304" y="430" width="192" height="44" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+<rect x="345" y="85" width="94" height="22" rx="3" fill="none" stroke="#2F9BFF" stroke-width="2.5" stroke-dasharray="7 4"/>
+</svg>

@@ -16,6 +16,7 @@ void config(slot, struktura_konfigutracji);
 #define INTERFACE_INTERFACEPOPUPS_H_
 
 #include "arpfill.h" // MT:
+#include "trtot.h"   // MT:
 #include "core/modulesBase.h"
 #include <elapsedMillis.h>
 
@@ -98,8 +99,8 @@ class InterfacePopups
 
     void toggleStepPopupDescription();
 
-#if MT_HAS_ARPFILL // MT: Arp Fill's lists while a button is held: the Instrument popup's controls with the
-    // mod's list. No step popup state, bindings or lastUsedInstrument: showStepPopup changes all three.
+#if MT_HAS_ARPFILL || MT_HAS_TRTOT // MT: Arp Fill's and TR T0T's lists while a button is held: the Instrument
+    // popup's controls with the mod's list. No step popup state, bindings or lastUsedInstrument: showStepPopup changes all three.
     void showHeldList(const char* title, strList* list);
     void setHeldListValue(int16_t value);
     void hideHeldList();

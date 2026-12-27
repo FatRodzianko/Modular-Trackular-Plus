@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
-<title>Arp Fill: Rhythm, step FX</title><desc>Arp Fill's Rhythm page in its step FX view: step 3 has Chance 50, and three other steps have an FX</desc>
+<title>Arp Fill: Rhythm, step Fx</title><desc>Arp Fill's Rhythm page in its step Fx view: step 3 has Chance 50, and three other steps have an FX</desc>
 <defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
 <rect x="0" y="0" width="800" height="480" fill="#000000"/>
 <rect x="0" y="0" width="800" height="28" fill="#080808"/>
@@ -10,7 +10,7 @@
 <text class="val" x="398.2" y="13" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">P1.001</text>
 <rect x="0" y="32" width="800" height="389" fill="#000000"/>
 <rect x="0" y="28" width="799" height="27" fill="#080808"/>
-<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> Arp Fill: Rhythm, step FX</text>
+<text class="lbl" x="4" y="41" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve"> Arp Fill: Rhythm, step Fx</text>
 <rect x="1" y="425" width="797" height="54" fill="#0A0A0A"/>
 <line x1="100.5" y1="438.5" x2="100.5" y2="479" stroke="#777777" stroke-width="1"/>
 <line x1="200.5" y1="438.5" x2="200.5" y2="479" stroke="#777777" stroke-width="1"/>
@@ -25,7 +25,7 @@
 <rect x="12" y="70" width="35" height="116" fill="#FFFFFF"/>
 <text class="val" x="29.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">1</text>
 <rect x="57" y="66" width="43" height="124" fill="#080808"/>
-<circle cx="78.5" cy="180" r="3" fill="#575757"/>
+<circle cx="78.5" cy="180" r="3" fill="#777777"/>
 <text class="val" x="78.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">2</text>
 <rect x="106" y="66" width="43" height="124" fill="#080808"/>
 <rect x="110" y="117" width="35" height="69" fill="#FFFFFF"/>
@@ -40,11 +40,11 @@
 <text class="val" x="225.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">5</text>
 <text class="val" x="225.5" y="216" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">M02</text>
 <rect x="253" y="66" width="43" height="124" fill="#080808"/>
-<rect x="257" y="176" width="35" height="10" fill="#575757"/>
+<rect x="257" y="176" width="35" height="10" fill="#777777"/>
 <text class="val" x="274.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">6</text>
 <text class="val" x="274.5" y="231" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">a 90</text>
 <rect x="302" y="66" width="43" height="124" fill="#080808"/>
-<circle cx="323.5" cy="180" r="3" fill="#575757"/>
+<circle cx="323.5" cy="180" r="3" fill="#777777"/>
 <text class="val" x="323.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">7</text>
 <rect x="351" y="66" width="43" height="124" fill="#080808"/>
 <rect x="355" y="94" width="35" height="92" fill="#FFFFFF"/>
@@ -55,20 +55,20 @@
 <text class="val" x="421.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">9</text>
 <text class="val" x="421.5" y="216" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">M02</text>
 <rect x="449" y="66" width="43" height="124" fill="#080808"/>
-<circle cx="470.5" cy="180" r="3" fill="#575757"/>
+<circle cx="470.5" cy="180" r="3" fill="#777777"/>
 <text class="val" x="470.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">10</text>
 <rect x="498" y="66" width="43" height="124" fill="#080808"/>
 <rect x="502" y="117" width="35" height="69" fill="#FFFFFF"/>
 <text class="val" x="519.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">11</text>
 <text class="val" x="519.5" y="231" font-size="12" font-weight="400" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">C 50</text>
 <rect x="547" y="66" width="43" height="124" fill="#080808"/>
-<rect x="551" y="176" width="35" height="10" fill="#575757"/>
+<rect x="551" y="176" width="35" height="10" fill="#777777"/>
 <text class="val" x="568.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">12</text>
 <rect x="596" y="66" width="43" height="124" fill="#080808"/>
-<rect x="600" y="176" width="35" height="10" fill="#575757"/>
+<rect x="600" y="176" width="35" height="10" fill="#777777"/>
 <text class="val" x="617.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">13</text>
 <rect x="645" y="66" width="43" height="124" fill="#080808"/>
-<circle cx="666.5" cy="180" r="3" fill="#575757"/>
+<circle cx="666.5" cy="180" r="3" fill="#777777"/>
 <text class="val" x="666.5" y="201" font-size="12" font-weight="400" fill="#575757" text-anchor="middle" dominant-baseline="central" xml:space="preserve">14</text>
 <rect x="694" y="66" width="43" height="124" fill="#080808"/>
 <rect x="698" y="70" width="35" height="116" fill="#FFFFFF"/>
@@ -108,16 +108,16 @@
 <text class="val" x="715.5" y="377" font-size="12" font-weight="400" fill="#333333" text-anchor="middle" dominant-baseline="central" xml:space="preserve">31</text>
 <rect x="743" y="242" width="43" height="124" fill="#000000"/>
 <text class="val" x="764.5" y="377" font-size="12" font-weight="400" fill="#333333" text-anchor="middle" dominant-baseline="central" xml:space="preserve">32</text>
-<text class="lbl" x="792" y="41" font-size="14" font-weight="300" fill="#777777" text-anchor="end" dominant-baseline="central" xml:space="preserve">Instrument: Level and Instrument</text>
+<text class="lbl" x="792" y="41" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="end" dominant-baseline="central" xml:space="preserve">Instrument: Level and Instrument</text>
 <text class="lbl" x="50" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Rhythm</text>
 <text class="lbl" x="50" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Custom</text>
 <text class="lbl" x="150" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Length</text>
 <text class="val" x="150" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">16</text>
 <text class="lbl" x="250" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Step</text>
 <text class="val" x="250" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">3</text>
-<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">FX</text>
+<text class="lbl" x="350" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fx</text>
 <text class="lbl" x="350" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Chance</text>
-<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Value</text>
+<text class="lbl" x="450" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">Fx Value</text>
 <text class="val" x="450" y="461" font-size="17" font-weight="300" fill="#FFFFFF" text-anchor="middle" dominant-baseline="central" xml:space="preserve">50</text>
 <text class="lbl" x="550" y="441" font-size="14" font-weight="400" fill="#777777" text-anchor="middle" dominant-baseline="central" xml:space="preserve">More</text>
 <circle cx="511" cy="463" r="3" fill="#222222"/>

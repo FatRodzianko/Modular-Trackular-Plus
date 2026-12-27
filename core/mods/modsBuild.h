@@ -129,4 +129,11 @@
 #define MT_HAS_ARPFILL 0
 #endif
 
+#ifndef MT_HAS_TRTOT
+#define MT_HAS_TRTOT MT_MODS
+#elif !MT_MODS
+#undef MT_HAS_TRTOT
+#define MT_HAS_TRTOT 0
+#endif
+
 #endif /* MODS_MODSBUILD_H_ */

@@ -12,6 +12,7 @@
 #include "Profiler.h"
 #include "TrackerImpl.h"
 #include "arpfill.h"
+#include "trtot.h"
 #include "fileManager.h"
 #include "masterfx.h"
 #include "masterfx/masterfxPlugins.h"
@@ -157,7 +158,7 @@ struct TrailEntry
     uint32_t operation; // cFileManager::getCurrentOperation
     uint32_t seq;       // Sequencer::getSeqState
     uint32_t heldOff;   // interruptsControl.cpp's count
-    uint32_t arpFill;   // its popup open
+    uint32_t arpFill;   // a fill popup open: 1 Arp Fill, 2 TR T0T
 };
 
 struct Watch
@@ -488,6 +489,9 @@ void watchAudio(uint32_t nowMs)
 #else
     now.arpFill = 0;
 #endif
+#if MT_HAS_TRTOT
+    now.arpFill |= mods::trtot::isOpen() ? 2 : 0;
+#endif
     if (now.status != watch.last.status || now.operation != watch.last.operation || now.seq != watch.last.seq
         || now.heldOff != watch.last.heldOff || now.arpFill != watch.last.arpFill)
     {
@@ -554,14 +558,14 @@ void describeWatch(uint32_t nowMs)
         used = snprintf(text,
                         sizeof(text),
                         "AUDIO STOPPED: the last block came %lu ms after the start, %lu ms ago. Now: file manager %lu "
-                        "operation %lu, sequencer %lu, held off %lu, Arp Fill %s. ",
+                        "operation %lu, sequencer %lu, held off %lu, %s. ",
                         static_cast<unsigned long>(watch.stoppedAtMs),
                         static_cast<unsigned long>(nowMs - watch.stoppedAtMs),
                         static_cast<unsigned long>(n.status),
                         static_cast<unsigned long>(n.operation),
                         static_cast<unsigned long>(n.seq),
                         static_cast<unsigned long>(mtLockupAudioDisableCount()),
-                        n.arpFill ? "open" : "closed");
+                        n.arpFill == 1 ? "Arp Fill open" : n.arpFill == 2 ? "TR T0T open" : "no fill popup");
         watch.stopWaiting = false;
     }
     else
@@ -582,7 +586,7 @@ void describeWatch(uint32_t nowMs)
         used += snprintf(text + used,
                          sizeof(text) - used,
                          "\n  before it (ms after the start: blocks, file manager, operation, sequencer, held off, "
-                         "Arp Fill):");
+                         "fill popup 1 Arp Fill, 2 TR T0T):");
     }
     for (uint32_t i = 0; i < watch.count && used > 0 && static_cast<size_t>(used) < sizeof(text) - 48; i++)
     {
