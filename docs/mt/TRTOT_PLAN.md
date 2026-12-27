@@ -2,7 +2,7 @@
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
 Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
-Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built, not yet run on the unit. The user answered decisions D1-D9 and asked for accents
+Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -496,7 +496,7 @@ apart. The user saw this list after the change was made, and kept it. The rules,
 
 `test_trtot_screen.py --parts card` measures all three on each of the 16 themes.
 
-### 4.9 Humanize (planned 2026-12-25; approved as drawn and built 2026-12-26; not run on the unit)
+### 4.9 Humanize (planned 2026-12-25; approved as drawn and built 2026-12-26; passed on the unit 2026-12-27)
 
 Asked for on 2026-12-20: Shift + Velocity on the Steps page sets a percentage for each row, 0 to 100 %, for how far a
 hit may land from its step, early as likely as late. Checked against `modular` 84fe543 (`modular-1.5`) and built on
@@ -722,6 +722,12 @@ row keeps its own percentage while TR T0T is open. The user page says so now.
 
 Only the unit can show how it sounds and feels, the card's own save, the CPU with the preview playing, and the pads' real
 lights.
+
+**The run (2026-12-27, recorder image):** every step passed. From `/mfx_log.txt`: 14 plays, 12 of them TT10, the longest
+105 s; slowest audio block 34 %, none over time; longest main-loop gap 21 ms; max stack 8,345; free heap 58,220 at the
+lowest (PERC on all three parts); no unforced FIFO error. The mods On were Project Templates and TR T0T. Not run on the
+unit: Humanize with another mod on, on a MIDI instrument or a sliced sample, on Fewest, or at a Speed other than Normal;
+and the build without the recorder.
 
 ## 5. Settings
 
