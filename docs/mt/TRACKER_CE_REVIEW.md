@@ -430,8 +430,10 @@ addresses aren't in FINDINGS yet. It would need one hardware tempo check.
   dispatch can be profiled with CE's `Profiler` (Config's CPU lines) and optimized.
   `patch/headroom`'s job becomes a few lines in the profiler.
 - **Stock quirks we documented** become fixes in place, for example the pending-delay
-  quirk (a pending delayed note drops the next step's note, FINDINGS). Whether CE still
-  has it is unchecked.
+  quirk (a pending delayed note drops the next step's note, FINDINGS). CE still had it
+  (24e7d40); ours is fixed in `play_microStep`, tested by `tools/emu/test_gate_delay.py`. So is
+  Gate Length, which CE loses on every delayed note. Both passed on the unit on 2026-12-26
+  (recorder build, project "LN1 late notes", `tools/emu/make_late_note_test_projects.py`).
 - **The CMSIS-DSP library** in the IMX build is the prebuilt Cortex-M4 one
   (`libarm_cortexM4lf_math.a`). An M7 build could be a little faster, but it's ARM's
   open-source code, so we'd build it ourselves. Small and optional.

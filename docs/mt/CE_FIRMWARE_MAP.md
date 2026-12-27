@@ -302,6 +302,11 @@ ITCM and OCRAM 0, and nothing in the audio interrupt. Recorder build on the unit
 max stack 7,121. 1.3 against 1.2 (2026-12-22): flash +2,836, SDRAM +32, DTCM gap -8. Recorder build on
 the unit, 1.3: lowest free heap 72,676 B, max stack 7,977.
 
+**The late-note fixes (2026-12-26, against `84fe543`):** flash +544, ITCM +480 (31,488 free), DTCM, OCRAM and SDRAM
+0. In the emulator the second fix adds 1.6 to 2.3 % to the sequencer's instructions. Recorder build on the unit, 18
+plays of two light projects: slowest 32 % of the audio interrupt, no block over time, lowest free heap 59,784 B
+("obeisant man"), max stack 8,385.
+
 **DTCM layout** (mods, an older reading): `.data` 6,120, `.bss` about 123 KB, `.noinit` 32,768 (reverb), heap
 138,752 fixed (`_HeapSize`; 137,728 in mods builds since the trim), free gap 15,480, stack 20,480 at 0x20053000–0x20058000. The
 `.heap2stackfill` reservation of 20,480 is a linker check, not memory in use. About 1.8 KB
