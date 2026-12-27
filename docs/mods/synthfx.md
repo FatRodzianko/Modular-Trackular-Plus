@@ -9,6 +9,9 @@ Two effect slots, **FX1** then **FX2**, on each synth part, for every engine: CE
   Bit Crusher, Chorus, Flanger and Phaser ([what each one does](#the-default-plugins)). When a new
   release fixes one of them, it replaces the old file if you haven't changed it; a file you changed
   is left alone. Anyone can build more: [docs/synthfx_plugins.md](../synthfx_plugins.md).
+- Since December 2026 Overdrive plays 6 dB louder and Distortion 8.5 dB louder at the same settings,
+  to suit the synths, which all play at about the same level now. For the old level in an older
+  project, turn their Level down by that much: −6.0 dB and −8.5 dB.
 - The slots belong to the part, not the patch. Loading another patch keeps them, and they are saved
   with the project.
 - A slot runs on the part after the engine. On PERC the effects reach the main output, not its sends.
@@ -86,7 +89,7 @@ A drive after the Tube Screamer pedal. Part of the clean sound stays under the d
 |---|---|---|---|
 | Gain | How hard it drives: more is fuller and fuzzier. | +6 dB to +41 dB | +24 dB |
 | Tone | Higher is brighter: the treble is cut from 700 Hz at 0 % up to 6 kHz at 100 %. | 0 % to 100 % | 50 % |
-| Level | The output level. At 0 dB and the default Gain a note is about as loud as with the plugin off. | −30.0 dB to +6.0 dB, in 0.5 dB steps | +0.0 dB |
+| Level | The output level. At 0 dB and the default Gain a note is about as loud as with the plugin off, on most synths. | −30.0 dB to +6.0 dB, in 0.5 dB steps | +0.0 dB |
 
 Cost: up to 2.9 % of a block. On a stereo part it runs once for each side, which is the most.
 
@@ -98,7 +101,7 @@ A harder distortion, after the Boss DS-1 pedal: it clips the sound flat.
 |---|---|---|---|
 | Gain | How hard it drives. | +10 dB to +50 dB | +30 dB |
 | Tone | Higher is brighter: from bass-heavy at 0 % to thin and bright at 100 %. | 0 % to 100 % | 50 % |
-| Level | The output level. At 0 dB and the default Gain a note is about as loud as with the plugin off. | −30.0 dB to +6.0 dB, in 0.5 dB steps | +0.0 dB |
+| Level | The output level. At 0 dB and the default Gain a note is about 2 dB quieter than with the plugin off, on most synths, so that its loudest settings don't clip. | −30.0 dB to +6.0 dB, in 0.5 dB steps | +0.0 dB |
 
 Cost: up to 4.5 % of a block, the most of the six. On a stereo part it runs once for each side,
 which is the most.

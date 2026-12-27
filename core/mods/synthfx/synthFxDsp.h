@@ -56,13 +56,21 @@ namespace dsp
 #define DS_TONE_HP          0.84330f        /* exp(-2 pi 1200 Hz / 44.1 kHz): its high-pass */
 #define ADAA_EPS            1.0e-5f
 #define DB_TO_OCT           0.16609640f     /* 1 / 6.0206: dB to octaves of amplitude */
-/* Each clipper's fixed output trim: at Level 0 dB and the default Gain (50 %) a held Init note
- * (note 60, WAVE and PHASE) is as loud as with the Distortion Off, within 1 dB. A constant per
- * type, not a make-up that follows Gain: more Gain still gets louder until the clip holds it.
- * Measured in tools/emu/test_synths_dsp.py (2026-11-09): Overdrive +10.9 dB, Distortion +8.5 dB
- * there before the trim. Bit Crusher needs none. */
-#define OD_TRIM             0.28510f        /* -10.9 dB */
-#define DS_TRIM             0.37584f        /* -8.5 dB */
+/* Each clipper's fixed output trim: at Level 0 dB and the default Gain (50 %) a held Init note,
+ * note 60, is on average as loud as with the effect Off. A constant per type, not a make-up that
+ * follows Gain: more Gain still gets louder until the clip holds it. Bit Crusher needs none.
+ * Set 2026-12-17 through CE's host on a full build (the slot's own output), the average of 8
+ * synths since WAVE, PHASE and DCO6 play as loud as CE's: ACD, CHIP, FAT, VAP, WTFM, WAVE, PHASE,
+ * DCO6. With the old trims they read Overdrive -6.0 dB (-6.7 to -5.0), Distortion -10.7 dB
+ * (-12.4 to -7.5) against Off. Overdrive went up by that, +6.0 dB. Distortion went up +8.5 dB, not
+ * +10.5: its brightest settings (Gain and Tone 100 %) would then reach limit() at Level 0 and clip
+ * hard there, so it stops where its loudest peak is 1.85 (the user's choice), and its default
+ * sits about 2 dB under Off. Both raises are on the Level knob's 0.5 dB steps, so Level -6.0 and
+ * -8.5 dB give the old trims' output. DIRT (+14 dB hotter), OXIDE (10 dB quieter) and PERC's hits
+ * stay off the average. The 2026-11-09 trims (-10.9 and -8.5 dB) were set on WAVE and PHASE
+ * alone, at their old level. */
+#define OD_TRIM             0.56885f        /* -4.9 dB: 0.28510 x 10^(6.0 / 20) */
+#define DS_TRIM             1.0f            /* 0 dB: 0.37584 x 10^(8.5 / 20) */
 #define CRUSH_BITS_MIN      4.0f            /* Gain 0: 4 bits (fewer round a normal note to silence) */
 #define CRUSH_BITS_SPAN     12.0f           /* Gain 1: 16 bits */
 #define CRUSH_HZ_MIN        1000.0f

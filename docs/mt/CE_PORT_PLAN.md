@@ -997,7 +997,7 @@ the Post place, so Pre and Post sound the same (a test checks they match sample 
 | Gain / Bits (new) | 0 to 100 %; 50 % | The clipper's gain: Overdrive +6 to +41 dB, Distortion +10 to +50 dB. Bit Crusher: Bits, 16 down to 4, continuous (fewer rounded a normal note to silence) (2^bits levels, so a macro sweeps it smoothly) |
 | Tone (new) | 0 to 100 %; 50 % | Overdrive: treble cut, about 700 Hz to 6 kHz. Distortion: the DS-1's low-pass/high-pass blend, dark to bright, with its mid scoop near the middle. Bit Crusher: Rate, 44.1 kHz down to 1 kHz, exponential |
 | Placement (new) | Pre, Post; Post | Before or after WAVE's filter. On PHASE it does nothing, and the docs say so |
-| Level (new) | -30 to +6 dB; 0 dB | The Distortion's output, as a pedal's Level knob. Each type has a fixed trim under it (Overdrive -10.9 dB, Distortion -8.5 dB, Bit Crusher none), measured so that at 0 dB a held Init note at the default Gain is as loud as with Distortion Off, within 1 dB |
+| Level (new) | -30 to +6 dB; 0 dB | The Distortion's output, as a pedal's Level knob. Each type has a fixed trim under it (Overdrive -10.9 dB, Distortion -8.5 dB, Bit Crusher none; since 2026-12-17 -4.9 and 0 dB, set on 8 synths: 3.15's Level and clicks), measured so that at 0 dB a held Init note at the default Gain is as loud as with Distortion Off, within 1 dB |
 
 The two knobs are named for the type chosen: Gain and Tone, or Bits and Rate. The
 Distortion control has `invalidatesOtherMetadata`, so the library rebuilds the metadata,
@@ -1150,6 +1150,72 @@ knob names changing with its type (Bits and Rate on the Bit Crusher), and a proj
 saved and reopened all worked. With Synths Off a part on WAVE kept playing and kept WAVE in its
 picker, PHASE was hidden, and once the part left WAVE it couldn't go back: as designed. The first
 play after opening a project reads 3 to 5 points higher than later plays.
+
+**Level and clicks (2026-12-17, branch `claude/synth-levels-1999ef`).** On the unit WAVE and PHASE
+(and DCO6, VA_SYNTH_PLAN.md 7.4) were much quieter than CE's engines, and PHASE clicked. Measured
+through CE's host on a full build, CE's default project (part Gain -9 dB, velocity 100), K-weighted
+loudness of the final output over the loudest 400 ms, Init patch:
+
+| | 6 notes, C1-C6, mean | C4 | 4-note chord | 8-note chord |
+|---|---|---|---|---|
+| CE's ACD, CHIP, FAT, VAP, WTFM, mean | -15.3 | -15.5 | -10.9 | -9.0 |
+| WAVE before / now | -27.4 / -15.4 | -27.6 / -14.2 | -23.3 / -12.3 | -19.9 / -9.3 |
+| PHASE before / now | -29.6 / -15.3 | -31.8 / -18.5 | -24.1 / -10.2 | -20.6 / -8.7 |
+
+- **Level:** WAVE's output x4 after its filter (`WT_OUT_GAIN`, +12 dB), PHASE's x5.5
+  (`PH_LEVEL_GAIN` 1.375 for 0.25, +14.8 dB). `limit()` moved up with each, so a voice clips where
+  it did. An older project plays them that much louder (the user's choice: match CE's engines).
+- **PHASE's clicks** came from its DCW shapes and gains stepping at each 128-sample block: a new
+  note's first blocks, and a retrigger at another velocity. Each DCO's shapes now change only at
+  the start of its cycle (`ph_voice::cur`), and its gains and DC ramp across the block. Through the
+  host, a note's onset went from 43 % of the peak to 2 %, a retrigger at a softer velocity from
+  102 % to 0.1 %, another note from 81 % to 1 % (third difference, as a share of the held peak).
+- **WAVE** ramps across the block what stepped there: each oscillator's and the noise's gain, and
+  the filter's coefficients when Cutoff or Resonance moves (the ladder steps its G, k and gains
+  and derives the rest; the SVF and OB types step theirs). Level A, worst step: an LFO square on
+  Volume 18 % to 0.3 %, on Cutoff 103 % to 0.3 %, on Resonance 6.4 % to 0.04 %, OB24 9.2 % to
+  0.3 %, a softer retrigger 4.6 % to 0.3 %. An LFO on Mix is unchanged (1.7 %).
+- **Cost, same base:** level A's instructions per block for one voice, WAVE Init 15,360 to 16,570
+  (+8 %; a moving filter +6 to 10 % by type, the super saw 47,782 to 48,980), PHASE Init 13,688
+  to 14,112 (+3 %). Through the host, 8 voices on Init (`measure_dco6.py`): WAVE 127,224, PHASE
+  115,538 a block (the table in VA_SYNTH_PLAN.md 8.1 was another image: 119,008 and 112,458).
+  Only the unit's Profiler can say what that is in time.
+- **Memory:** a WAVE voice 152 to 176 B, a PHASE voice 88 to 320 B (the shapes playing, per DCO),
+  in the `.psyn` pool; 8 voices of each, +192 B and +1,856 B. No DTCM, ITCM, OCRAM or heap.
+- **Tests changed, with why:** level A's parity with `sy9` is now over the output gain, sample for
+  sample where nothing moves (each case with its envelope amounts at 0), and where something moves,
+  third-octave bands within 3 dB of `sy9`'s and level within 1 dB (measured 0.86 and 0.79 dB for
+  WAVE, 2.71 and 0.06 dB for PHASE). WAVE Init's cost ceiling 16,000 to 17,500. Level B's WAVE
+  over PHASE moved by the two gains. Level B's chords hold the rails no longer than CHIP's in the
+  same chords (that rig plays at full Gain, where CE's engines all reach the rails: 70 to 113
+  samples; WAVE 24-25, PHASE 24-59).
+- **Synth FX's Overdrive and Distortion trims** (`synthFxDsp.h`), set 2026-11-09 so a WAVE or
+  PHASE Init note at Level 0 dB and the default Gain kept its level, were set on our two engines'
+  old level. Measured through CE's host on a full build (`mods::synthfx::run`'s output, before the
+  part's Gain; Init, C4 held over 280 blocks, Gain 50 %), the 8 synths that now play at one level,
+  CE's ACD, CHIP, FAT, VAP, WTFM and our WAVE, PHASE, DCO6, read against Off on average
+  Overdrive -6.0 dB (-6.7 to -5.0) and Distortion -10.7 dB (-12.4 to -7.5). The trims went up on
+  the Level knob's 0.5 dB steps, so Level -6.0 and -8.5 dB give the old output: Overdrive +6.0 dB
+  (-10.9 to -4.9 dB), Distortion +8.5 dB (-8.5 to 0 dB). Distortion's full +10.7 would have taken
+  its brightest settings (Gain and Tone 100 %) past `limit()`'s 2.0 at Level 0, a hard clip; the
+  old trims' loudest peaks over Gain, Tone, sines and Init notes were Overdrive 0.71 and
+  Distortion 0.70, so +6.0 dB peaks at 1.42 and +8.5 dB at 1.85 (the user's choice of three:
+  +8.5 dB, or +10.5 with the limit raised to 4.0 for every Synth FX, or with the hard clip). At
+  C4 against Off, Overdrive: ACD 0.0, CHIP +0.2, FAT -0.6, VAP +0.6, WTFM -0.7, WAVE +0.3, PHASE
+  -0.4, DCO6 +1.0 dB; Distortion, 2.2 dB under +10.7's figures: ACD -2.7, CHIP +1.0, FAT -3.0,
+  VAP -1.2, WTFM -3.4, WAVE -3.0, PHASE -3.9, DCO6 -1.5 dB (+2.2 dB on Level makes up for it).
+  Left off the average: DIRT (its Init 14 dB hotter: Overdrive -4.2, Distortion about -16 dB),
+  OXIDE (10 dB quieter: +4.5, about +7.5 dB) and PERC (a decaying hit). Other notes spread more: at
+  C1 Overdrive reads about -2.5 dB. Every project that uses either effect plays it louder now, on
+  any synth: 6 dB and 8.5 dB at the same settings.
+  - The default pack's two files changed, so `build_pack.py`'s SHIPPED lists the ones they replace
+    (the same bytes in every release that had the pack, CE_20261113 to trtot-1.1): a card
+    holding exactly the old file gets the new one at start (3.17); a file a user changed stays.
+  - Level A's Level default holds WAVE and PHASE within 2.5 dB of each type's target (0 dB,
+    and -2.2 dB for Distortion), and a new check holds both types' peaks at Level 0 under 1.9 over
+    Gain, Tone, sines and Init notes; and
+    `test_synthfx.py`'s as_before plays these two with Level lowered by the raise, against the
+    phase 1 build's old trims.
 
 **Hardware checklist** (for you, after the tests): chords on 8 voices on each engine (the
 1.2.0 screech came only on the unit); the heaviest patch (both oscillators on the super saw,

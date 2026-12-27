@@ -290,6 +290,9 @@ def blk(x, b, n=1):
 # since (2026-12-04: every engine's effect first heard at block 12 for a pick before block 10, a
 # cleared slot from block 2). The phase 1 build that as_before compares against keeps the 3.
 LATENCY = 2
+# What the default pack's trims went up by on 2026-12-17 (synthFxDsp.h's OD_TRIM, DS_TRIM), in dB: the
+# phase 1 build has the old ones, so as_before plays these two with Level that much lower
+TRIM_RAISE_DB = {"Overdrive": 6.0, "Distortion": 8.5}
 BEFORE_LATENCY = 3
 
 
@@ -383,7 +386,9 @@ def _as_before(mods, before):
             # the phase 1 build hears it BEFORE_LATENCY - LATENCY blocks later: line the two up
             lag = BEFORE_LATENCY - LATENCY
             want = (want[0][lag * BLOCK:], want[1][lag * BLOCK:])
-            r, got = play(mods, e, blocks=n - lag, at=at, slots=new)
+            played = [(s, p, k[:2] + (k[2] - TRIM_RAISE_DB[p],) + k[3:]) if p in TRIM_RAISE_DB else (s, p, k)
+                      for s, p, k in new]
+            r, got = play(mods, e, blocks=n - lag, at=at, slots=played)
             got = (got[0][at * BLOCK:], got[1][at * BLOCK:])
             n -= lag
             diffs = [max(max_diff(blk(got[0], b), blk(want[0], b)), max_diff(blk(got[1], b), blk(want[1], b)))

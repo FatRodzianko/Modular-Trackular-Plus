@@ -10,6 +10,10 @@ Casio CZ; and **DCO6**, a virtual analog synth after the Roland Juno-106, with U
   (install step 3 in the [README](../../README.md#install)).
 - Their effects are the [Synth FX](synthfx.md) slots, on the Synth FX button in the patch editor.
 - Off hides the three models in the picker. A part already playing one keeps it.
+- They play about as loud as CE's own engines. Before December 2026 they were much quieter (WAVE
+  12 dB, PHASE 15 dB, DCO6 19 dB), so a project made before then plays them louder: turn the part
+  down if it's too loud. A synth FX Overdrive or Distortion on them also sounds harder, as it
+  gets the louder sound.
 
 The pictures are drawn from the firmware's code, at the screen's 800 × 480. The dashed blue outline
 marks what the mod adds. The section icons are drawn as dots, and the font is close to the unit's,

@@ -7,10 +7,14 @@ tools/emu/test_synths.py.
 The ELF is tools/synths/level_a/build.sh's: core/mods/synths built as the firmware builds it,
 and sy9's engines and Chorus, each behind plain C entry points.
 
-1. WAVE and PHASE against sy9, sample for sample, with the Distortion Off: the Init patches and
-   one change at a time (every filter type, every Wave and shape, Digital, Noise, glide, Ring
-   Mod, the Mod Matrix's sources and destinations, Sync, Polarity, Drive, pitch bend), a held
-   note and its release, a second note while the first is held.
+1. WAVE and PHASE against sy9, with the Distortion Off: the Init patches and one change at a
+   time (every filter type, every Wave and shape, Digital, Noise, glide, Ring Mod, the Mod
+   Matrix's sources and destinations, Sync, Polarity, Drive, pitch bend), a held note and its
+   release, a second note while the first is held. Since 2026-12-17 the engines play louder
+   (WAVE x4, PHASE x5.5) and ramp what moves between blocks (WAVE's gains and filter, PHASE's
+   shapes and gains), which sy9 doesn't: so the output over the gain matches sy9 sample for
+   sample where nothing moves (each case with its envelope amounts at 0), and where something
+   moves its spectrum and level stay sy9's.
 2. The Chorus against sy9's, and Effect None leaves R a copy of L.
 3. Flanger and Phaser: stereo, notches where the delay or the all-passes put them, Feedback
    deepens them, bounded at Feedback 0.95, Mix 0 is dry, switching fades over about 60 ms.
@@ -21,7 +25,8 @@ and sy9's engines and Chorus, each behind plain C entry points.
    old effect parameters (62-71: their effects are Synth FX's slots now).
 5. The effect states: three instruments, a fourth gets none, release frees one, a stale one is
    taken over, garbage left in SDRAM changes nothing.
-6. The Level default: what the Distortion does to the Init patch's loudness, printed.
+6. The Level default: what the Distortion does to the Init patch's loudness, against each type's
+   target, and at Level 0 no Gain or Tone takes Overdrive or Distortion to limit().
 7. Cost: instructions per block for each engine and effect, under regression ceilings (the CPU
    load itself is the device's Profiler's).
 
@@ -234,6 +239,32 @@ def same(a: np.ndarray, b: np.ndarray) -> float:
 
 # ---- 1. the engines against sy9 ----------------------------------------------------------
 PARITY_LIMIT = 1e-5     # the same code, built as C++ and as C: float rounding at most
+OUT_GAIN = {"wave": 4.0, "phase": 5.5}     # wtEngine.h's WT_OUT_GAIN, phEngine.h's PH_LEVEL_GAIN / 0.25
+# Where something moves: third-octave bands (within 30 dB of the whole) and level against sy9's. The
+# ramps follow a moving control half a block later than sy9's steps did, and PHASE's shapes change at
+# a cycle's start: on these short renders that measured up to 0.86 dB a band and 0.79 dB of level for
+# WAVE (Env Amt -1: an 8-octave sweep), 2.71 dB and 0.06 dB for PHASE (2026-12-17).
+MOVED_BANDS_DB = 3.0
+MOVED_LEVEL_DB = 1.0
+STILL = {"wave": {14: 0.0}, "phase": {14: 0.0, 38: 0.0}}   # the envelopes' amounts at 0: the filter and DCW still
+STILL_CASES = {   # the cases where, with STILL, nothing moves between blocks: these match sy9 exactly
+    "wave": lambda n: n == "Init" or n.split()[0] in ("Type", "Wave", "Digital", "Noise", "Drive", "Reset", "Tune,"),
+    "phase": lambda n: n == "Init" or n.split()[0] in ("Shape", "Ring", "DCW", "Noise"),
+}
+
+
+def band_diff(a: np.ndarray, b: np.ndarray) -> float:
+    """The largest difference between a's and b's third-octave bands, 50 Hz-16 kHz, in dB (bands with
+    something in them)."""
+    fa, fb = np.abs(np.fft.rfft(a)) ** 2, np.abs(np.fft.rfft(b)) ** 2
+    fr = np.fft.rfftfreq(len(a), 1 / RATE)
+    worst, total, f = 0.0, fb.sum(), 50.0
+    while f < 16000.0:
+        m = (fr >= f) & (fr < f * 2 ** (1 / 3))
+        if fb[m].sum() > 1e-3 * total:          # within 30 dB of the whole: what is heard, not a click's residue
+            worst = max(worst, abs(10 * math.log10((fa[m].sum() + 1e-30) / (fb[m].sum() + 1e-30))))
+        f *= 2 ** (1 / 3)
+    return worst
 
 
 def parity(r: Rig, quick: bool) -> None:
@@ -269,19 +300,36 @@ def parity(r: Rig, quick: bool) -> None:
             phase_cases.append((f"Mod {s}->{d}", {48: s, 49: d, 50: 0.6}, held))
 
     for engine, init, cases in (("wave", WAVE_INIT, wave_cases), ("phase", PHASE_INIT, phase_cases)):
-        worst, worst_case, silent = 0.0, "", []
+        g = OUT_GAIN[engine]
+        exact_want = [c[0] for c in cases if STILL_CASES[engine](c[0])]
+        not_exact, silent, moved = [], [], 0
+        worst_band, worst_level, worst_exact = 0.0, 0.0, 0.0
         for name, change, script in cases:
-            vals = {**init, **FX_INIT, **change}
-            out = r.play(engine, vals, script)
-            e = same(out["a"], out["r"])
-            if e > worst:
-                worst, worst_case = e, name
-            if rms(out["r"]) < 1e-4:
-                silent.append(name)
-            if e > PARITY_LIMIT:
-                print(f"     {engine} {name}: differs by {e:.3g}")
-        check(worst <= PARITY_LIMIT, f"{engine.upper()} as sy9, {len(cases)} cases: largest difference "
-                                     f"{worst:.3g} of the peak ({worst_case or 'none'})")
+            # still: the envelopes' amounts at 0 (unless the case is about them); then as given
+            still = {k: v for k, v in STILL[engine].items() if k not in change}
+            for variant in (still, {}):
+                out = r.play(engine, {**init, **FX_INIT, **change, **variant}, script)
+                a = out["a"] / g
+                e = same(a, out["r"])
+                if rms(out["r"]) < 1e-4:
+                    silent.append(name)
+                if variant and name in exact_want:
+                    worst_exact = max(worst_exact, e)
+                    if e > PARITY_LIMIT:
+                        not_exact.append(name)
+                if e > PARITY_LIMIT:
+                    moved += 1
+                    bd, lv = band_diff(a, out["r"]), abs(db(rms(a) / max(rms(out["r"]), 1e-12)))
+                    worst_band, worst_level = max(worst_band, bd), max(worst_level, lv)
+                    if bd > MOVED_BANDS_DB or lv > MOVED_LEVEL_DB:
+                        print(f"     {engine} {name}{' (still)' if variant else ''}: bands {bd:.2f} dB, "
+                              f"level {lv:.2f} dB from sy9's")
+        check(not not_exact, f"{engine.upper()} over its output gain as sy9, sample for sample, where nothing "
+                             f"moves ({len(exact_want)} cases with the envelope amounts at 0): largest difference "
+                             f"{worst_exact:.3g} of the peak {not_exact or ''}")
+        check(worst_band <= MOVED_BANDS_DB and worst_level <= MOVED_LEVEL_DB,
+              f"{engine.upper()}: {moved} of {2 * len(cases)} renders move between blocks; their bands within "
+              f"{worst_band:.2f} dB of sy9's, level within {worst_level:.2f} dB")
         check(not silent, f"{engine.upper()}: every case sounds {silent or ''}")
 
     # the voice goes idle after its release
@@ -606,8 +654,9 @@ def states(r: Rig) -> None:
 # about 15 % over what the build measured on 2026-11-09 (Overdrive, Distortion and Phaser:
 # 2026-11-11, after their loops kept the filters' states in registers); sy9's own were 500 idle
 # and 16,000 playing for a WAVE voice.
+# WAVE's Init went from 15,360 to 16,570 with its gain and filter ramps (2026-12-17)
 COST_CEILINGS = {
-    "WAVE voice, Init": 16_000, "WAVE voice, idle": 500, "WAVE voice, super saw on both": 55_000,
+    "WAVE voice, Init": 17_500, "WAVE voice, idle": 500, "WAVE voice, super saw on both": 55_000,
     "PHASE voice, Init": 16_000, "Overdrive": 23_600, "Distortion": 38_200, "Bit Crusher": 4_000,
     "Chorus": 10_000, "Flanger": 11_500, "Phaser": 10_800,
 }
@@ -678,15 +727,22 @@ def costs(r: Rig) -> None:
 
 # ---- 6. the Level default -----------------------------------------------------------------------
 def level_default(r: Rig) -> None:
-    """Level 0 dB (its default) and the default Gain: a held Init note, note 60, as loud as with
-    the Distortion Off within 1 dB, on WAVE and PHASE (the plan's rule; synthfx/synthFx.cpp's trims).
+    """Level 0 dB (its default) and the default Gain: a held Init note, note 60, about as loud as
+    with the Distortion Off on WAVE and PHASE (synthFxDsp.h's trims).
+    Since 2026-12-17 the trims are set on the average of 8 synths through CE's host (CE's ACD,
+    CHIP, FAT, VAP, WTFM and our WAVE, PHASE, DCO6, all as loud as each other now), not on WAVE and
+    PHASE alone. Overdrive's target is Off's level; Distortion's is 2.2 dB under it, as its trim
+    stops short so its loudest settings stay under limit() (synthFxDsp.h). The limit here is
+    2.5 dB from the target, about the 8 synths' spread: through the host the 8 at C4 range -0.7 to
+    +1.0 dB with Overdrive and -3.9 to +1.0 dB with Distortion (CHIP the loudest, PHASE the
+    quietest). What follows is from before:
     Init's two oscillators are 8 cents apart and beat over about 270 blocks, and their starting
     phases come from the voice's address: over 40 blocks the level after a Distortion moved from
     -0.5 to +4.5 dB with the address alone (2026-11-11, when WAVE's voice lost its Distortion and
     the rig's PHASE voice moved). So the rule is checked over 280 blocks, a whole beat: there it
     held within 0.1 dB at six addresses, WAVE +0.15 and -0.3 dB, PHASE +1.0 and +1.3 dB (Overdrive,
     Distortion). The trims leave PHASE about 1.3 dB loud; until they are measured again (the pack's
-    plugins share them), the limit is 1.5 dB. The 40-block figures for other notes and Gains are
+    plugins share them), the limit was 1.5 dB. The 40-block figures for other notes and Gains are
     printed: Overdrive's 720 Hz high-pass leaves low notes cleaner."""
     tail = slice(20 * BLOCK, None)
     names = {DIST_OVERDRIVE: "Overdrive", DIST_DISTORTION: "Distortion", DIST_CRUSHER: "Bit Crusher"}
@@ -711,10 +767,33 @@ def level_default(r: Rig) -> None:
             print(f"info {engine.upper()} note {note}, Level 0 dB, Gain 0/50/100 %: " + "; ".join(
                 f"{names[k]} " + "/".join(f"{v:+.1f}" for v in row[3 * i:3 * i + 3])
                 for i, k in enumerate((DIST_OVERDRIVE, DIST_DISTORTION, DIST_CRUSHER))) + " dB")
-    worst = max(abs(v) for v in at60.values())
-    check(worst <= 1.5, f"Level default: note 60 over a whole beat at the default Gain within 1.5 dB of Off "
-                        f"(largest {worst:.2f} dB; the plan's 1 dB: PHASE's trims to measure again)")
+    target = {DIST_OVERDRIVE: 0.0, DIST_DISTORTION: -2.2, DIST_CRUSHER: 0.0}
+    worst = max(abs(v - target[k]) for (_, k), v in at60.items())
+    check(worst <= 2.5, f"Level default: note 60 over a whole beat at the default Gain within 2.5 dB of its "
+                        f"target (Off, Distortion 2.2 dB under) (largest {worst:.2f} dB from it; "
+                        f"{', '.join(f'{e} {names[k]} {v:+.1f}' for (e, k), v in at60.items())})")
     check(min(at0.values()) > -12.0, f"every type sounds at Gain 0 on an Init note (quietest {min(at0.values()):.1f} dB)")
+
+    # Headroom: at Level 0 no Gain or Tone takes either clipper to limit()'s FX_OUT_LIMIT (2.0), where
+    # it would clip hard. Their loudest, 2026-12-17: Overdrive 1.42 (a 100 Hz sine at 2.0, Gain and
+    # Tone 100 %), Distortion 1.85 (WAVE's note 84, Gain and Tone 100 %).
+    ins = {f"sine {f} Hz": sine(round(f * 4096 / RATE) * RATE / 4096, 72, 2.0) for f in (100, 1000, 5000)}
+    for engine, init in (("wave", WAVE_INIT), ("phase", PHASE_INIT)):
+        for note in (36, 84):
+            ins[f"{engine} note {note}"] = r.play(engine, {**init, **FX_INIT}, [("on", note), ("render", 60)],
+                                                  which=("a",))["a"]
+    for kind in (DIST_OVERDRIVE, DIST_DISTORTION):
+        top = (0.0, "")
+        for g in (0.5, 1.0):
+            for tone in (0.0, 0.5, 1.0):
+                for what, x in ins.items():
+                    r.dist_clear()
+                    y = r.dist({**FX_INIT, P_DIST: kind, P_GAIN: g, P_TONE: tone}, x)
+                    p = float(np.max(np.abs(y[tail])))
+                    if p > top[0]:
+                        top = (p, f"{what}, Gain {g:.0%}, Tone {tone:.0%}")
+        check(top[0] < 1.9, f"{names[kind]}: at Level 0 its loudest peak {top[0]:.2f} ({top[1]}), under 1.9 "
+                            f"(limit() holds 2.0)")
 
 
 def main() -> int:

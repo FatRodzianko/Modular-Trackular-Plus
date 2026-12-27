@@ -86,6 +86,9 @@ struct wt_voice {
     float lfo_hold[2];                      /* Random S&H: the value held this cycle */
     uint8_t lfo_done[2];                    /* One Shot: the cycle has run */
     uint8_t pad2[2];
+    float gl[3];                            /* the oscillators' and the noise's gains last block: the next ramp from them */
+    float fg, fres;                         /* the filter's g and Resonance last block: its coefficients ramp from them */
+    uint32_t ftype;                         /* the filter's type last block (a new type jumps) */
 };
 
 /* ---- the voice ---------------------------------------------------------------------- */
@@ -116,6 +119,9 @@ static inline void wt_voice_init(struct wt_voice *e)
     e->started = 0;
     e->fresh = 1;
     e->menv.stage = ENV_IDLE;
+    e->gl[0] = e->gl[1] = e->gl[2] = 0.0f;   /* set at the first note (fresh) */
+    e->fg = e->fres = 0.0f;
+    e->ftype = 0;
     e->menv.level = 0.0f;
     for (uint32_t k = 0; k < 2; k++) {
         e->lfo_phase[k] = 0;
@@ -400,12 +406,13 @@ static inline float osc_sample(const struct wt_osc *o, uint32_t ph, float pos)
     return va + (vb - va) * m;
 }
 
-/* One oscillator's block, stored into out (add 0) or added to it (add 1), times gain. While
+/* One oscillator's block, stored into out (add 0) or added to it (add 1), times gain, which
+ * with `ramp` moves by dgain a sample (a velocity, Volume or Mix that changed between blocks). While
  * the position stays between the same two frames for the whole block (the usual case:
  * Shape not moving, or moving slowly) the two frames are fixed; otherwise each sample
  * finds its frames. Returns the phase after the block. */
 static inline __attribute__((always_inline)) uint32_t
-osc_run(const struct wt_osc *o, uint32_t ph, float *out, float gain, const int add)
+osc_run(const struct wt_osc *o, uint32_t ph, float *out, float gain, float dgain, const int ramp, const int add)
 {
     float pos = o->pos, end = pos + o->dpos * (float)(WT_BLOCK - 1);
     int f0 = (int)pos;
@@ -429,6 +436,8 @@ osc_run(const struct wt_osc *o, uint32_t ph, float *out, float gain, const int a
             out[n] = add ? out[n] + v : v;
             ph += inc;
             m += dm;
+            if (ramp)
+                gain += dgain;
         }
         return ph;
     }
@@ -437,13 +446,15 @@ osc_run(const struct wt_osc *o, uint32_t ph, float *out, float gain, const int a
         out[n] = add ? out[n] + v : v;
         ph += inc;
         pos += o->dpos;
+        if (ramp)
+            gain += dgain;
     }
     return ph;
 }
 
 /* Digital mode: one frame (the nearest), the nearest sample, 8-bit */
 static inline __attribute__((always_inline)) uint32_t
-osc_run_digital(const struct wt_osc *o, uint32_t ph, float *out, float gain, const int add)
+osc_run_digital(const struct wt_osc *o, uint32_t ph, float *out, float gain, float dgain, const int ramp, const int add)
 {
     uint32_t f = (uint32_t)o->pos;
     const int16_t *a = o->base + (f > WT_FRAMES - 1 ? WT_FRAMES - 1 : f) * WT_FRAME_STRIDE;
@@ -453,6 +464,8 @@ osc_run_digital(const struct wt_osc *o, uint32_t ph, float *out, float gain, con
         float v = (float)(a[i] & ~0xFF) * gain;
         out[n] = add ? out[n] + v : v;
         ph += inc;
+        if (ramp)
+            gain += dgain;
     }
     return ph;
 }
@@ -460,12 +473,13 @@ osc_run_digital(const struct wt_osc *o, uint32_t ph, float *out, float gain, con
 /* The super saw: the centre saw and the side saws, linear interpolation in one level (the
  * Saw wave: the centre saw alone, at full level) */
 static inline __attribute__((always_inline)) uint32_t
-osc_run_supersaw(const struct wt_osc *o, uint32_t ph, uint32_t *side, float *out, float gain, const int add)
+osc_run_supersaw(const struct wt_osc *o, uint32_t ph, uint32_t *side, float *out, float gain, float dgain,
+                 const int ramp, const int add)
 {
     const int16_t *a = o->base;
     const uint32_t len = o->len;
     const int saw = o->supersaw == OSC_SAW;
-    float gc = saw ? gain : gain * SS_NORM, gs = gain * (SS_NORM * SS_SIDE_GAIN);
+    float gc = saw ? gain : gain * SS_NORM, dgc = saw ? dgain : dgain * SS_NORM;
     for (uint32_t n = 0; n < WT_BLOCK; n++) {
         uint32_t u = (ph >> 9) * len;
         uint32_t i = u >> 23;
@@ -473,17 +487,22 @@ osc_run_supersaw(const struct wt_osc *o, uint32_t ph, uint32_t *side, float *out
         float v = (a0 + ((float)a[i + 1] - a0) * ((float)(u & 0x7FFFFFu) * (1.0f / 8388608.0f))) * gc;
         ph += o->inc;
         out[n] = add ? out[n] + v : v;
+        if (ramp)
+            gc += dgc;
     }
     if (saw)
         return ph;
     for (uint32_t k = 0; k < SS_SIDES; k++) {
         uint32_t q = side[k], qi = o->side_inc[k];
+        float gs = gain * (SS_NORM * SS_SIDE_GAIN), dgs = dgain * (SS_NORM * SS_SIDE_GAIN);
         for (uint32_t n = 0; n < WT_BLOCK; n++) {
             uint32_t u = (q >> 9) * len;
             uint32_t i = u >> 23;
             float a0 = (float)a[i];
             out[n] += (a0 + ((float)a[i + 1] - a0) * ((float)(u & 0x7FFFFFu) * (1.0f / 8388608.0f))) * gs;
             q += qi;
+            if (ramp)
+                gs += dgs;
         }
         side[k] = q;
     }
@@ -492,19 +511,23 @@ osc_run_supersaw(const struct wt_osc *o, uint32_t ph, uint32_t *side, float *out
 
 /* An oscillator's block, whichever kind it is */
 static inline __attribute__((always_inline)) uint32_t
-osc_block(const struct wt_osc *o, uint32_t ph, uint32_t *side, float *out, float gain, const int add)
+osc_block(const struct wt_osc *o, uint32_t ph, uint32_t *side, float *out, float gain, float dgain, const int ramp, const int add)
 {
     if (o->supersaw)
-        return osc_run_supersaw(o, ph, side, out, gain, add);
+        return osc_run_supersaw(o, ph, side, out, gain, dgain, ramp, add);
     if (o->digital)
-        return osc_run_digital(o, ph, out, gain, add);
-    return osc_run(o, ph, out, gain, add);
+        return osc_run_digital(o, ph, out, gain, dgain, ramp, add);
+    return osc_run(o, ph, out, gain, dgain, ramp, add);
 }
 
-#define WT_LEVEL_GAIN       0.84f           /* the output level: a 4-note chord of WAVE's Init patch at
-                                             * full velocity stays below the slot's clip (sy1 had 2.1,
-                                             * VAP's Init level, which clipped on chords) */
+#define WT_LEVEL_GAIN       0.84f           /* the level into the filter and Drive (a 4-note chord of the
+                                             * Init patch at full velocity peaks under 1) */
 #define WT_GAIN             (WT_LEVEL_GAIN / 32768.0f)
+#define WT_OUT_GAIN         4.0f            /* the output level, after the filter: +12 dB, so an Init note
+                                             * is as loud as the built-in engines' Init notes (VAP, ACD,
+                                             * FAT, WTFM, CHIP: measured through CE's host, 2026-12-17);
+                                             * chords go into the part's soft clip, as theirs do */
+#define WT_OUT_LIMIT        (2.0f * WT_OUT_GAIN)  /* limit() at the output gain */
 #define WT_NOISE_GAIN       0.45f           /* noise at Noise 1: about an oscillator's RMS */
 #define F_FIXED_K           1.41421356f     /* the 24 dB types' first stage: Q 0.707 */
 #define DRIVE_OCTAVES       4.0f            /* Drive 100 %: x16 (+24 dB) into the soft clip */
@@ -529,6 +552,87 @@ static void mod_matrix(float *m, const float *src, const float *p)
         if (amt != 0.0f)
             m[list_pick(q[1], MOD_DESTS)] += amt * src[list_pick(q[0], MOD_SRCS)];
     }
+}
+
+/* The filter and the amp over a block, in place; with `ramp` the coefficients move by d each
+ * sample, from last block's to this one's */
+static inline __attribute__((always_inline)) void coef_ramp(float *d, const float *from, const float *to, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++)
+        d[i] = (to[i] - from[i]) * (1.0f / WT_BLOCK);
+}
+
+static inline __attribute__((always_inline)) void svf_step(struct wt_svf *c, const struct wt_svf *d)
+{
+    c->a1 += d->a1;                         /* m0 and m2 stay with the type; m1 is -k for HP and Notch */
+    c->a2 += d->a2;
+    c->a3 += d->a3;
+    c->m1 += d->m1;
+}
+
+/* The coefficients are copied to locals, so that they stay in registers while out is written */
+static inline __attribute__((always_inline)) void
+wt_filter(float *out, float *icp, const struct wt_svf *f1p, const struct wt_svf *f2p, const struct wt_ladder *ladp,
+          const struct wt_svf *d1p, const struct wt_svf *d2p, const struct wt_ladder *dlp, uint32_t type,
+          int two, float amp, float damp, const int ramp)
+{
+    struct wt_svf f1 = *f1p, f2 = *f2p, d1, d2;
+    struct wt_ladder lad = *ladp, dl;
+    float ic[4] = {icp[0], icp[1], icp[2], icp[3]};
+    if (ramp) {
+        d1 = *d1p;
+        d2 = *d2p;
+        dl = *dlp;
+    }
+    if (type & F_LADDER && ramp) {          /* G, k, gain and inv move; S's weights follow G */
+        for (uint32_t n = 0; n < WT_BLOCK; n++) {
+            float G = lad.G, H = 1.0f - G;
+            lad.c4 = H;
+            lad.c3 = G * H;
+            lad.c2 = G * lad.c3;
+            lad.c1 = G * lad.c2;
+            out[n] = limit_to(ladder_run(&lad, ic, out[n]) * amp, WT_OUT_LIMIT);
+            amp += damp;
+            lad.G += dl.G;
+            lad.k += dl.k;
+            lad.gain += dl.gain;
+            lad.inv += dl.inv;
+        }
+    } else if (type & F_LADDER) {
+        for (uint32_t n = 0; n < WT_BLOCK; n++) {
+            out[n] = limit_to(ladder_run(&lad, ic, out[n]) * amp, WT_OUT_LIMIT);
+            amp += damp;
+        }
+    } else if (type & F_OB) {
+        for (uint32_t n = 0; n < WT_BLOCK; n++) {
+            float x = two ? ob_run(&f1, &ic[2], out[n]) : out[n];
+            out[n] = limit_to(ob_run(&f2, &ic[0], x) * amp, WT_OUT_LIMIT);
+            amp += damp;
+            if (ramp) {
+                svf_step(&f2, &d2);
+                if (two)
+                    svf_step(&f1, &d1);
+            }
+        }
+    } else if (two) {
+        for (uint32_t n = 0; n < WT_BLOCK; n++) {
+            out[n] = limit_to(svf_run(&f2, &ic[0], svf_run(&f1, &ic[2], out[n])) * amp, WT_OUT_LIMIT);
+            amp += damp;
+            if (ramp) {
+                svf_step(&f2, &d2);
+                svf_step(&f1, &d1);
+            }
+        }
+    } else {
+        for (uint32_t n = 0; n < WT_BLOCK; n++) {
+            out[n] = limit_to(svf_run(&f2, &ic[0], out[n]) * amp, WT_OUT_LIMIT);
+            amp += damp;
+            if (ramp)
+                svf_step(&f2, &d2);
+        }
+    }
+    for (uint32_t i = 0; i < 4; i++)
+        icp[i] = ic[i];
 }
 
 /* `tempo`: the render context's BPM (for synced LFOs) */
@@ -601,18 +705,32 @@ static void wt_voice_render(struct wt_voice *e, const float *p, float *out, floa
     float g1 = (1.0f - mix) * vol, g2 = mix * vol;
     float gn = clampf(clampf(p[WP_NOISE], 0.0f, 1.0f) + m[DST_NOISE], 0.0f, 1.0f)
                * (WT_NOISE_GAIN * 32768.0f / 2147483648.0f) * vol;
-    float amp = a0, damp = (a1 - a0) * (1.0f / WT_BLOCK);
-    /* the oscillators (and the noise) into out, then the filter and the amp in place */
-    e->phase[0] = osc_block(&o[0], e->phase[0], e->side[0], out, g1, 0);
-    e->phase[1] = osc_block(&o[1], e->phase[1], e->side[1], out, g2, 1);
-    if (gn > 0.0f) {
+    float amp = a0 * WT_OUT_GAIN, damp = (a1 - a0) * (WT_OUT_GAIN / WT_BLOCK);
+    if (e->fresh) {                         /* a new note: its gains start where they are */
+        e->gl[0] = g1;
+        e->gl[1] = g2;
+        e->gl[2] = gn;
+    }
+    /* the oscillators (and the noise) into out, each gain ramping from last block's, then the
+     * filter and the amp in place */
+    float dg1 = (g1 - e->gl[0]) * (1.0f / WT_BLOCK), dg2 = (g2 - e->gl[1]) * (1.0f / WT_BLOCK);
+    e->phase[0] = dg1 != 0.0f ? osc_block(&o[0], e->phase[0], e->side[0], out, e->gl[0], dg1, 1, 0)
+                              : osc_block(&o[0], e->phase[0], e->side[0], out, g1, 0.0f, 0, 0);
+    e->phase[1] = dg2 != 0.0f ? osc_block(&o[1], e->phase[1], e->side[1], out, e->gl[1], dg2, 1, 1)
+                              : osc_block(&o[1], e->phase[1], e->side[1], out, g2, 0.0f, 0, 1);
+    if (gn > 0.0f || e->gl[2] > 0.0f) {
         uint32_t nz = e->noise;
+        float gr = e->gl[2], dgr = (gn - gr) * (1.0f / WT_BLOCK);
         for (uint32_t n = 0; n < WT_BLOCK; n++) {
             nz = nz * 1664525u + 1013904223u;
-            out[n] += (float)(int32_t)nz * gn;
+            out[n] += (float)(int32_t)nz * gr;
+            gr += dgr;
         }
         e->noise = nz;
     }
+    e->gl[0] = g1;
+    e->gl[1] = g2;
+    e->gl[2] = gn;
     float drive = clampf(p[WP_DRIVE], 0.0f, 1.0f);
     if (drive > 0.0f) {                     /* Drive: the filter's input through the soft clip */
         float dg = exp2f_fast(drive * DRIVE_OCTAVES);
@@ -620,29 +738,37 @@ static void wt_voice_render(struct wt_voice *e, const float *p, float *out, floa
         for (uint32_t n = 0; n < WT_BLOCK; n++)
             out[n] = sat(out[n] * dg) * mk;
     }
-    float ic[4] = {e->ic[0], e->ic[1], e->ic[2], e->ic[3]};
-    if (type & F_LADDER) {
-        for (uint32_t n = 0; n < WT_BLOCK; n++) {
-            out[n] = limit(ladder_run(&lad, ic, out[n]) * amp);
-            amp += damp;
-        }
-    } else if (type & F_OB) {
-        for (uint32_t n = 0; n < WT_BLOCK; n++) {
-            float x = two ? ob_run(&f1, &ic[2], out[n]) : out[n];
-            out[n] = limit(ob_run(&f2, &ic[0], x) * amp);
-            amp += damp;
-        }
-    } else if (two) {
-        for (uint32_t n = 0; n < WT_BLOCK; n++) {
-            out[n] = limit(svf_run(&f2, &ic[0], svf_run(&f1, &ic[2], out[n])) * amp);
-            amp += damp;
-        }
-    } else {
-        for (uint32_t n = 0; n < WT_BLOCK; n++) {
-            out[n] = limit(svf_run(&f2, &ic[0], out[n]) * amp);
-            amp += damp;
+    /* a cutoff or Resonance that moved since last block: the coefficients ramp from last block's
+     * (a new note or a new type starts where it is) */
+    const int ramp = !e->fresh && type == e->ftype && (g != e->fg || res != e->fres);
+    struct wt_svf d1, d2;
+    struct wt_ladder dl;
+    if (ramp) {
+        if (type & F_LADDER) {
+            struct wt_ladder q;
+            ladder_setup(&q, e->fg, e->fres);
+            coef_ramp((float *)&dl, (const float *)&q, (const float *)&lad, 8u);
+            lad = q;
+        } else {
+            struct wt_svf q2, q1;
+            svf_setup(&q2, e->fg, 2.0f - e->fres * (1.98f / 1.5f), type);
+            coef_ramp((float *)&d2, (const float *)&q2, (const float *)&f2, 6u);
+            f2 = q2;
+            if (two) {
+                svf_setup(&q1, e->fg, F_FIXED_K, type);
+                coef_ramp((float *)&d1, (const float *)&q1, (const float *)&f1, 6u);
+                f1 = q1;
+            }
         }
     }
+    e->fg = g;
+    e->fres = res;
+    e->ftype = type;
+    float ic[4] = {e->ic[0], e->ic[1], e->ic[2], e->ic[3]};
+    if (ramp)
+        wt_filter(out, ic, &f1, &f2, &lad, &d1, &d2, &dl, type, two, amp, damp, 1);
+    else
+        wt_filter(out, ic, &f1, &f2, &lad, &d1, &d2, &dl, type, two, amp, damp, 0);
     e->pos[0] = clampf(o[0].pos + o[0].dpos * (float)WT_BLOCK, 0.0f, (float)(WT_FRAMES - 1));
     e->pos[1] = clampf(o[1].pos + o[1].dpos * (float)WT_BLOCK, 0.0f, (float)(WT_FRAMES - 1));
     for (uint32_t i = 0; i < 4; i++)        /* flushed when the voice goes idle */

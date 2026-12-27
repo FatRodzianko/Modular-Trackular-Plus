@@ -35,7 +35,7 @@ FAULTS = [
      "WAVE: the voice ignores"),
     ("dist_reset: starts faded out", "../synthfx/synthFxDsp.h", "d->amount = (on && type != DIST_OFF) ? 1.0f : 0.0f;",
      "d->amount = 0.0f;", "dist_reset"),
-    ("Overdrive: no trim", "../synthfx/synthFxDsp.h", "#define OD_TRIM             0.28510f", "#define OD_TRIM             1.0f",
+    ("Overdrive: no trim", "../synthfx/synthFxDsp.h", "#define OD_TRIM             0.56885f", "#define OD_TRIM             1.0f",
      "Level default"),
     ("Bit Crusher: Rate range", "../synthfx/synthFxDsp.h", "#define CRUSH_HZ_OCT        5.4627571f",
      "#define CRUSH_HZ_OCT        4.4627571f", "Bits"),
