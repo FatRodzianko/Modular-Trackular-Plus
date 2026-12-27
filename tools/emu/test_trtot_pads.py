@@ -13,11 +13,14 @@ CE's rules (fPatternEdit.cpp, interfacePopups.cpp, mtSequencer_patternEdit.cpp),
 - Instrument: pad 0 the first of CE's Instrument popup (S1 on the Tracker+), the pick lit.
 - Velocity: as CE's Volume column: the first pad none, the last 100; its pad lit.
 - On Instrument and Sound, a pad plays the row's sound while it's held and ends it when let go, as CE's pads.
+- A pad let go while the name keyboard or a question is up is dark when the page comes back: the keyboard gets its
+  release (functPads), so modular-1.5 left it lit.
 
-    python tools/emu/test_trtot_pads.py <axf> <source project> [perc|samples]
+    python tools/emu/test_trtot_pads.py <axf> <source project> [perc|samples|light]
 
 "perc" runs TT1 PERC (PERC, MIDI, the Steps page), "samples" TT2 Samples (one-shot, Beat Slice and Slice
-samples); neither runs both. The source project is only read.
+samples), "light" the Library page's Save and Delete on TT1 PERC; none of them runs all. The source project is only
+read.
 """
 from __future__ import annotations
 
@@ -31,7 +34,8 @@ import test_trtot  # noqa: E402
 from test_arpfill_screen import labels  # noqa: E402
 from test_trtot import INSTRUMENT_SIZE, MIDDLE_C, PLAY_MODE, PLAY_MODE_SLICE, SLICE_MODE, SLICE_NUMBER, Run, check  # noqa: E402
 from test_trtot_listen import LONG, Heard  # noqa: E402
-from test_trtot_screen import BUTTON, FX1, KIT, LEFT, NOTE, RIGHT, ROW_SIZE, S_ROWS, SHIFT, STEPS  # noqa: E402
+from test_trtot_screen import (BUTTON, DELETE, FX1, KIT, LEFT, LIBRARY, NOTE, RIGHT, ROW_SIZE, S_ROWS, SHIFT,  # noqa: E402
+                               STEPS)
 
 KIT_INSTR, KIT_SOUND = 2, 3                 # the Kit page's columns
 STEPS_LENGTH, STEPS_VELOCITY, STEPS_FX1 = 1, 2, 3
@@ -262,8 +266,107 @@ def test_samples(axf: Path, folder: Path) -> None:
           f"{row_byte(run, 0, 1)}, {value(run, 'Sound')}, back {lit.back}, front {lit.front}")
 
 
+def test_light(axf: Path, folder: Path) -> None:
+    """A pad held into the Library page's name keyboard or a question, and let go there"""
+    print(f"-- {folder.name}: a pad's light over a dialog --", flush=True)
+    run = Run(axf, folder)
+    u, h, lit = run.u, Heard(run), Layers(run)
+    pad = 20                                    # past the page's lists: it sets nothing
+    dialog = lambda: u.var("dialog")            # noqa: E731  0 none, 1 the keyboard, 2 overwrite, 3 delete
+    dark = lambda: pad not in lit.front | lit.back and u.var("dialog") == 0  # noqa: E731
+    check(run.booted and run.open(), "TR T0T opens on TT1 PERC")
+    u.to_page(LIBRARY)
+    for kind, name in ((0, "Kits"), (1, "Beats")):
+        u.select(0)
+        u.jog(1 if kind else -1)
+        push(run, pad)
+        check(pad in lit.front, f"{name}: a pad held is lit")
+        u.press(BUTTON[3])
+        up = dialog()
+        release(run, pad)
+        u.press(BUTTON[6])
+        u.loops(4)
+        check(up == 1 and dark(), "  let go over the name keyboard, then Cancel: dark", f"dialog {up}, {lit.front}, {lit.back}")
+        push(run, pad)
+        held = pad in lit.front
+        release(run, pad)
+        check(held and dark(), "  pressed again it lights, and goes dark when let go", str(lit.front))
+
+        push(run, pad)
+        u.press(BUTTON[3])
+        release(run, pad)
+        u.type_name("tt light")
+        u.press(BUTTON[7])
+        u.loops(40)
+        check(dark() and any("tt light" in f for f in u.library()), "  let go over the keyboard, then Save: dark",
+              f"{lit.front}, {u.library()}")
+
+        push(run, pad)                          # the same name again: the overwrite question, No, Cancel; then Yes
+        u.press(BUTTON[3])
+        release(run, pad)
+        u.type_name("tt light")
+        u.press(BUTTON[7])
+        u.loops(10)
+        asked = dialog()
+        u.press(BUTTON[6])
+        u.loops(4)
+        back = dialog()
+        u.press(BUTTON[6])
+        u.loops(4)
+        check((asked, back) == (2, 1) and dark(), "  the overwrite question, No, then Cancel: dark", f"{asked}, {back}, {lit.front}")
+        u.press(BUTTON[3])
+        u.type_name("tt light")
+        push(run, pad)                          # on the keyboard itself: a letter, not TR T0T's
+        release(run, pad)
+        u.type_name("tt light")
+        u.press(BUTTON[7])
+        u.loops(10)
+        asked = dialog()
+        push(run, pad)
+        u.press(BUTTON[7])
+        u.loops(40)
+        still = pad in lit.front
+        release(run, pad)
+        check(asked == 2 and still and dark(), "  held on the question, Yes, then let go: lit until then", f"{asked}, {still}, {lit.front}")
+
+        u.select(1)
+        push(run, pad)
+        u.press(DELETE)
+        asked = dialog()
+        release(run, pad)
+        u.press(BUTTON[6])
+        u.loops(4)
+        check(asked == 3 and dark(), "  let go over Delete's question, then Cancel: dark", f"{asked}, {lit.front}")
+
+    # still down when the page comes back: dark, as Arp Fill's, and the release changes nothing
+    push(run, pad)
+    u.press(BUTTON[3])
+    u.press(BUTTON[6])
+    u.loops(4)
+    check(dark(), "still held after Cancel: dark until it's pressed again", str(lit.front))
+    release(run, pad)
+    check(dark(), "  and let go: dark", str(lit.front))
+
+    # a pad's sound from the Kit page, held on to the Library's Save: one note-off, and the pad dark
+    u.to_page(KIT)
+    u.select(KIT_INSTR)
+    u.pad(0)
+    u.select(KIT_SOUND)
+    u.loops(LONG)
+
+    def carry() -> None:
+        push(run, 14)
+        u.to_page(LIBRARY)
+        u.press(BUTTON[3])
+        release(run, 14)
+        u.press(BUTTON[6])
+    on, _, offs = h.after(carry, LONG)
+    check(on == [62] and offs == [62] and 14 not in lit.front, "a sound held from the Kit page to Save ends once, its pad dark",
+          f"{on}, {offs}, {lit.front}")
+
+
 def main() -> int:
-    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ("perc", "samples")):
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ("perc", "samples", "light")):
         print(__doc__)
         return 2
     axf, source = Path(sys.argv[1]), Path(sys.argv[2])
@@ -274,6 +377,8 @@ def main() -> int:
             test_perc(axf, made["TT1 PERC"])
         if which in ("", "samples"):
             test_samples(axf, made["TT2 Samples"])
+        if which in ("", "light"):
+            test_light(axf, made["TT1 PERC"])
     print(f"{test_trtot.failures} failures")
     return 1 if test_trtot.failures else 0
 

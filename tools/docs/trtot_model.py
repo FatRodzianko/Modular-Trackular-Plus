@@ -6,6 +6,9 @@ The firmware's rules (core/mods/trtot.cpp) are host-tested against vectors from 
 The region: each track t has region[t] steps that may be written (0 when it can't). Times: sequencer step k
 is at k x gap pattern steps, gap Normal 1, Half 2, Quarter 4, Triplet 4/3, Half trip 8/3; the part of a step
 is written as Micro-move (m), as Arp Fill's Exact placement. A row plays its step k mod its length.
+
+Humanize (4.9): a row's percentage of a pattern step is how far each of its hits may land from its place, early or
+late. An early one is written in the step before, with a high m.
 """
 from __future__ import annotations
 
@@ -37,6 +40,7 @@ class Instrument:
     slices: int = 0
     sample: bool = True
     volume: int = 50         # a sample's Volume: 0-100, 50 = 0 dB, 0.48 dB a step
+    offset: int = 0          # the microsteps a MIDI instrument's Offset starts its notes late
 
 
 def step_volume(kind: Instrument, velocity: int) -> int:
@@ -71,6 +75,7 @@ class Row:
     steps: list[int] = field(default_factory=lambda: [0] * MAX_LENGTH)   # 0, 1-100, | MUTED
     accents: list[bool] = field(default_factory=lambda: [False] * MAX_LENGTH)
     fx: list[tuple[int, int, int, int]] = field(default_factory=lambda: [(0, 0, 0, 0)] * MAX_LENGTH)
+    humanize: int = 0            # 0-100 % of a pattern step
 
 
 def micromove_for(want: int) -> int:
@@ -171,8 +176,46 @@ def written(row: Row, k: int, inst: list[Instrument], middle_c: int, m: int,
     return note, instrument - 1, volume, m, f1t, f1v, f2t, f2v
 
 
+# FX CE takes at the start of their step, not with a delayed note: Off, Micro-move, Roll, CC A-E, Break pattern,
+# Tempo, Swing, Micro-tune, CC F; and on a synth Delay Send, Panning, Reverb Send. A hit with one stays on time.
+HOLDS = {1, 2, 3, 8, 9, 10, 11, 12, 13, 15, 17, 34, 37}
+HOLDS_SYNTH = {30, 31, 32}
+
+
+def midi_offset(offset: int) -> int:
+    """CE's Offset (0-100) in microsteps: map(offset + 1, 0, 100, 1, 46), none for 0."""
+    return 1 + (offset + 1) * 45 // 100 if offset else 0
+
+
+def reach(percent: int) -> int:
+    """How far a hit may land from its place, in microsteps: 47 at 100 %, at least 1 over 0 %."""
+    return (percent * 47 + 99) // 100
+
+
+def move(seed: int, r: int, k: int, percent: int) -> int:
+    """Row r's move at sequencer step k, -reach to +reach: a hash, so one hit's edit leaves the others"""
+    x = (seed << 16 | r << 8 | k) & 0xFFFFFFFF
+    x = (x ^ 0x9E3779B9) * 0x85EBCA6B & 0xFFFFFFFF
+    x = (x ^ x >> 13) * 0xC2B2AE35 & 0xFFFFFFFF
+    x = (x ^ x >> 16) & 0xFFFF
+    return (x * (2 * reach(percent) + 1) >> 16) - reach(percent)
+
+
+def start_of(m: int) -> int:
+    """The microstep CE starts a step with this m on, as Sequencer::play_microStep maps it"""
+    return 0 if m < 0 else 1 + (m + 1) * 47 // 100
+
+
+def held(w: tuple, inst: list[Instrument]) -> bool:
+    """A hit whose FX start with its step"""
+    kind = inst[w[1]]
+    synth = not kind.sample and kind.kind != MIDI
+    return any(f in HOLDS or (synth and f in HOLDS_SYNTH) for f in (w[4], w[6]))
+
+
 def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: int, region: list[int],
-         middle_c: int, sample_accent: int = SAMPLE_ACCENT) -> tuple[list[int], list[int], int, dict[int, dict[int, tuple]]]:
+         middle_c: int, sample_accent: int = SAMPLE_ACCENT,
+         seed: int = 0) -> tuple[list[int], list[int], int, dict[int, dict[int, tuple]]]:
     """Plays on, tracks, hits left out, and each written track's hits ({track: {step: written}}). Every other
     step of the region on a written track is cleared."""
     status, track = place(rows, inst, layout, t0)
@@ -187,25 +230,42 @@ def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: i
         if status[r] == ON_TRACK:
             taken[track[r]] = True
     left_out = 0
+    last = [-1] * TRACKS         # the last step written on each track
     k = 0
     while k * num // den < longest:
         step = k * num // den
         frac = k * num % den
-        m = micromove_for((2 * frac * MICRO + den) // (2 * den))
-        used = [False] * TRACKS
+        at = (2 * frac * MICRO + den) // (2 * den)
+        used = [False] * TRACKS  # a hit of this k has the track, wherever it was written
         for r, row in enumerate(rows):
             if status[r] not in (ON_TRACK, SHARED) or not hit(row, k):
                 continue
             if status[r] == ON_TRACK:
-                t = track[r]
+                choice = [track[r]]
             else:
-                top = 8 if is_sample(row, inst) else TRACKS
-                t = next((u for u in range(t0, top) if not taken[u] and not used[u] and region[u] > step), -1)
-            if t < 0 or used[t] or region[t] <= step:
-                if t < 0 or used[t]:
+                choice = [u for u in range(t0, 8 if is_sample(row, inst) else TRACKS) if not taken[u]]
+            to, late = step, at
+            w = written(row, k, inst, middle_c, -1, sample_accent)
+            if row.humanize and not held(w, inst):
+                place_ = step * MICRO + at + move(seed, r, k, row.humanize)
+                to, late = place_ // MICRO, place_ % MICRO
+                if late and late + inst[w[1]].offset >= MICRO:
+                    to, late = step, at          # with its Offset it would leave the step
+                if to < 0 or (to > step and to == (k + 1) * num // den):
+                    to, late = step, at          # before the range, or in the next hit's place
+            t = -1
+            if to != step:
+                t = next((u for u in choice if not used[u] and last[u] < to and region[u] > max(to, step)), -1)
+                if t < 0:
+                    to, late = step, at          # its place has a hit
+            if t < 0:
+                t = next((u for u in choice if not used[u] and region[u] > step), -1)
+            if t < 0:
+                if status[r] == SHARED or used[choice[0]]:
                     left_out += 1
                 continue
             used[t] = True
-            out.setdefault(t, {})[step] = written(row, k, inst, middle_c, m, sample_accent)
+            last[t] = to
+            out.setdefault(t, {})[to] = w[:3] + (micromove_for(late),) + w[4:]
         k += 1
     return status, track, left_out, out

@@ -19,12 +19,14 @@ from cethemes import ORIGINAL, Roles
 from mockups_arpfill import (CHANCE, FX_LONG, FX_ROW, FX_SHORT, LIST_H, LIST_Y, MACRO_A, ROLL, SAMPLES, clist,
                              column_x, config_screen, cover, frame_column, fx_text, label)
 from mockups_synths import write
+import trtot_model as model
 from trtot_beats import P as READY
 from patternscreen import CURSOR_ROW, OFFSET, POS_Y, STEP_H, TRACK_W, Pattern, Step, pattern_screen
 from svgscreen import (BLACK, COL, GREEN, GREY_08, GREY_0A, GREY_12, GREY_22, GREY_33, GREY_57, GREY_77, GREY_90,
                        RED, WHITE, Screen, text_width)
 
 NAME = "TR T0T"
+HUMANIZE_HINT = "Humanize: how far hits land from their step, early or late"
 PAGES = ["Beat", "Steps", "Kit", "Library"]
 R = Roles(ORIGINAL)                    # the default theme's color for each part
 MORE = ORIGINAL["moreButtonColors"]
@@ -223,10 +225,12 @@ STRIP_Y, NUM_Y, LANE_Y, LANE_H = 58, 82, 92, 82
 
 
 def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], framed: int,
-               held: bool = False, shift: bool = False, solo: str = "", mute: str = "", on_all: bool = False) -> Screen:
-    """shift: the key held, so Row and Length read Solo and Mute. solo, mute: that row, or none. on_all: the cursor on
-    All, `cursor` not on a shown row"""
-    s = popup(title, "Steps", f"Length: the whole beat   {DUPLICATE}" if on_all else "" if held or solo else "Solo: only to listen   Mute: left out by Fill" if shift
+               held: bool = False, shift: bool = False, solo: str = "", mute: str = "", on_all: bool = False,
+               percent: dict[str, int] | None = None) -> Screen:
+    """shift: the key held, so Row, Length and Velocity read Solo, Mute and Humanize. solo, mute: that row, or none.
+    on_all: the cursor on All, `cursor` not on a shown row. percent: each row's Humanize, with the column on it"""
+    s = popup(title, "Steps", HUMANIZE_HINT if percent else f"Length: the whole beat   {DUPLICATE}" if on_all else "" if held or solo
+              else "Solo: only to listen   Mute: left out by Fill   Humanize: timing" if shift
               else "Note, or Velocity past 100: accent   Shift+Note: mute")
     if solo:
         warning(s, f"Solo: {solo}" + ("   Shift+Row: off" if cursor[0] == solo else ""))
@@ -266,6 +270,9 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
             s.text(10, y + 38, "Mute", 5, RED)
         else:
             s.text(10, y + 38, inst, 5, R.small, kind="val")
+        if percent and percent[row]:             # nothing at 0 %
+            s.text(69, y + 16, f"{percent[row]} %", 5, BLACK if alone else R.small, "end", kind="val")
+            s.mark(31, y + 7, 40, 18, pad=0)
         s.text(10, y + 56, f"Len {len(BEAT[row])}", 5, BLACK if alone else R.small, kind="val")
         vel = hits(row)
         length = len(vel)
@@ -299,9 +306,16 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
         label(s, 0, "Row", "All")
         label(s, 1, *(("Duplicate", "Beat") if shift else ("Length", str(longest))))
         for i, (name, none) in enumerate((("Velocity", "--"), ("Fx 1", "----"), ("Fx 2", "----"))):
+            if percent and i == 0:
+                label(s, 2, "Humanize", f"{max(percent.values())} %")
+                continue
             s.button(2 + i, name, none, 1, color=GREY_33, color2=GREY_57, font2=2, kind2="val")
         common_buttons(s, "Steps")
         s.frame(column_x(framed), 423, COL - 3, 55)
+        if percent:
+            s.mark(COL * 2 + 4, 430, COL - 8, 44, pad=0)
+            s.mark(300, 31, 498, 22, pad=0)
+            return s
         s.mark(3, STRIP_Y + 3, 70, 28)
         s.mark(400, 31, 398, 22, pad=0)
         s.mark(4, 430, COL * 2 - 8, 44, pad=0)
@@ -317,7 +331,10 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
     else:
         label(s, 0, "Row", row)
         label(s, 1, "Length", str(len(BEAT[row])))
-    label(s, 2, "Velocity", "Muted" if (row, n) in MUTED else (f"Acc {v}" if accent(row, n) else str(v) if v else "--"))
+    if shift or percent:
+        label(s, 2, "Humanize", f"{percent[row] if percent else 0} %")
+    else:
+        label(s, 2, "Velocity", "Muted" if (row, n) in MUTED else (f"Acc {v}" if accent(row, n) else str(v) if v else "--"))
     label(s, 3, "Fx 1", fx1)
     label(s, 4, "Fx 2", "----")
     common_buttons(s, "Steps")
@@ -326,10 +343,14 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
         rows = [r[:21] for r in FX_LONG]
         held_list(s, "Fx", rows, FX_SHORT.index(FX_ROW[fxs[0][0]]) if fxs else 0, lines=15)
         return s
-    if shift or solo:                            # what Shift changes: its two buttons and the rows' names
-        s.mark(400, 30, 398, 23)
+    if percent:
+        s.mark(COL * 2 + 4, 430, COL - 8, 44, pad=0)
+        s.mark(300, 31, 498, 22, pad=0)
+        return s
+    if shift or solo:                            # what Shift changes: its three buttons and the rows' names
+        s.mark(*((250, 30, 548, 23) if shift else (400, 30, 398, 23)))
         if shift:
-            s.mark(2, 427, COL * 2 - 4, 50)
+            s.mark(2, 427, COL * 3 - 4, 50)
         s.mark(3, LANE_Y + LANE_H * (ROW_ORDER.index(solo or mute or row) - first_row) - 1, 70, LANE_H - 4)
         return s
     mark_page(s)
@@ -480,6 +501,30 @@ def after_screen(title: str, layout: str, speed: int = 1, mic_vol: bool = False)
     return s
 
 
+def humanized_screen(percent: dict[str, int], seed: int) -> Screen:
+    """What Fill writes from AFTER with these percentages, by the firmware's rules (trtot_model.py)"""
+    order = list(AFTER)
+    rows = []
+    for row in order:
+        r = model.Row(name=model.NAMES.index(row), instrument=65, length=16, humanize=percent[row])
+        r.steps = [VEL.get(c, 0) for c in AFTER[row]] + [0] * (model.MAX_LENGTH - 16)
+        rows.append(r)
+    rows += [model.Row() for _ in range(8 - len(rows))]
+    tracks = model.fill(rows, [model.Instrument(model.PERC, 0, False)] * 67, 0, model.OWN, 0, [64] * 16, 2, seed=seed)[3]
+    p = Pattern(length=64)
+    for t, hits_ in tracks.items():
+        for at, w in hits_.items():
+            p.tracks[t][at] = Step(NOTE[order[t]], "S1", m=None if w[3] < 0 else w[3], v=None if w[2] < 0 else w[2])
+    s = pattern_screen(f"{NAME}: after Fill, Humanize", p, cursor_step=CURSOR_ROW, cursor_track=0, column=0, mic_vol=True)
+    for t, hits_ in tracks.items():
+        for at, w in hits_.items():
+            if at < 15 and w[3] >= 0:            # the hits that moved
+                s.mark(OFFSET + 82 + t * TRACK_W, POS_Y + at * STEP_H + 3, 56, STEP_H - 6, pad=0)
+    from patternscreen import page1
+    page1(s, p)
+    return s
+
+
 def main() -> None:
     write("trtot-button.svg", button_screen(),
           "Page 4 of the Pattern screen's buttons, there only when page 3 is full: TR T0T on its first button")
@@ -512,11 +557,20 @@ def main() -> None:
           "TR T0T's Steps page with FX1 held: CE's Fx list, on Roll")
     write("trtot-mute.svg", steps_page(f"{NAME}: Steps, Shift held, CP muted", 0, 0, ("CP", 12), 2, shift=True,
                                        mute="CP"),
-          "TR T0T's Steps page with Shift held: the first two buttons read Solo, Off, and Mute, On; the cursor's row, "
+          "TR T0T's Steps page with Shift held: the first three buttons read Solo, Off, Mute, On, and Humanize, 0 %; the cursor's row, "
           "CP, is muted, its name and bars grey and Mute under its name")
     write("trtot-solo.svg", steps_page(f"{NAME}: Steps, SN soloed", 0, 0, ("SN", 12), 2, solo="SN"),
           "TR T0T's Steps page with SN soloed: its name box yellow with Solo in it, the other rows' bars grey, and "
           "Solo: SN at the top")
+    percent = {"KD": 0, "SN": 20, "CP": 10, "RS": 20, "CH": 20, "OH": 20, "RD": 20, "SH": 20}
+    write("trtot-humanize.svg", steps_page(f"{NAME}: Steps, Humanize", 0, 0, ("SN", 12), 2, percent=percent),
+          "TR T0T's Steps page after Shift + Velocity: the third button reads Humanize, 20 % for the cursor's row, SN; "
+          "CP's 10 % and RS's 20 % beside their names, and nothing beside KD, at 0 %")
+    write("trtot-humanize-all.svg", steps_page(f"{NAME}: Steps, Humanize on All", 0, 0, ("CH", 0), 2, on_all=True, percent=percent),
+          "TR T0T's Steps page on All with Humanize: 20 %, the highest row's; CP has 10 % of its own and KD none")
+    write("trtot-humanize-after.svg", humanized_screen({"KD": 0, "SN": 20, "CH": 20, "OH": 20}, 41),
+          "After Fill with KD at 0 % and SN, CH and OH at 20 %, in the Micro-move and Volume view: the hits that moved "
+          "are marked; an early one is in the step before")
     own_tracks = ["Auto"] * 8
     write("trtot-kitrows.svg", kit_page(f"{NAME}: Kit, the Row list", PERC_KIT, own_tracks,
                                         [(f"Track {i + 1}", False) for i in range(8)], -1, 0, held="row"),

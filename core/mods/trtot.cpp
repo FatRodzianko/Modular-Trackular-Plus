@@ -263,6 +263,66 @@ bool duplicateBeat(Settings& s, uint8_t (&own)[kRows])
     return true;
 }
 
+// ---- Humanize ----------------------------------------------------------------------------------
+
+uint8_t highestHumanize(const Settings& s)
+{
+    uint8_t n = 0;
+    for (const uint8_t percent : s.humanize)
+    {
+        n = percent > n ? percent : n;
+    }
+    return n;
+}
+
+void takeOwnHumanize(const Settings& s, uint8_t (&own)[kRows])
+{
+    const uint8_t all = highestHumanize(s);
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        own[r] = s.humanize[r] < all ? s.humanize[r] : kFollows;
+    }
+}
+
+namespace
+{
+void keepSeed(Settings& s, uint8_t seed)
+{
+    if (highestHumanize(s) == 0)
+    {
+        s.humanizeSeed = 0;
+    }
+    else if (s.humanizeSeed == 0)
+    {
+        s.humanizeSeed = seed ? seed : 1;
+    }
+}
+} // namespace
+
+void setAllHumanize(Settings& s, const uint8_t (&own)[kRows], uint8_t percent, uint8_t seed)
+{
+    percent = clampTo(percent, 0, kMaxHumanize);
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        s.humanize[r] = own[r] < percent ? own[r] : percent; // kFollows is over every percentage
+    }
+    keepSeed(s, seed);
+}
+
+void setRowHumanize(Settings& s, uint8_t (&own)[kRows], uint8_t r, uint8_t percent, uint8_t seed)
+{
+    const uint8_t before = highestHumanize(s);
+    s.humanize[r] = clampTo(percent, 0, kMaxHumanize);
+    const uint8_t all = highestHumanize(s);
+    keepSeed(s, seed);
+    if (all != before) // All's percentage is another: every row's own is what it has now
+    {
+        takeOwnHumanize(s, own);
+        return;
+    }
+    own[r] = s.humanize[r] < all ? s.humanize[r] : kFollows;
+}
+
 // ---- the kit -----------------------------------------------------------------------------------
 
 uint8_t defaultSound(uint8_t name, uint8_t kind, uint8_t r, uint8_t slices)
@@ -573,6 +633,38 @@ Written written(const Settings& s, uint8_t r, uint16_t k, const Instrument* inst
 }
 } // namespace
 
+namespace
+{
+constexpr uint64_t bitsOf(const uint8_t* fx, size_t count)
+{
+    uint64_t bits = 0;
+    for (size_t i = 0; i < count; i++)
+    {
+        bits |= 1ull << fx[i];
+    }
+    return bits;
+}
+constexpr uint64_t kHolds = bitsOf(kHoldingFx, sizeof(kHoldingFx));
+constexpr uint64_t kHoldsOnSynth = kHolds | bitsOf(kHoldingSynthFx, sizeof(kHoldingSynthFx));
+
+bool held(const Written& w, const Instrument& in)
+{
+    const uint64_t holds = in.sample || in.kind == kindMidi ? kHolds : kHoldsOnSynth;
+    return (w.fx[0] < 64 && (holds >> w.fx[0] & 1)) || (w.fx[2] < 64 && (holds >> w.fx[2] & 1));
+}
+
+// Row r's move at the beat's step k, in microsteps from -reach to +reach, each as likely
+int moveOf(uint8_t seed, uint8_t r, uint16_t k, uint8_t percent)
+{
+    uint32_t x = static_cast<uint32_t>(seed) << 16 | static_cast<uint32_t>(r) << 8 | k;
+    x = (x ^ 0x9E3779B9u) * 0x85EBCA6Bu;
+    x = (x ^ x >> 13) * 0xC2B2AE35u;
+    x = (x ^ x >> 16) & 0xFFFF;
+    const int reach = humanizeReach(percent);
+    return static_cast<int>(x * static_cast<uint32_t>(2 * reach + 1) >> 16) - reach;
+}
+} // namespace
+
 uint8_t mutedRows(const Settings& s)
 {
     uint8_t bits = 0;
@@ -621,52 +713,85 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
             }
         }
         leftOut = 0;
+        int16_t last[kTracks]; // the last step written on each track
+        for (int16_t& step : last)
+        {
+            step = -1;
+        }
         for (uint16_t k = 0; k * num / den < longestRegion; k++)
         {
             const uint8_t step = static_cast<uint8_t>(k * num / den);
             const uint16_t frac = static_cast<uint16_t>(k * num % den);
-            const int8_t m = micromoveFor(static_cast<uint8_t>((2 * frac * kMicro + den) / (2 * den)));
-            bool used[kTracks] = {};
+            const int at = (2 * frac * kMicro + den) / (2 * den);
+            const int next = (k + 1) * num / den;
+            bool used[kTracks] = {}; // a hit of this k has the track, wherever it was written
             for (uint8_t r = 0; r < kRows; r++)
             {
                 if ((p.status[r] != statusOnTrack && p.status[r] != statusShared) || velocityAt(s, r, k) == 0)
                 {
                     continue;
                 }
-                int t = -1;
-                if (p.status[r] == statusOnTrack)
+                const Written w = written(s, r, k, instruments, middleC, -1);
+                int to = step;
+                int late = at;
+                if (s.humanize[r] != 0 && !held(w, instruments[w.instrument]))
                 {
-                    t = p.track[r];
-                }
-                else
-                {
-                    const uint8_t top = sampleRow(s.row[r], instruments) ? kSampleTracks : kTracks;
-                    for (uint8_t u = firstTrack; u < top; u++)
+                    const int lands = step * kMicro + at + moveOf(s.humanizeSeed, r, k, s.humanize[r]);
+                    to = lands >= 0 ? lands / kMicro : -1;
+                    late = lands >= 0 ? lands % kMicro : 0;
+                    if (to < 0 || (to > step && to == next) ||
+                        (late > 0 && late + instruments[w.instrument].offset >= kMicro))
                     {
-                        if (!taken[u] && !used[u] && region[u] > step)
+                        to = step;
+                        late = at;
+                    }
+                }
+                // Its row's track, or on Fewest the first that's free where it goes, else where it belongs
+                uint8_t from = firstTrack;
+                uint8_t top = sampleRow(s.row[r], instruments) ? kSampleTracks : kTracks;
+                const bool own = p.status[r] == statusOnTrack;
+                if (own)
+                {
+                    from = static_cast<uint8_t>(p.track[r]);
+                    top = static_cast<uint8_t>(from + 1);
+                }
+                int t = -1;
+                for (uint8_t u = from; to != step && t < 0 && u < top; u++)
+                {
+                    if ((own || !taken[u]) && !used[u] && last[u] < to && region[u] > (to > step ? to : step))
+                    {
+                        t = u;
+                    }
+                }
+                if (t < 0)
+                {
+                    if (to != step)
+                    {
+                        to = step;
+                        late = at;
+                    }
+                    for (uint8_t u = from; t < 0 && u < top; u++)
+                    {
+                        if ((own || !taken[u]) && !used[u] && region[u] > step)
                         {
                             t = u;
-                            break;
                         }
                     }
                 }
                 const bool quiet = silent >> r & 1;
-                if (t < 0 || used[t])
+                if (t < 0)
                 {
-                    leftOut = static_cast<uint16_t>(leftOut + (quiet ? 0 : 1));
-                    continue;
-                }
-                if (region[t] <= step)
-                {
+                    leftOut = static_cast<uint16_t>(leftOut + (!quiet && (!own || used[from]) ? 1 : 0));
                     continue;
                 }
                 used[t] = true;
+                last[t] = static_cast<int16_t>(to);
                 tracks = static_cast<uint16_t>(tracks | 1u << t);
                 if (pass == 1 && write && (!quiet || noteOffs))
                 {
-                    const Written w = quiet ? Written{ kNoteOff, -1, -1, m, {} }
-                                            : written(s, r, k, instruments, middleC, m);
-                    write(ctx, static_cast<uint8_t>(t), step, w);
+                    Written out = quiet ? Written{ kNoteOff, -1, -1, -1, {} } : w;
+                    out.micromove = micromoveFor(static_cast<uint8_t>(late));
+                    write(ctx, static_cast<uint8_t>(t), static_cast<uint8_t>(to), out);
                 }
             }
         }
@@ -726,6 +851,11 @@ void clamp(Settings& s)
     s.sampleAccent = s.sampleAccent < kSampleAccents ? s.sampleAccent : kSampleAccentDefault;
     s.beatName[kNameSize - 1] = 0;
     s.kitName[kNameSize - 1] = 0;
+    for (uint8_t& percent : s.humanize)
+    {
+        percent = percent <= kMaxHumanize ? percent : kMaxHumanize;
+    }
+    keepSeed(s, s.humanizeSeed);
     for (uint8_t r = 0; r < kRows; r++)
     {
         Row& row = s.row[r];
@@ -986,6 +1116,30 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
     return true;
 }
 
+bool decodeHumanize(const uint8_t* data, size_t length, Settings& s)
+{
+    if (length != kHumanizeSize)
+    {
+        return false;
+    }
+    uint8_t any = 0;
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        if (data[r] > kMaxHumanize)
+        {
+            return false;
+        }
+        any = static_cast<uint8_t>(any | data[r]);
+    }
+    if (any == 0 || data[kRows] == 0) // never written
+    {
+        return false;
+    }
+    memcpy(s.humanize, data, kRows);
+    s.humanizeSeed = data[kRows];
+    return true;
+}
+
 size_t encodeKit(const Settings& s, uint8_t* out)
 {
     memcpy(out, kKitMagic, 4);
@@ -1166,10 +1320,19 @@ void load(const Store& store)
     {
         setDefaults(projectSettings);
     }
+    memset(projectSettings.humanize, 0, kRows); // decode() leaves them: they're another record's
+    projectSettings.humanizeSeed = 0;
+    data = store.find(kHumanizeRecord, &version, &length);
+    if (data != nullptr && version == kHumanizeVersion)
+    {
+        decodeHumanize(data, length, projectSettings);
+    }
     sampleAccentMenu = projectSettings.sampleAccent;
 }
 
-bool storeIfEdited(Store& store)
+namespace
+{
+bool storeKitAndBeat(Store& store)
 {
     const size_t n = encode(projectSettings, scratch);
     uint16_t length = 0;
@@ -1220,6 +1383,37 @@ bool storeIfEdited(Store& store)
         }
     }
     return store.put(kRecord, kRecordVersion, scratch, static_cast<uint16_t>(n));
+}
+
+// Its record is there only while a row is over 0 %. One this build can't read stays until the project uses Humanize
+bool storeHumanize(Store& store)
+{
+    const Settings& s = projectSettings;
+    uint8_t now[kHumanizeSize];
+    memcpy(now, s.humanize, kRows);
+    now[kRows] = s.humanizeSeed;
+    uint16_t length = 0;
+    uint8_t version = 0;
+    const uint8_t* was = store.find(kHumanizeRecord, &version, &length);
+    const bool ours = was != nullptr && version == kHumanizeVersion && length == kHumanizeSize;
+    if (highestHumanize(s) == 0)
+    {
+        if (!ours)
+        {
+            return false;
+        }
+        store.remove(kHumanizeRecord);
+        return true;
+    }
+    return !(ours && memcmp(was, now, kHumanizeSize) == 0) &&
+           store.put(kHumanizeRecord, kHumanizeVersion, now, kHumanizeSize);
+}
+} // namespace
+
+bool storeIfEdited(Store& store)
+{
+    const bool kitOrBeat = storeKitAndBeat(store);
+    return storeHumanize(store) || kitOrBeat;
 }
 
 } // namespace trtot
