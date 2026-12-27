@@ -183,16 +183,17 @@ beat's length, the line at the top right, and Row and Length.*
 - **Shift + Length** is **Duplicate**.
 - **Left** and **Right** go 16 steps at a time.
 - Velocity, Fx 1, Fx 2, **Note**, **Delete** and Solo do nothing on All: they're for one row.
+- **Shift + Velocity** is **Humanize** for every row ([below](#humanize-looser-timing)).
 
 ### Solo and Mute
 
 Hold **Shift** on the Steps page with the cursor on a row: the first two buttons turn into **Solo** and **Mute**, for the row the
-cursor is on.
+cursor is on. The third is [**Humanize**](#humanize-looser-timing).
 
-![The Steps page with Shift held: the buttons read Solo, Off and Mute, On; row CP is muted](img/trtot-mute.svg)
+![The Steps page with Shift held: the buttons read Solo, Off, Mute, On and Humanize, 0 %; row CP is muted](img/trtot-mute.svg)
 
 *Shift held, with the cursor on CP, which is muted: its name and hits are gray, with **Mute** in red under the name.
-Marked: the two buttons, the line that explains them and the muted row's name.*
+Marked: the three buttons, the line that explains them and the muted row's name.*
 
 - **Shift + Solo** plays this row alone. Solo more rows to hear them together. Press it again to turn it off.
   Solo is only for listening: **Fill** still writes every row, and Solo is off the next time you open TR T0T.
@@ -205,6 +206,62 @@ Marked: the two buttons, the line that explains them and the muted row's name.*
 
 *SN soloed. The other rows' hits are gray: they don't play. The yellow line at the top stays on every page
 while a row is soloed. Marked: that line and the soloed row's name.*
+
+### Humanize: looser timing
+
+Humanize moves a row's hits a little off their steps, some early and some late, as a drummer would. Each row has its own
+amount: keep the kick at 0 % and loosen only the hats, for example.
+
+1. On the Steps page, go to a row with **Up** or **Down**.
+2. Press **Shift + Velocity**. The button now reads **Humanize**, and stays so after you let go of Shift.
+3. Turn the jog wheel to set the percentage, 0 to 100 %. The pads work too: the first is 0, the last 100.
+4. **Up** and **Down** go to the next row, still on Humanize.
+5. Press **Velocity** to go back to the velocity. Another column's button or another page does the same.
+
+![The Steps page on Humanize: 20 % for SN, 10 % beside CP, 20 % beside RS](img/trtot-humanize.svg)
+
+*After **Shift + Velocity**, with SN at 20 %. Each row's percentage is beside its name; KD has none, so it's at 0 %.
+Marked: the button, the percentages and the line at the top right.*
+
+**What the percentage means:** how far a hit may land from its step, as a share of a step of the pattern. A hit lands
+anywhere up to that, early as likely as late. At 120 BPM, 10 % is up to 13 milliseconds either way and 20 % up to 26.
+Velocity doesn't change.
+
+**All rows at once:** go up to **All** first, then **Shift + Velocity**. It shows the highest row's percentage. The rows
+at that percentage follow it as you turn. A row you set lower keeps its own, and no row goes over it.
+
+![The Steps page on All with Humanize 20 %; CP keeps 10 %](img/trtot-humanize-all.svg)
+
+*On **All**: 20 %, the highest row's. Turned up to 30 here, SN and RS go to 30, CP stays at 10 and KD at 0. Marked: the
+button, All's box, the percentages and the line at the top right.*
+
+**What Fill writes:** a late hit gets a **Micro-move** (the pattern's `m` column) on its own step. An early hit is on
+the step before, with a high `m`, so it plays just before its own step. No FX slot is used.
+
+![The pattern after Fill with KD at 0 % and SN, CH and OH at 20 %](img/trtot-humanize-after.svg)
+
+*After **Fill**, with KD at 0 % and the other rows at 20 %. The snare of step 13 is on step 12 with `m` 89: a little early.
+Marked: the hits that moved.*
+
+**Some hits stay on their step:**
+
+- The first step of the fill can't go early, and nothing goes past the end.
+- A hit doesn't go early when the row has a hit on the step before, unless that one went early too. So a row with a hit
+  on every step is mostly late.
+- A hit with an FX that works from the start of its step: Micro-move, Off, Roll, the CC FX, Tempo, Swing, Break pattern
+  and Micro-tune, and on a synth also Panning, Delay Send and Reverb Send. Hits with other FX, Chance or Gate Length for
+  example, move and take their FX with them.
+- On a MIDI instrument with an **Offset**, a hit stays if the two together would pass the end of its step.
+
+**Good to know:**
+
+- The timings stay the same while you edit, and Fill writes what you heard. For other timings, turn every row to 0 %
+  (on All, the first pad) and up again.
+- Each repeat of the beat gets its own timings.
+- With Layout on **Fewest**, a fill can need a track or two more, so that a hit moved early isn't cut by the hat after it.
+- The percentages are saved with the project, not in a kit or a beat in the Library; loading one leaves them as they are.
+  MT+ firmware from before TR T0T 1.1 opens the project with its kit and beat, and plays the hits on their steps.
+- This isn't the [Humanize](humanize.md) mod, and works with it off. That one changes notes already in the pattern, once.
 
 ## Kit: which sound each row plays
 
