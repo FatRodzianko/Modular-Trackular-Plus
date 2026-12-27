@@ -48,9 +48,14 @@ dates: FX Interpolation. The plan is in [`docs/mt/CE_PORT_PLAN.md`](docs/mt/CE_P
 - **Project Templates** and **PNEM QoL** are the exceptions: one switch for the whole unit, in
   Config → Mods. They have no line in Project Settings → Mods. PNEM QoL's Transpose is the one
   setting saved with each project, in Project Settings → PNEM QoL.
-- With a mod Off, its code doesn't run and that part of the firmware is CE's. One thing
-  differs in every MT+ build, whichever mods are on: the mods get 1 MiB of sample memory,
-  so the longest stereo recording is about 5:14 instead of 5:20.
+- With a mod Off, its code doesn't run and that part of the firmware is CE's. Three things
+  differ in every MT+ build, whichever mods are on:
+  - The mods get 1 MiB of sample memory, so the longest stereo recording is about 5:14 instead
+    of 5:20.
+  - The audio output restarts by itself if it fails to start at power-on.
+  - Delayed notes (`m`, the Micro-move FX or a MIDI instrument's Offset) keep their Gate Length,
+    and one that comes in the next step no longer silences that step's note. In CE a delayed
+    note ignores its Gate Length, so a song that has both on a note plays it shorter here.
 - A project that used these mods on 1.2.0 brings its Humanize, Global Swing, Master FX, Color
   Song and track length settings with it the first time it opens.
 
