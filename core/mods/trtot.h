@@ -31,6 +31,10 @@ namespace trtot
 
 constexpr uint8_t kRecord = static_cast<uint8_t>(Mod::trtot) + 1;
 constexpr uint8_t kRecordVersion = 1;
+// Humanize's own record, so firmware from before it still reads the one above and keeps this one (modsStore.h).
+// 0-20 are the switches' and the mods', 240 the importers'.
+constexpr uint8_t kHumanizeRecord = 241;
+constexpr uint8_t kHumanizeVersion = 1;
 
 constexpr uint8_t kRows = 8;
 constexpr uint8_t kMaxLength = 128;      // a row's steps: CE's longest pattern
@@ -101,7 +105,14 @@ struct Instrument
     uint8_t slices; // kindBeatSlice, kindSlice: how many
     bool sample;    // tracks 1-8 only
     uint8_t volume; // a sample's Volume (CE's strInstrument::volume: 0-100, 50 = 0 dB, 0.48 dB a step)
+    uint8_t offset; // the microsteps a MIDI instrument's Offset starts its notes late (midiOffset)
 };
+
+// CE's Offset (0-100) in microsteps, as Sequencer::play_microStep maps it
+constexpr uint8_t midiOffset(uint8_t offset)
+{
+    return static_cast<uint8_t>(offset == 0 ? 0 : 1 + (offset + 1) * 45 / 100);
+}
 
 // The V a hit below velocity 100 writes (100 writes none). A sample's V is in its Volume's steps, so each
 // velocity point below 100 is half a step (0.24 dB) under the sample's own Volume, never under 1 (-24 dB);
@@ -150,6 +161,8 @@ struct Settings
     uint8_t step[kRows][kMaxLength];
     uint8_t accent[kRows][kMaxLength / 8]; // a bit a step
     uint8_t fx[kRows][kMaxLength][4];      // FX 1 type and value, FX 2 type and value (CE's numbers)
+    uint8_t humanize[kRows]; // 0-100 % of a pattern step: how far the row's hits may land from their place
+    uint8_t humanizeSeed;    // which moves; 0 with every row at 0 %
 };
 
 void setDefaults(Settings& s);
@@ -192,6 +205,28 @@ void setRowLength(Settings& s, uint8_t (&own)[kRows], uint8_t r, uint8_t length)
 // nothing changes, past half of kMaxLength.
 bool canDuplicate(const Settings& s);
 bool duplicateBeat(Settings& s, uint8_t (&own)[kRows]);
+
+// ---- Humanize (the plan's 4.9) ------------------------------------------------------------------
+
+// Each hit lands up to its row's percentage of a pattern step early or late, by a hash of the seed, the row and the
+// beat's step. An early one is written in the step before, with a high m. Not part of the beat or the kit.
+constexpr uint8_t kMaxHumanize = 100;
+// CE takes these at the start of their step, not with a delayed note (Sequencer::play_microStep), so a hit with one
+// stays at its place: Off, Micro-move, Roll, CC A-E, Break pattern, Tempo, Swing, Micro-tune and CC F; on a synth
+// Delay Send, Panning and Reverb Send too (audioEngine::isSynthFx). Checked against CE's numbers in trtotCe.cpp
+constexpr uint8_t kHoldingFx[13] = { 1, 2, 3, 8, 9, 10, 11, 12, 13, 15, 17, 34, 37 };
+constexpr uint8_t kHoldingSynthFx[3] = { 30, 31, 32 };
+constexpr uint8_t humanizeReach(uint8_t percent) // in microsteps: 47 at 100 %, at least 1 over 0 %
+{
+    return static_cast<uint8_t>((percent * 47 + 99) / 100);
+}
+uint8_t highestHumanize(const Settings& s); // All's: 0 when no row is humanized
+// Set by All as Length is (setBeatLength): the rows at the highest percentage follow it, a lower one keeps its own,
+// and none is over it. `own` is what each row keeps, or kFollows. `seed` (not 0) is taken when a row first goes over 0 %.
+constexpr uint8_t kFollows = 255;
+void takeOwnHumanize(const Settings& s, uint8_t (&own)[kRows]);
+void setAllHumanize(Settings& s, const uint8_t (&own)[kRows], uint8_t percent, uint8_t seed);
+void setRowHumanize(Settings& s, uint8_t (&own)[kRows], uint8_t r, uint8_t percent, uint8_t seed);
 
 // ---- the kit -----------------------------------------------------------------------------------
 
@@ -254,6 +289,10 @@ int8_t micromoveFor(uint8_t want);
 // the hits left out (no track at their step) in leftOut. Either callback may be null. silent: rows (bit r)
 // that keep their tracks but write no hit; with noteOffs each of their hits is a note-off instead, as CE's Roll
 // goes on until its track's next note or note-off.
+//
+// A humanized hit stays at its place when its step or the one it would go to has a hit on its track, when it would leave
+// the region or, late, reach the beat's next step, and when one of its FX or its MIDI instrument's Offset wouldn't go
+// with it. On Fewest it keeps its own step on its track too: the next row's hit there would cut it.
 using ClearTrack = void (*)(void* ctx, uint8_t track);
 using WriteStep = void (*)(void* ctx, uint8_t track, uint8_t step, const Written& w);
 uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC, uint8_t firstTrack,
@@ -278,6 +317,10 @@ constexpr size_t kRecordMax = kRecordHead + kRows * kMaxLength + 2 * kRows * (kM
                               kRows * kMaxLength * 4;
 size_t encode(const Settings& s, uint8_t* out);                // out: kRecordMax bytes; returns how many
 bool decode(const uint8_t* data, size_t length, Settings& s); // s unchanged when false
+
+// Humanize's: the 8 percentages and the seed. Written only while a row is over 0 %
+constexpr size_t kHumanizeSize = kRows + 1;
+bool decodeHumanize(const uint8_t* data, size_t length, Settings& s); // s unchanged when false
 
 // A kit: magic TTK1, version, spare, the 8 rows (name, instrument, sound, track, length, accent instrument,
 // accent sound). A beat: magic TTB1, version, spare, Speed, the 8 rows' names, lengths and velocities, then

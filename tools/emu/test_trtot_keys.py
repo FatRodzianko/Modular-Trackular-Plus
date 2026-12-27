@@ -40,8 +40,9 @@ DOWN, INSERT = ak.DOWN, ak.INSERT
 TRTOT_BUTTON = 2                         # its button on page 3 in "TT1 PERC", the only mod button on
 PLACES = TITLES + ("the name keyboard", "the delete question", "Kit, the instrument list held",
                    "Kit, the sound list held", "Steps, the Fx list held", "Kit, the accent sound", "Kit, the Row list held",
-                   "Steps, a row soloed and muted", "Steps, on All", "Beat, on Length")
-PLACE_PAGE = (BEAT, STEPS, KIT, LIBRARY, LIBRARY, LIBRARY, KIT, KIT, STEPS, KIT, KIT, STEPS, STEPS, BEAT)
+                   "Steps, a row soloed and muted", "Steps, on All", "Beat, on Length",
+          "Steps, on Humanize", "Steps, on All and Humanize")
+PLACE_PAGE = (BEAT, STEPS, KIT, LIBRARY, LIBRARY, LIBRARY, KIT, KIT, STEPS, KIT, KIT, STEPS, STEPS, BEAT, STEPS, STEPS)
 HELD_BY = {6: INSTRUMENT, 7: BUTTON[3], 8: FX1, 10: BUTTON[0]}
 DIALOG_NAME, DIALOG_DELETE = 1, 3        # trtotCe.cpp's Dialog
 
@@ -163,6 +164,13 @@ def enter(k: Keys, place: int) -> None:
         u.select(3)
         u.jog(16)
         check(u.var("column") == 3 and "17-32" in u.r.shoot().strings(), "Length is 32")
+    elif place in (14, 15):
+        if place == 15:
+            u.press(UP)
+        k.tap(BUTTON[2], True)
+        u.jog(20)
+        check("Humanize" in labels(u.r.shoot()) and u.var("humanizeOn") == 1 and u.var("allRows") == place - 14,
+              "the column is Humanize, at 20 %")
 
 
 class Case:

@@ -32,7 +32,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
 import make_trtot_test_projects as projects  # noqa: E402
-from test_trtot_screen import (BUTTON, REC, S_ACCENT, S_FX, S_NAMES, S_ROWS, S_SAMPLE_ACCENT, S_SIZE, S_STEP, ROW_SIZE,  # noqa: E402
+from test_trtot_screen import (BUTTON, REC, S_ACCENT, S_FX, S_NAMES, S_ROWS, S_HUMANIZE, S_SAMPLE_ACCENT, S_SIZE, S_STEP, ROW_SIZE,  # noqa: E402
                                TrUi)
 import trtot_model as model  # noqa: E402
 
@@ -50,6 +50,7 @@ MIDI1, SYNTH1 = 48, 64                  # CE's instrument numbers, 0-based
 SLICED, SLICE_MODE = 11, 12             # instrument 12 (Beat Slice in TT2), instrument 13 (put in Slice mode)
 FX_ROLL, FX_CHANCE, FX_VOLUME = 11, 16, 18
 KIND_NAMES = ("Note", "Perc", "Midi", "Beat Slice", "Slice")
+INSTRUMENT_INFO = 5                     # trtot.h's Instrument: kind, slices, sample, Volume, Offset
 RECORD = 20                             # TR T0T's mods.bin record (Mod::trtot + 1)
 NEWER = 200                             # a record no mod of this build owns
 MODS_BIN_MAX = 16384                    # kProjectBufferSize
@@ -134,7 +135,7 @@ class Run:
     def settings(self) -> int:
         return self.u.settings()
 
-    def put(self, rows: list[model.Row], speed: int, layout: int) -> None:
+    def put(self, rows: list[model.Row], speed: int, layout: int, seed: int = 0) -> None:
         s, m = self.settings(), self.m
         m.write(s, bytes([0, speed, layout, 0]))                     # Custom beat
         for r, row in enumerate(rows):
@@ -147,16 +148,22 @@ class Run:
                     bits[i // 8] |= 1 << (i % 8)
             m.write(s + S_ACCENT + r * 16, bytes(bits))
             m.write(s + S_FX + r * 512, b"".join(bytes(f) for f in row.fx))
+        m.write(s + S_HUMANIZE, bytes([row.humanize for row in rows] + [seed]))
 
     def kinds(self) -> list[tuple[int, int, int]]:
         """(kind, slices, sample) of each instrument, as TR T0T read them at open"""
         a = self.u.sym("trtot12_GLOBAL__N_111instrumentsE")
-        return [tuple(self.m.read(a + 4 * i, 3)) for i in range(67)]
+        return [tuple(self.m.read(a + INSTRUMENT_INFO * i, 3)) for i in range(67)]
 
     def volumes(self) -> list[int]:
         """Each instrument's Volume as TR T0T read it at open (0 for synths and MIDI)"""
         a = self.u.sym("trtot12_GLOBAL__N_111instrumentsE")
-        return [self.m.r8(a + 4 * i + 3) for i in range(67)]
+        return [self.m.r8(a + INSTRUMENT_INFO * i + 3) for i in range(67)]
+
+    def offsets(self) -> list[int]:
+        """Each instrument's MIDI Offset in microsteps, as TR T0T read it at open (0 but for MIDI)"""
+        a = self.u.sym("trtot12_GLOBAL__N_111instrumentsE")
+        return [self.m.r8(a + INSTRUMENT_INFO * i + 4) for i in range(67)]
 
     def is_open(self) -> bool:
         return self.u.var("opened") == 1
@@ -184,8 +191,8 @@ class Run:
 
 def instruments_of(run: Run) -> list[model.Instrument]:
     """The model's view of CE's instruments, from what the firmware read at open"""
-    return [model.Instrument(kind=k, slices=n, sample=bool(s), volume=v)
-            for (k, n, s), v in zip(run.kinds(), run.volumes())]
+    return [model.Instrument(kind=k, slices=n, sample=bool(s), volume=v, offset=o)
+            for (k, n, s), v, o in zip(run.kinds(), run.volumes(), run.offsets())]
 
 
 def kit() -> list[model.Row]:
@@ -215,8 +222,8 @@ def kit() -> list[model.Row]:
 
 
 def compare(run: Run, before: bytes, rows, inst, speed, layout, t0, region, first_step, middle_c, name,
-            sample_accent=model.SAMPLE_ACCENT) -> None:
-    status, track, left_out, out = model.fill(rows, inst, speed, layout, t0, region, middle_c, sample_accent)
+            sample_accent=model.SAMPLE_ACCENT, seed=0) -> dict:
+    status, track, left_out, out = model.fill(rows, inst, speed, layout, t0, region, middle_c, sample_accent, seed)
     now = run.raw()
     bad = []
     for t in range(16):
@@ -238,6 +245,7 @@ def compare(run: Run, before: bytes, rows, inst, speed, layout, t0, region, firs
     written = sorted(t + 1 for t in out)
     check(not bad, f"{name}: the pattern is the model's (tracks {written}, {left_out} hits left out)",
           "; ".join(bad[:4]) + (f"; {len(bad)} in all" if bad else ""))
+    return out
 
 
 def test_samples(axf: Path, folder: Path) -> None:

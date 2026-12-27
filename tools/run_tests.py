@@ -282,9 +282,14 @@ def jobs_for(args, projects):
         # the beat in the pattern against the model on every kind of instrument, what CE then plays, and
         # mods.bin through Save, Save As, Save as Template and at 16,384 bytes
         jobs.append(Job("trtot", e / "test_trtot.py", mods, args.project, inputs=[mods, Path(args.project)]))
+        # Humanize: the pattern against the model, what plays and when, the page, the fullest page's bytes, the card's
+        # themes, its record. An image from before Humanize is a run by hand (--older)
+        for part in ("pattern", "play0", "play60", "play100", "swing", "screen", "fullest,themes", "saved"):
+            jobs.append(Job(f"trtot humanize {part}", e / "test_trtot_humanize.py", mods, args.project, "--parts", part,
+                            inputs=[mods, Path(args.project)]))
         # every button and three pads on each of TR T0T's pages and states, tapped, held and with Shift, stopped
         # and playing: it shares CE's hooks with Arp Fill
-        for places in ("0,1,2", "3,4,5", "6,7", "8,9", "10,11", "12,13"):
+        for places in ("0,1,2", "3,4,5", "6,7", "8,9", "10,11", "12,13", "14", "15"):
             jobs.append(Job(f"trtot keys {places}", e / "test_trtot_keys.py", mods, args.project, "--places", places,
                             inputs=[mods, Path(args.project)]))
         # MIDI, pattern switches, saves, a file error, the card, USB storage and the power button with it open

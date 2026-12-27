@@ -87,6 +87,7 @@ enum Item : uint8_t
     itRow, // the Steps page's
     itLength,
     itVelocity,
+    itHumanize, // in Velocity's place, with Shift or after Shift + Velocity (itemAt)
     itFx1,
     itFx2,
     itKitRow, // the Kit page's: All, 1-8
@@ -131,6 +132,7 @@ uint8_t column = 0;          // the one with the red frame: always a setting
 uint8_t pickedColumn = 0;    // the one the user picked, kept past a page where it's a button
 uint8_t rowAt = 0;           // the Steps page's cursor: row and step
 uint8_t stepAt = 0;
+bool humanizeOn = false;     // the Steps page's third column is Humanize, though Shift isn't held
 bool allRows = false;        // the cursor on All, above row 1 (rowAt is 0 then): Length is the whole beat's
 uint8_t previewPage = 0;     // the Beat page's preview: its 16 steps
 uint8_t ownLengths[kRows];   // each row's own Length while TR T0T is open (setBeatLength)
@@ -163,6 +165,7 @@ uint16_t writtenTracks = 0;  // the tracks the preview has written (bit t)
 uint16_t leftOutHits = 0;    // Fewest: hits with no track at their step
 hControl viewControl = -1;
 
+MT_SDRAM(uint8_t) ownHumanize[kRows];           // each row's own percentage while TR T0T is open (setAllHumanize)
 MT_SDRAM(uint8_t) region[kTracks];              // each track's steps from regionFirst, 0 none
 MT_SDRAM(uint8_t) hitBits[kTracks][kMaxLength / 8]; // the steps the last write() put a hit on
 MT_SDRAM(Instrument) instruments[kInstruments];   // how each of CE's instruments plays, at open
@@ -176,6 +179,7 @@ constexpr uint8_t kFx1Key = 9;
 constexpr uint8_t kFx2Key = 10;
 constexpr uint8_t kRowColumn = 0; // the Steps page's: Solo with Shift
 constexpr uint8_t kLengthColumn = 1; // and Mute; Duplicate on All
+constexpr uint8_t kVelocityColumn = 2; // Humanize with Shift
 constexpr uint8_t kBeatLengthColumn = 3; // the Beat page's: Duplicate with Shift
 constexpr uint8_t kFx1Column = 3;
 constexpr uint8_t kFx2Column = 4;
@@ -348,8 +352,22 @@ void keepCursorShown()
     }
 }
 
+// What column c is now: the page's, or Humanize in Velocity's place
+Item itemAt(uint8_t c)
+{
+    const Item item = c < kColumns ? kItems[page][c] : itNone;
+    return item == itVelocity && (humanizeOn || shiftShown) ? itHumanize : item;
+}
+
+// The percentage the Humanize column shows and sets: the row's, or on All the highest
+uint8_t shownHumanize()
+{
+    return allRows ? highestHumanize(s()) : s().humanize[rowAt];
+}
+
 void pickColumn(uint8_t c)
 {
+    humanizeOn = false;
     column = c;
     pickedColumn = c;
 }
@@ -378,6 +396,7 @@ void readInstruments()
         in.slices = 0;
         in.sample = isSampleInstrument(i);
         in.volume = 0;
+        in.offset = midiOffset(sequencer.getInstrumentMidiOffset(i)); // 0 but for MIDI
         if (in.sample)
         {
             const strInstrument& ce = mtProject.instrument[i];
@@ -1022,6 +1041,10 @@ void describe(Item item, uint8_t c, Column& col)
             }
             break;
         }
+        case itHumanize:
+            col.title = "Humanize";
+            snprintf(text, size, "%d %%", shownHumanize());
+            break;
         case itFx1:
         case itFx2:
         {
@@ -1196,6 +1219,22 @@ bool change(Item item, int16_t delta)
     {
         return false;
     }
+    if (item == itHumanize) // neither the beat's nor the kit's: both keep their names
+    {
+        uint8_t was[kRows];
+        memcpy(was, st.humanize, kRows);
+        const uint8_t to = static_cast<uint8_t>(clampTo(shownHumanize() + delta, 0, kMaxHumanize));
+        const uint8_t seed = static_cast<uint8_t>(utilMathRandom::random(1, 256));
+        if (allRows)
+        {
+            setAllHumanize(st, ownHumanize, to, seed);
+        }
+        else
+        {
+            setRowHumanize(st, ownHumanize, rowAt, to, seed);
+        }
+        return memcmp(was, st.humanize, kRows) != 0;
+    }
     Before before;
     takeBefore(before);
     Row& kit = st.row[kitRow()];
@@ -1360,7 +1399,7 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
     {
         return false;
     }
-    const Item item = kItems[page][c];
+    const Item item = itemAt(c);
     int at = 0;
     int to = padIndex;
     int count = 0;
@@ -1395,6 +1434,11 @@ bool changeByPad(uint8_t c, uint8_t padIndex)
             s().beat = 0; // Custom
             return true;
         }
+        case itHumanize: // as Velocity's pads
+            at = shownHumanize();
+            to = (padIndex * kMaxHumanize + (kPads - 1) / 2) / (kPads - 1);
+            count = kMaxHumanize + 1;
+            break;
         case itFx1:
         case itFx2:
         {
@@ -1462,6 +1506,7 @@ bool atLast(Item item, uint8_t c)
         case itPreview: return previewPage + 1 >= stepPages();
         case itLength:
         case itBeatLength: return (wholeBeat(item) ? longest(s()) : s().row[rowAt].length) >= kMaxLength;
+        case itHumanize: return shownHumanize() >= kMaxHumanize;
         case itVelocity: return velocityValue(s(), rowAt, rowStep()) >= kAccentVelocity;
         case itFx1:
         case itFx2:
@@ -2006,6 +2051,11 @@ class cTrTotView : public cDisplayControl
             const uint8_t r = static_cast<uint8_t>(firstRow + k);
             const int16_t y = static_cast<int16_t>(kLaneY + k * kLaneH);
             const bool solo = soloRows >> r & 1;
+            if (st.humanize[r] != 0)
+            {
+                snprintf(t, sizeof(t), "%d %%", st.humanize[r]);
+                drawText(69, y + 16, kFont12, OPT_CENTERY | OPT_RIGHTX, t, solo ? kBlack : smallColor());
+            }
             instrumentShort(t, sizeof(t), st.row[r].instrument); // Solo or Mute in its place
             drawText(10, y + 38, kFont12, OPT_CENTERY, solo ? "Solo" : st.row[r].muted ? "Mute" : t,
                      solo ? kBlack : st.row[r].muted ? theme().red : smallColor());
@@ -2052,8 +2102,9 @@ class cTrTotView : public cDisplayControl
         }
         if (!heldOpen && !soloHint()) // the list's title is over it
         {
-            titleHint(allRows      ? "Length: the whole beat   Shift+Length: duplicate"
-                      : shiftShown ? "Solo: only to listen   Mute: left out by Fill"
+            titleHint(humanizeOn && !shiftShown ? "Humanize: how far hits land from their step, early or late"
+                      : allRows                 ? "Length: the whole beat   Shift+Length: duplicate"
+                      : shiftShown ? "Solo: only to listen   Mute: left out by Fill   Humanize: timing"
                                    : "Note, or Velocity past 100: accent   Shift+Note: mute");
         }
     }
@@ -2206,7 +2257,7 @@ void lightPads()
         return;
     }
     const Row& kit = s().row[kitRow()];
-    switch (kItems[page][column])
+    switch (itemAt(column))
     {
         case itSound:
         {
@@ -2259,6 +2310,9 @@ void lightPads()
             }
             break;
         }
+        case itHumanize:
+            lightPad((shownHumanize() * (kPads - 1) + kMaxHumanize / 2) / kMaxHumanize);
+            break;
         case itFx1:
         case itFx2:
         {
@@ -2521,6 +2575,16 @@ void buttonPressed(uint8_t button)
         return;
     }
     heldBy = kNotHeld;
+    static_assert(kItems[pageSteps][kVelocityColumn] == itVelocity, "Velocity is the Steps page's third column");
+    if (page == pageSteps && button == kVelocityColumn && editor().buttons->isButtonPressed(interfaceButtonShift))
+    {
+        const bool again = humanizeOn;
+        pickColumn(button);
+        humanizeOn = true; // until Velocity without Shift, another column or another page
+        rewritePending = (again && changeByButton(itHumanize, button)) || rewritePending;
+        redrawPending = true;
+        return;
+    }
     static_assert(kItems[pageBeat][kBeatLengthColumn] == itBeatLength, "Length is the Beat page's fourth column");
     if (((page == pageSteps && button <= kLengthColumn) || (page == pageBeat && button == kBeatLengthColumn)) &&
         editor().buttons->isButtonPressed(interfaceButtonShift))
@@ -2598,7 +2662,7 @@ void buttonPressed(uint8_t button)
         }
         else
         {
-            const bool again = column == button;
+            const bool again = column == button && !humanizeOn; // from Humanize it's only back to Velocity
             pickColumn(button);
             if (again && changeByButton(item, button))
             {
@@ -2613,6 +2677,7 @@ void buttonPressed(uint8_t button)
         const bool back = editor().buttons->isButtonPressed(interfaceButtonShift);
         page = static_cast<uint8_t>(back ? (page + kPages - 1) % kPages : (page + 1) % kPages);
         s().page = page;
+        humanizeOn = false;
         placeFrame();
         redrawPending = true;
         return;
@@ -2691,7 +2756,7 @@ void finish(bool keep, bool restartScreen)
 
 void describeColumn(uint8_t c, Column& col)
 {
-    describe(kItems[page][c], c, col);
+    describe(itemAt(c), c, col);
 }
 
 const Library library = {
@@ -2740,6 +2805,14 @@ const Popup popup = {
 using FxType = Sequencer::strFxConsts;
 static_assert(kFxNone == FxType::FX_TYPE_NONE && kFxSlice == FxType::FX_TYPE_SAMPLE_SLICE,
               "trtot.h's FX numbers are CE's");
+static_assert(kHoldingFx[0] == FxType::FX_TYPE_OFF && kHoldingFx[1] == FxType::FX_TYPE_MICROMOVE &&
+                kHoldingFx[2] == FxType::FX_TYPE_ROLL && kHoldingFx[3] == FxType::FX_TYPE_SEND_CC_A &&
+                kHoldingFx[7] == FxType::FX_TYPE_SEND_CC_E && kHoldingFx[8] == FxType::FX_TYPE_BREAK_PATTERN &&
+                kHoldingFx[9] == FxType::FX_TYPE_TEMPO && kHoldingFx[10] == FxType::FX_TYPE_SWING &&
+                kHoldingFx[11] == FxType::FX_TYPE_MICROTUNING && kHoldingFx[12] == FxType::FX_TYPE_SEND_CC_F &&
+                kHoldingSynthFx[0] == FxType::FX_TYPE_DELAY_SEND && kHoldingSynthFx[1] == FxType::FX_TYPE_PANNING &&
+                kHoldingSynthFx[2] == FxType::FX_TYPE_REVERB_SEND,
+              "trtot.h's FX that hold a humanized hit are CE's");
 static_assert(kNoteOff == Sequencer::STEP_NOTE_OFF_DEFAULT, "trtot.h's note-off is CE's");
 
 bool isOpen()
@@ -2787,6 +2860,7 @@ void open()
     previewPage = 0;
     firstRow = 0;
     takeOwnLengths(s(), ownLengths);
+    takeOwnHumanize(s(), ownHumanize);
     kitAt = 1;
     accentView = false;
     soloRows = 0;
@@ -2833,7 +2907,7 @@ void jog(int16_t value)
         return; // with Shift the label reads Solo, Mute or Duplicate: nothing unseen changes
     }
     heldWasOn = false; // turned while a button is held: its release changes nothing more
-    const Item item = kItems[page][column];
+    const Item item = itemAt(column);
     if (item == itSound && editor().buttons->isButtonPressed(interfaceButtonShift))
     {
         const Row& kit = s().row[kitRow()];

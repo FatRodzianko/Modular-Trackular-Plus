@@ -39,6 +39,8 @@ void check(bool condition, const std::string& name)
     }
 }
 
+bool sameSettings(const Settings& a, const Settings& b);
+
 // ---- the model's vectors -----------------------------------------------------------------------
 
 struct Hit
@@ -83,6 +85,7 @@ void testVectors()
         const uint8_t firstTrack = static_cast<uint8_t>(*p++);
         const uint8_t middleC = static_cast<uint8_t>(*p++);
         s.sampleAccent = static_cast<uint8_t>(*p++);
+        s.humanizeSeed = static_cast<uint8_t>(*p++);
         uint8_t region[kTracks];
         for (uint8_t& r : region)
         {
@@ -94,8 +97,8 @@ void testVectors()
             row.name = static_cast<uint8_t>(*p++);
             row.instrument = static_cast<uint8_t>(*p++);
             Instrument a = { static_cast<uint8_t>(p[0]), static_cast<uint8_t>(p[1]), p[2] != 0,
-                             static_cast<uint8_t>(p[3]) };
-            p += 4;
+                             static_cast<uint8_t>(p[3]), static_cast<uint8_t>(p[4]) };
+            p += 5;
             if (row.instrument)
             {
                 inst[row.instrument - 1] = a;
@@ -103,10 +106,11 @@ void testVectors()
             row.sound = static_cast<uint8_t>(*p++);
             row.track = static_cast<uint8_t>(*p++);
             row.length = static_cast<uint8_t>(*p++);
+            s.humanize[r] = static_cast<uint8_t>(*p++);
             row.accentInstrument = static_cast<uint8_t>(*p++);
             Instrument b = { static_cast<uint8_t>(p[0]), static_cast<uint8_t>(p[1]), p[2] != 0,
-                             static_cast<uint8_t>(p[3]) };
-            p += 4;
+                             static_cast<uint8_t>(p[3]), static_cast<uint8_t>(p[4]) };
+            p += 5;
             if (row.accentInstrument)
             {
                 inst[row.accentInstrument - 1] = b;
@@ -192,6 +196,311 @@ void testVectors()
         n++;
     }
     check(bad == 0, "the fill matches the model's " + std::to_string(n) + " vectors");
+}
+
+// ---- Humanize (the plan's 4.9) ------------------------------------------------------------------
+
+// The microstep a hit starts on, from the region's first step: as Sequencer::play_microStep maps m
+int startOf(const Hit& h)
+{
+    return h.step * 48 + (h.w.micromove < 0 ? 0 : 1 + (h.w.micromove + 1) * 47 / 100);
+}
+
+std::vector<Hit> filled(const Settings& s, const Instrument* inst, const uint8_t* region, uint16_t& leftOut)
+{
+    Sink sink;
+    fill(s, inst, 2, 0, region, clearTrack, writeStep, &sink, leftOut);
+    return sink.hits;
+}
+
+void testHumanizeFill()
+{
+    Instrument inst[kInstruments] = {};
+    inst[64] = { kindPerc, 0, false, 0, 0 };
+    uint8_t region[kTracks];
+    memset(region, 64, sizeof(region));
+    static Settings s;
+    int early = 0;
+    int onTime = 0;
+    int late = 0;
+    int most = 0;
+    bool same = true;
+    bool near = true;
+    bool inside = true;
+    bool apart = true;
+    bool all = true;
+    bool notFewer = true;
+    for (uint8_t beat = 1; beat <= kBeats; beat++)
+    {
+        for (uint8_t layout = 0; layout < kLayouts; layout++)
+        {
+            setDefaults(s);
+            loadBeat(s, beat);
+            s.layout = layout;
+            for (uint8_t r = 0; r < kRows; r++)
+            {
+                s.row[r].instrument = 65;
+                s.row[r].sound = static_cast<uint8_t>(60 + r); // a note a row, to tell them apart
+            }
+            uint16_t left0 = 0;
+            const std::vector<Hit> before = filled(s, inst, region, left0);
+            s.humanizeSeed = 77;
+            uint16_t left1 = 0;
+            const std::vector<Hit> zero = filled(s, inst, region, left1);
+            same = same && zero.size() == before.size() && left0 == left1;
+            for (size_t i = 0; same && i < zero.size(); i++)
+            {
+                same = zero[i].track == before[i].track && zero[i].step == before[i].step &&
+                       memcmp(&zero[i].w, &before[i].w, sizeof(Written)) == 0;
+            }
+            memset(s.humanize, 20, kRows);
+            const std::vector<Hit> moved = filled(s, inst, region, left1);
+            const std::vector<Hit> again = filled(s, inst, region, left1);
+            all = all && moved.size() == before.size() && left0 == left1 && again.size() == moved.size();
+            notFewer = notFewer && moved.size() >= before.size();
+            uint32_t taken[kTracks][2] = {};
+            for (size_t i = 0; all && i < moved.size(); i++) // both in the beat's order, row by row
+            {
+                const Hit& h = moved[i];
+                const int by = startOf(h) - startOf(before[i]);
+                all = h.w.note == before[i].w.note && h.w.volume == before[i].w.volume && startOf(again[i]) == startOf(h);
+                near = near && by >= -humanizeReach(20) && by <= humanizeReach(20);
+                inside = inside && startOf(h) >= 0 && h.step < 64;
+                apart = apart && !(taken[h.track][h.step / 32] >> (h.step % 32) & 1);
+                taken[h.track][h.step / 32] |= 1u << (h.step % 32);
+                most = layout == layoutFewest && h.track + 1 > most ? h.track + 1 : most;
+                if (layout == layoutOwn)
+                {
+                    (by < 0 ? early : by > 0 ? late : onTime)++;
+                }
+            }
+        }
+    }
+    check(same, "Humanize 0 %: the 34 beats fill as without it, whatever the seed");
+    check(all && notFewer, "at 20 % every hit of the 34 beats is there, in its order, and the same seed gives the same fill");
+    check(near, "  none further than 20 %: 10 microsteps");
+    check(inside, "  none before the first step or past the last");
+    check(apart, "  no two on one step of a track");
+    check(early > 0 && late > 0 && most <= 6,
+          "  early " + std::to_string(early) + ", on time " + std::to_string(onTime) + ", late " + std::to_string(late) +
+              "; Fewest needs " + std::to_string(most) + " tracks");
+
+    // where nothing holds a hit, early is as likely as late, and each distance too
+    int counts[21] = {};
+    int n = 0;
+    for (int seed = 1; seed < 256; seed++)
+    {
+        setDefaults(s);
+        s.row[0].instrument = 65;
+        s.humanize[0] = 20;
+        s.humanizeSeed = static_cast<uint8_t>(seed);
+        for (uint8_t i = 2; i < 16; i = static_cast<uint8_t>(i + 2))
+        {
+            s.step[0][i] = 100;
+        }
+        uint16_t left = 0;
+        for (const Hit& h : filled(s, inst, region, left))
+        {
+            const int by = startOf(h) - (startOf(h) + 24) / 48 * 48; // hits are 2 steps apart
+            counts[by + 10]++;
+            n++;
+        }
+    }
+    bool even = true;
+    int before = 0;
+    int after = 0;
+    for (int i = 0; i < 21; i++)
+    {
+        even = even && counts[i] > n / 21 * 8 / 10 && counts[i] < n / 21 * 12 / 10;
+        (i < 10 ? before : after) += i == 10 ? 0 : counts[i];
+    }
+    check(even && std::abs(before - after) * 100 < 3 * n,
+          "free hits: every microstep from -10 to +10 about as often, early " + std::to_string(before) + ", late " +
+              std::to_string(after));
+
+    // an FX that starts with its step holds its hit; the others move with it
+    const auto moves = [&](uint8_t instrument, uint8_t fx, uint8_t offset) {
+        inst[0] = { kindNote, 0, true, 50, 0 };
+        inst[48] = { kindMidi, 0, false, 0, offset };
+        int away = 0;
+        for (int seed = 1; seed < 60; seed++)
+        {
+            setDefaults(s);
+            s.row[0].instrument = instrument;
+            s.humanize[0] = 100;
+            s.humanizeSeed = static_cast<uint8_t>(seed);
+            s.step[0][8] = 100;
+            s.fx[0][8][seed % 2 * 2] = fx;
+            uint16_t left = 0;
+            const Hit h = filled(s, inst, region, left)[0];
+            away += startOf(h) != 8 * 48;
+        }
+        return away;
+    };
+    std::string wrong;
+    for (uint8_t fx = 0; fx < 45; fx++)
+    {
+        const bool always = fx == 1 || fx == 2 || fx == 3 || (fx >= 8 && fx <= 13) || fx == 15 || fx == 17 || fx == 34 || fx == 37;
+        const bool synth = fx >= 30 && fx <= 32;
+        for (const uint8_t instrument : { uint8_t{ 1 }, uint8_t{ 49 }, uint8_t{ 65 } })
+        {
+            const bool stays = always || (synth && instrument == 65);
+            const int away = moves(instrument, fx, 0);
+            if (stays ? away != 0 : away < 50)
+            {
+                wrong += " " + std::to_string(fx) + " on " + std::to_string(instrument);
+            }
+        }
+    }
+    check(wrong.empty(), "the FX that hold a hit, on a sample, MIDI and a synth" + wrong);
+    check(midiOffset(0) == 0 && midiOffset(1) == 1 && midiOffset(100) == 46, "CE's Offset in microsteps");
+    bool within = true;
+    for (uint8_t offset = 1; offset <= 100; offset++)
+    {
+        inst[48] = { kindMidi, 0, false, 0, midiOffset(offset) };
+        for (int seed = 1; seed < 256; seed++)
+        {
+            setDefaults(s);
+            s.row[0].instrument = 49;
+            s.humanize[0] = 60;
+            s.humanizeSeed = static_cast<uint8_t>(seed);
+            s.step[0][8] = 100;
+            uint16_t left = 0;
+            const Hit h = filled(s, inst, region, left)[0];
+            within = within && startOf(h) - h.step * 48 + midiOffset(offset) < 48;
+        }
+    }
+    check(within, "with any MIDI Offset the note still starts in the step it's written in");
+}
+
+void testHumanizeSet()
+{
+    static Settings s;
+    uint8_t own[kRows];
+    const auto is = [&](std::initializer_list<int> want) {
+        uint8_t r = 0;
+        for (const int w : want)
+        {
+            if (s.humanize[r++] != w)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    setDefaults(s);
+    takeOwnHumanize(s, own);
+    check(highestHumanize(s) == 0 && s.humanizeSeed == 0, "a new project: every row at 0 %, no seed");
+    setAllHumanize(s, own, 20, 9);
+    check(is({ 20, 20, 20, 20, 20, 20, 20, 20 }) && s.humanizeSeed == 9, "All to 20 % sets every row, and takes the seed");
+    setRowHumanize(s, own, 0, 0, 33);
+    setAllHumanize(s, own, 30, 33);
+    check(is({ 0, 30, 30, 30, 30, 30, 30, 30 }) && s.humanizeSeed == 9, "KD at 0 % stays there when All goes on to 30 %; the seed too");
+    setRowHumanize(s, own, 1, 10, 33);
+    setAllHumanize(s, own, 5, 33);
+    check(is({ 0, 5, 5, 5, 5, 5, 5, 5 }), "All down to 5 %: no row over it");
+    setAllHumanize(s, own, 40, 33);
+    check(is({ 0, 10, 40, 40, 40, 40, 40, 40 }), "and up again: SN has its 10 % back");
+    setRowHumanize(s, own, 7, 60, 33);
+    check(highestHumanize(s) == 60, "a row over the rest is All's");
+    setAllHumanize(s, own, 70, 33);
+    check(is({ 0, 10, 40, 40, 40, 40, 40, 70 }), "and the only one that follows it then");
+    setAllHumanize(s, own, 255, 33);
+    check(s.humanize[7] == 100, "100 % at most");
+    setAllHumanize(s, own, 0, 33);
+    check(highestHumanize(s) == 0 && s.humanizeSeed == 0, "all at 0 %: no seed");
+    setAllHumanize(s, own, 1, 0);
+    check(s.humanizeSeed == 1, "over 0 % again: another seed, never 0");
+    check(humanizeReach(0) == 0 && humanizeReach(1) == 1 && humanizeReach(10) == 5 && humanizeReach(20) == 10 &&
+              humanizeReach(100) == 47,
+          "the reach: 1 % is a microstep, 10 % 5, 20 % 10, 100 % 47");
+}
+
+void testHumanizeStore()
+{
+    static uint8_t image[2][16384];
+    static uint8_t with[kRecordMax];
+    static uint8_t without[kRecordMax];
+    Store store(image[0], sizeof(image[0]), "MTP1");
+    store.clear();
+    init();
+    settings().row[0].instrument = 65;
+    storeIfEdited(store);
+    const size_t plain = store.payloadSize();
+    const size_t n0 = encode(settings(), without);
+    uint8_t own[kRows];
+    takeOwnHumanize(settings(), own);
+    setAllHumanize(settings(), own, 20, 200);
+    setRowHumanize(settings(), own, 3, 100, 1);
+    const size_t n1 = encode(settings(), with);
+    check(n0 == n1 && memcmp(with, without, n0) == 0, "TR T0T's own record is the same bytes with Humanize");
+    check(storeIfEdited(store) && store.payloadSize() == plain + 13 && !storeIfEdited(store), "Humanize's is 13 bytes, written once");
+    uint8_t version = 0;
+    uint16_t length = 0;
+    const uint8_t* kept = store.find(kRecord, &version, &length);
+    check(version == 1 && length == n0 && memcmp(kept, without, n0) == 0, "and the kit and beat's stays version 1");
+    static Settings saved;
+    saved = settings();
+    init();
+    load(store);
+    check(sameSettings(settings(), saved), "both load back");
+    check(!storeIfEdited(store), "an opened project isn't an edited one");
+
+    // The file read back whole, as a power-on does
+    Store file(image[1], sizeof(image[1]), "MTP1");
+    const size_t size = store.finalize();
+    memcpy(file.image(), store.image(), size);
+    check(file.validate(size), "the file is valid");
+    load(file);
+    check(sameSettings(settings(), saved), "and loads the same");
+
+    setAllHumanize(settings(), own, 0, 1);
+    check(storeIfEdited(store) && store.find(kHumanizeRecord, nullptr, nullptr) == nullptr && store.payloadSize() == plain,
+          "every row at 0 %: its record is taken out");
+    check(!storeIfEdited(store), "once");
+
+    // Records this build can't read: 0 %, the kit and the beat as they are, and the record stays
+    const uint8_t good[kHumanizeSize] = { 10, 0, 0, 0, 0, 0, 0, 0, 5 };
+    uint8_t tooMuch[kHumanizeSize] = { 101, 0, 0, 0, 0, 0, 0, 0, 5 };
+    const struct
+    {
+        uint8_t version;
+        const uint8_t* data;
+        uint16_t length;
+        const char* what;
+    } records[] = { { 2, good, 9, "a newer version" }, { 1, good, 8, "a short one" }, { 1, tooMuch, 9, "101 %" } };
+    for (const auto& record : records)
+    {
+        store.put(kHumanizeRecord, record.version, record.data, record.length);
+        setAllHumanize(settings(), own, 50, 1);
+        load(store);
+        check(highestHumanize(settings()) == 0 && settings().humanizeSeed == 0 && settings().row[0].instrument == 65,
+              std::string(record.what) + ": 0 % on every row, the kit kept");
+    }
+    store.put(kHumanizeRecord, 2, good, 9);
+    load(store);
+    check(!storeIfEdited(store) && store.find(kHumanizeRecord, &version, nullptr) != nullptr && version == 2,
+          "a newer version's record is left alone");
+    takeOwnHumanize(settings(), own);
+    setAllHumanize(settings(), own, 10, 4);
+    storeIfEdited(store);
+    check(store.find(kHumanizeRecord, &version, nullptr) != nullptr && version == 1, "until this project sets it");
+
+    // Another project without the record: nothing of the last one's stays
+    Store empty(image[1], sizeof(image[1]), "MTP1");
+    empty.clear();
+    load(empty);
+    check(highestHumanize(settings()) == 0 && settings().humanizeSeed == 0 && !storeIfEdited(empty), "a project without it: 0 %");
+
+    // a kit or a beat loaded, a ready-made one picked: the percentages stay, and none is in the files
+    static uint8_t buffer[kRecordMax];
+    setAllHumanize(settings(), own, 30, 7);
+    const size_t kit = encodeKit(settings(), buffer);
+    check(decodeKit(buffer, kit, settings()) && highestHumanize(settings()) == 30, "a kit leaves them");
+    const size_t beat = encodeBeat(settings(), buffer);
+    check(decodeBeat(buffer, beat, settings()) && highestHumanize(settings()) == 30, "a saved beat too");
+    loadBeat(settings(), 3);
+    check(highestHumanize(settings()) == 30 && settings().humanizeSeed == 7, "and a ready-made one");
 }
 
 // ---- the grid's keys ---------------------------------------------------------------------------
@@ -338,11 +647,11 @@ void testKit()
     Instrument inst[kInstruments] = {};
     for (uint8_t i = 0; i < kInstruments; i++)
     {
-        inst[i] = i < 48 ? Instrument{ kindNote, 0, true, 50 } : i < 64 ? Instrument{ kindMidi, 0, false, 0 }
-                                                                         : Instrument{ kindPerc, 0, false, 0 };
+        inst[i] = i < 48 ? Instrument{ kindNote, 0, true, 50, 0 } : i < 64 ? Instrument{ kindMidi, 0, false, 0, 0 }
+                                                                         : Instrument{ kindPerc, 0, false, 0, 0 };
     }
-    inst[11] = { kindBeatSlice, 6, true, 50 };
-    inst[12] = { kindSlice, 4, true, 50 };
+    inst[11] = { kindBeatSlice, 6, true, 50, 0 };
+    inst[12] = { kindSlice, 4, true, 50, 0 };
     Settings s;
     setDefaults(s);
     check(s.row[0].name == nameKD && s.row[7].name == nameSH && s.row[0].instrument == 0, "the default kit");
@@ -361,7 +670,7 @@ void testKit()
     setInstrument(s, 1, 13, inst); // the same kind of instrument? no: Slice, so the defaults again
     check(s.row[1].sound == 1, "another kind: the default slice");
     s.row[1].sound = 3;
-    inst[13] = { kindSlice, 2, true, 50 };
+    inst[13] = { kindSlice, 2, true, 50, 0 };
     setInstrument(s, 1, 14, inst);
     check(s.row[1].sound == 1, "the same kind with fewer slices: its last");
     setInstrument(s, 0, 66, inst); // S2 PERC: the accent moves along
@@ -406,12 +715,12 @@ void testBeats()
 
 void testAccentVolume()
 {
-    const Instrument at0dB = { kindNote, 0, true, 50 };
-    const Instrument quiet = { kindNote, 0, true, 30 };
-    const Instrument loud = { kindNote, 0, true, 95 };
-    const Instrument silent = { kindNote, 0, true, 0 };
-    const Instrument synth = { kindPerc, 0, false, 0 };
-    const Instrument midi = { kindMidi, 0, false, 0 };
+    const Instrument at0dB = { kindNote, 0, true, 50, 0 };
+    const Instrument quiet = { kindNote, 0, true, 30, 0 };
+    const Instrument loud = { kindNote, 0, true, 95, 0 };
+    const Instrument silent = { kindNote, 0, true, 0, 0 };
+    const Instrument synth = { kindPerc, 0, false, 0, 0 };
+    const Instrument midi = { kindMidi, 0, false, 0, 0 };
     check(accentVolume(at0dB, 10) == 60, "a sample at 0 dB: V 60 by default");
     check(accentVolume(quiet, 10) == 40, "a quieter sample: 10 over its own Volume");
     check(accentVolume(loud, 10) == 100 && accentVolume(at0dB, 50) == 100, "never over 100");
@@ -648,21 +957,21 @@ void testMicromove()
 void testVolume()
 {
     // A sample's V is in its Volume's steps (50 = 0 dB, 0.48 dB a step): half a step under it a velocity point
-    const Instrument at0dB = { kindNote, 0, true, 50 };
+    const Instrument at0dB = { kindNote, 0, true, 50, 0 };
     check(stepVolume(at0dB, 70) == 35 && stepVolume(at0dB, 71) == 36 && stepVolume(at0dB, 99) == 50 &&
               stepVolume(at0dB, 1) == 1,
           "a sample at 0 dB: half the velocity (70 gives 35, -7.2 dB)");
-    const Instrument at12dB = { kindBeatSlice, 6, true, 75 };
+    const Instrument at12dB = { kindBeatSlice, 6, true, 75, 0 };
     check(stepVolume(at12dB, 70) == 60 && stepVolume(at12dB, 1) == 26,
           "a sample at +12 dB: 70 gives 7.2 dB under it (+4.8 dB)");
-    const Instrument low = { kindNote, 0, true, 10 };
-    const Instrument off = { kindNote, 0, true, 0 };
+    const Instrument low = { kindNote, 0, true, 10, 0 };
+    const Instrument off = { kindNote, 0, true, 0, 0 };
     check(stepVolume(low, 50) == 1 && stepVolume(off, 50) == 0, "never under -24 dB; a sample at -inf stays there");
-    const Instrument top = { kindSlice, 4, true, 100 };
+    const Instrument top = { kindSlice, 4, true, 100, 0 };
     check(stepVolume(top, 1) == 51, "a sample at +24 dB");
-    check(stepVolume(Instrument{ kindMidi, 0, false, 0 }, 70) == 70 &&
-              stepVolume(Instrument{ kindPerc, 0, false, 0 }, 70) == 70 &&
-              stepVolume(Instrument{ kindNote, 0, false, 0 }, 1) == 1,
+    check(stepVolume(Instrument{ kindMidi, 0, false, 0, 0 }, 70) == 70 &&
+              stepVolume(Instrument{ kindPerc, 0, false, 0, 0 }, 70) == 70 &&
+              stepVolume(Instrument{ kindNote, 0, false, 0, 0 }, 1) == 1,
           "MIDI and synths: the velocity");
 }
 
@@ -671,6 +980,9 @@ void testVolume()
 int main()
 {
     testVectors();
+    testHumanizeFill();
+    testHumanizeSet();
+    testHumanizeStore();
     testKeys();
     testBeatLength();
     testKit();
