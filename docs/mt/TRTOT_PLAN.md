@@ -708,6 +708,21 @@ The emulator tests are in `test_trtot_humanize.py`, one file with parts, not spr
 - **H2. Other timings:** every row to 0 % and up again (taken). The other way: a control for it, which needs a place
   on the page.
 
+#### Release tier and the unit's run (2026-12-27)
+
+Release tier on the clean images of `38d3d7d`'s source: 109 jobs run, 11 from the cache, 0 failed, the keys walk playing
+included. `modular` was still at `modular-1.6`.
+
+The unit gets the recorder image the tier ran, as `TrackerPlus_hum_diag.ptf`, and one project, **"TT10 Humanize"**
+(`make_trtot_test_projects.py`): the kit set on samples and PERC, House 3, every row at 0 %. Its steps: All to 20 %, KD to
+0 %, CH to 100 % and back, Fill while playing, Save, another project and back, and a pad let go over the Library's
+keyboard. They were walked first in the emulator, on that image and project: 0 failures, 43 of 72 hits moved, KD on its
+steps. All comes before a single row: after CH alone has been set, All to 0 % and up again brings back CH only, as each
+row keeps its own percentage while TR T0T is open. The user page says so now.
+
+Only the unit can show how it sounds and feels, the card's own save, the CPU with the preview playing, and the pads' real
+lights.
+
 ## 5. Settings
 
 Saved per project (9.3): Beat, Speed, Layout, the page last used, the kit (8 rows), and the beat (8 rows of

@@ -23,8 +23,11 @@ From a project (read only) whose instruments 1-8 are one-shot samples, writes in
 - "TT9 Length": TT7 with Arp Fill on too, for the whole beat's Length, Show and Duplicate (4.13), the card's themes,
   and the pads heard in both mods after Arp Fill 1.3 came in.
 - "FP1 Fills": TT9 under a new name, for the short check of both mods on the shared module (section 18).
+- "TT10 Humanize": Humanize by ear (4.9). The kit is set: the source's samples 1, 2, 7 and 6 (a kick, a snare, a clap and a
+  rimshot in the user's project) and PERC, the hats on S1 and S2 so the closed one doesn't cut the open one. The beat is
+  House 3, every row at 0 %.
 
-TR T0T On in each project's mods.bin, with no TR T0T record, so its settings are the defaults. The other
+TR T0T On in each project's mods.bin, with no TR T0T record but in TT10, so its settings are the defaults. The other
 mods' switches are Off unless named. Pads, Scale and Root at CE's defaults; each part's macros its engine's
 Init patch's. Side files (*.bin) and Workspace patches (*.patch) of the source are removed.
 """
@@ -36,6 +39,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs"))
 import make_arpfill_test_projects as af  # noqa: E402
 import make_masterfx_test_project as mfx  # noqa: E402
 import make_slicethru_test_projects as sl  # noqa: E402
@@ -119,6 +123,28 @@ def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slic
     return folder
 
 
+def humanize_kit() -> bytes:
+    """TR T0T's record (trtot.cpp's encode): TT10's kit, and House 3 as loadBeat() copies it"""
+    from trtot_beats import P as READY
+    rows = (("KD", 1, 60, 0), ("SN", 2, 60, 0), ("CP", 7, 60, 0), ("RS", 6, 60, 0),      # name, instrument, sound, accent
+            ("CH", 65, 64, 65), ("OH", 66, 66, 67), ("RD", 67, 69, 0), ("SH", 67, 70, 0))
+    names = ("KD", "SN", "CP", "RS", "CH", "OH", "LT", "MT", "HT", "CY", "RD", "CB", "SH", "PC")
+    length, beat = READY["House 3"][0], READY["House 3"][1]
+    head = bytes((list(READY).index("House 3") + 1, 0, 0, 1)) + bytes(2 * 33)      # Speed, Layout and Sample accent as new; the Steps page
+    for name, instrument, sound, accent in rows:
+        head += bytes((names.index(name), instrument, sound, 1, length - 1, instrument if accent else 0, accent))
+    head += bytes((100,)) * 8
+    level = {"X": 100, "x": 70, "g": 40}
+    steps = b"".join(bytes(level.get(c, 0) for c in beat.get(row[0], "-" * length)) for row in rows)
+    return head + steps + bytes(2 * 8 * (length // 8))                                    # no accents, no FX
+
+
+def make_humanize_run(source: Path, out: Path) -> list[Path]:
+    folder = make(source, out, "TT10 Humanize", 0x40, "PERC", (MOD_TRTOT,))
+    (folder / "mods.bin").write_bytes(af.mods_file([(0, 1, switches(MOD_TRTOT)), (MOD_TRTOT + 1, 1, humanize_kit())]))
+    return [folder]
+
+
 def make_all(source: Path, out: Path) -> list[Path]:
     return [make(source, out, "TT1 PERC", 0x40, "PERC", (MOD_TRTOT,)),
             make(source, out, "TT2 Samples", 0x40, "ACD", (MOD_TRTOT,), slice_sample=True),
@@ -154,7 +180,8 @@ def main() -> int:
         return 2
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     for folder in make_all(source, out) + make_second_run(source, out) + make_third_run(source, out) \
-            + make_fourth_run(source, out) + make_fifth_run(source, out) + make_shared_run(source, out):
+            + make_fourth_run(source, out) + make_fifth_run(source, out) + make_shared_run(source, out) \
+            + make_humanize_run(source, out):
         print(f"wrote {folder}")
     return 0
 

@@ -229,6 +229,7 @@ Velocity doesn't change.
 
 **All rows at once:** go up to **All** first, then **Shift + Velocity**. It shows the highest row's percentage. The rows
 at that percentage follow it as you turn. A row you set lower keeps its own, and no row goes over it.
+Turned down and up again, each row gets its own back, and a row you left at 0 % stays there, until you close TR T0T.
 
 ![The Steps page on All with Humanize 20 %; CP keeps 10 %](img/trtot-humanize-all.svg)
 
