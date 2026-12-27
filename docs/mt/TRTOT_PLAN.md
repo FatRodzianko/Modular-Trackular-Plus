@@ -2,7 +2,7 @@
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
 Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
-Arp Fill followed in `modular-1.5` (section 18). The user answered decisions D1-D9 and asked for accents
+Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is planned, not built. The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -496,18 +496,214 @@ apart. The user saw this list after the change was made, and kept it. The rules,
 
 `test_trtot_screen.py --parts card` measures all three on each of the 16 themes.
 
-### 4.9 Humanize (asked for as a later step; not built)
+### 4.9 Humanize (planned 2026-12-25; approved as drawn 2026-12-26)
 
-Shift + Velocity on the Steps page, the third button, kept free for it. A percentage for each row (0-100 %):
-how far a hit may land from its step, early as likely as late.
+Asked for on 2026-12-20: Shift + Velocity on the Steps page sets a percentage for each row, 0 to 100 %, for how far a
+hit may land from its step, early as likely as late. Checked against `modular` 84fe543 (`modular-1.5`) and built on
+5705d12 (`modular-1.6`). Mockups:
+`trtot-ui/hum-*.svg` (`tools/docs/mockups_trtot_humanize.py`; blue dashes mark what's new).
 
-- Micro-move only moves a note later (0-100 % of a step). Early is the step before with a high micro-move; that
-  step's micro-move column is used, no FX slot.
-- A hit stays on time when the step before already has a hit on its track, and on the range's first step.
-- With Fewest, a moved hit takes the other step on the track, so a fill can need more tracks. The user accepts
-  that.
-- Stored: the percentage for each row and one seed (9 bytes), in a record of the next version. Fill and the preview use
-  the same seed, so what you hear is what's kept.
+| Drawing | Shows |
+| --- | --- |
+| `hum-shift.svg` | Shift held on a row: Solo, Mute, **Humanize 10 %** |
+| `hum-steps.svg`, `mono-hum-steps.svg` | After Shift + Velocity, Shift let go: the jog wheel sets Humanize, here 20 % |
+| `hum-velocity.svg` | Velocity pressed: the page as today, with each row's percentage beside its name |
+| `hum-all.svg` | The same on All |
+| `hum-solo.svg` | A soloed row's percentage, black on yellow |
+| `hum-after-own.svg`, `hum-after-fewest.svg` | The pattern after Fill in the Micro-move/Volume view, worked out by the rules below |
+
+The Beat, Kit and Library pages and Config don't change.
+
+#### The control
+
+- **Shift held:** the third button reads **Humanize** and the row's percentage, beside Solo and Mute.
+- **Shift + Velocity:** the red frame goes to that column, and it stays Humanize after Shift is let go. The jog wheel sets
+  the percentage, and Up and Down move to the next row, so all the rows can be set in one go. Pressed again, one value on
+  (from 100 to 0), as every column's button.
+- **Back to Velocity:** press Velocity without Shift (that press changes nothing else), pick another column, or leave the
+  page.
+- **Shift + jog with the frame on Velocity** also sets Humanize, as the label reads Humanize then. Today it changes the
+  velocity.
+- **Pads:** as Velocity's (`mapClamped(pad, 0, 47, 0, 100)`): the first pad 0, the last 100, the value's pad lit.
+- **The number** is "10 %", with CE's space (Fill's Density).
+- **Each row's percentage** shows beside its name, and nothing at 0 %. Without it a row's setting could be seen only one
+  row at a time with Shift held. This is beyond the request.
+- **Note, Shift + Note, Delete, FX1 and FX2** work as today while the column is Humanize.
+- **Beat keeps its name:** Humanize isn't part of the beat, as Mute isn't.
+
+**On All** (decision H1): the Length rule of 4.13, so the page has one rule.
+
+- It shows the highest row's percentage. The rows at that percentage follow it. A lower row keeps its own, and no row goes
+  over it. Turned down and up again, a lowered row gets its own back while TR T0T is open.
+- With every row at 0 %, as on a new project, all of them follow: All to 20 % sets every row to 20 %. A kick then set to
+  0 % stays on time when All goes on to 30 %.
+- Velocity itself stays gray on All, as today.
+
+#### What moves, and how far
+
+- **100 % is a whole pattern step** (47 of its 48 microsteps), as Micro-move counts, so 10 % is the Humanize mod's
+  default of 10. At 120 BPM, 10 % is up to 13 ms either way, 20 % up to 26 ms.
+- **Reach:** `(percent * 47 + 99) / 100` microsteps, so 1 % is one microstep. The move is any whole number of microsteps
+  from -reach to +reach, 0 included, each as likely.
+- **The dice:** a hash of the seed, the row and the beat's step in the range. No running generator, so editing one hit
+  doesn't move the others, and turning the percentage up moves each hit further the same way.
+- **Early** is the step before with a high `m`; **late** is the hit's own step with a low one. The `m` column is used, no
+  FX slot. Velocity isn't touched.
+
+**A hit stays on time when:**
+
+- it's early and on the range's first step, or it would leave the range;
+- the step it would go to already has a hit on its track;
+- that step is one the beat plays on. Only at Triplet and Half trip can a late hit pass into the next step, and there it
+  would take the next hit's place;
+- one of its FX works from the start of the step, not with the note: Micro-move, Off, Roll, CC A-F, Tempo, Swing, Break pattern, Micro-tune, and on a synth Panning, Delay Send and
+  Reverb Send. Written a step early, a Break pattern would end the pattern a step early. Chance, Volume, Slice, Gate
+  Length and the rest go with the hit (Gate Length since `modular-1.6`; before it CE lost it on a delayed note);
+- its MIDI instrument's Offset, added to `m`, would pass the end of the step: CE could then lose the track's next note.
+
+**So a row with a hit on every step is only on time or late**, except where the hit before went early and left its step
+free. Over the 34 ready-made beats at 20 %, on Own tracks, 39 % of the hits come out early, 14 % on time and 47 % late.
+That's the rule from the first outline.
+
+#### With the rest of TR T0T
+
+- **Own tracks and Track numbers:** the tracks don't change. No hit is lost that isn't today.
+- **Fewest:** a moved hit takes the first track free on the step it goes to, so a fill can need more tracks (at most 5
+  instead of 4 over the ready-made beats). With no such track, it stays on time.
+  New rule: **it also keeps its own step on that track from the hits beside it.** Otherwise a kick moved a few
+  milliseconds early leaves its step empty, the hat of the same step goes there, and cuts the kick at once. The model
+  counted 277 such cuts over the ready-made beats without the rule, and none with it.
+- **Speed:** the percentage is of a pattern step at every Speed, so the looseness in milliseconds stays the same. At Half and
+  Quarter the step before is always free, so every hit but the first can go early.
+- **Repeats of a short row:** each repeat gets its own moves, as does each time the beat goes round in a longer pattern.
+  They're gray on the grid as today; the grid shows the beat, not the moves.
+- **Solo and Mute:** a silent row's note-offs go where its hits would. Muting a row moves nothing else.
+- **Fill** writes what the preview played.
+- **Kits and beats in the Library** don't hold it, as they don't hold Mute. Loading one leaves the percentages.
+
+**Variable Track Length:** a track's own length cuts the range (7.1), so its first step stays on time, and no hit goes past
+its end. A row's length in TR T0T has nothing to do with it.
+
+**The Humanize mod** is separate, and TR T0T's works with it Off. TR T0T's moves hits both ways, only in time, and
+again on each change. The mod changes `m` and `V` of selected notes once; an empty `m` only gets later. Run after Fill, it
+changes the `m` values TR T0T wrote, within its Timing range: an early hit stays in the step before.
+
+**Global Swing:** an early hit is counted from its own step, which swings as today. `m` is a share of the step it's in, so
+on a swung step the milliseconds are a little more or less.
+
+**Playing from a step in the middle:** an early hit of that step is in the step before, so it isn't heard the first time.
+
+#### Seed
+
+One byte. It is picked when a row first goes over 0 %, and kept while any row is over 0 %. All rows to 0 % and up again
+gives other timings, with no control of its own (decision H2). The random number is CE's `utilMathRandom`, called in the
+main loop.
+
+#### Saved
+
+- **A record of its own** in `mods.bin`, id 241 (0-20 are the switches and the mods, 240 the importers'), version 1: the 8
+  percentages and the seed, 9 B, 13 with its header. TR T0T's record (9.2) stays version 1 and doesn't change. With every
+  mod's largest record, 15,604 of the 16,384 B buffer.
+- **Only while a row is over 0 %.** With every row at 0 % the record is taken out, so the file is byte for byte today's.
+- **Older projects** have no such record: every row at 0 %, and they play as before.
+- **A project that uses Humanize, in an older MT+ firmware** (`trtot-1.0`, `modular-1.5`): TR T0T shows its kit and beat as
+  usual, and plays and fills every hit on its step. `modsStore` skips a record it doesn't know and writes it back on a
+  save, so the percentages are there again in the newer firmware. A pattern already filled keeps its moved notes, which
+  are ordinary notes with Micro-move.
+- **A damaged or newer Humanize record** reads as 0 % on every row. The kit and beat aren't touched.
+- The first plan put these bytes inside TR T0T's record as a version 2. The older firmware refuses a version it doesn't know,
+  and that record also holds the kit and beat, so both would have shown empty. Dropped after the user asked why
+  (2026-12-26).
+- **In memory** the 9 bytes go at the end of `Settings`, so the tests' offsets stay.
+
+#### The shared module, and Arp Fill
+
+Humanize needs no change in `modsFillPopup.cpp` or `.h` (section 18). It uses them as TR T0T does today: `describeColumn` gives
+the third column its Humanize label, number and Shift hint, `showColumns` puts the red frame there, and an early hit is
+written inside the range, so the module's one pattern copy already covers it for Cancel, saves and pattern loads. The
+percentages, the seed, the moves and the pads are TR T0T's own, in `trtot.*` and `trtotCe.cpp`. Nothing changes for Arp Fill.
+`test_fillpopup.py` and Arp Fill's tests run unchanged all the same.
+
+#### A fix that goes in with it: a pad's light on the Library page
+
+The user left it out of `modular-1.5`, to go in with Humanize (section 18, "One difference kept").
+
+- **What happens:** on the Library page, hold a pad, press Save, let go while the name keyboard is up, press Cancel. The pad
+  stays lit until another pad is pressed or TR T0T closes. Only the light.
+- **Why:** while the keyboard is up, CE's `functPads` gives it every pad, so the release never reaches `trtot::pad`. `heldPad`
+  keeps the pad, and `lightPads` lights it again when the page comes back.
+- **The fix:** TR T0T fills in the module's `Popup::beforeDialog`, now `nullptr`, as Arp Fill does. Its `dropPads` sets
+  `heldPad` to 255, and ends the pad's sound if it is still a held one (`hearHeld`): after `heldPad` is cleared, the release
+  couldn't. About 10 lines in `trtotCe.cpp`, none in the module.
+- **One small side effect:** a pad still down when the keyboard or a question closes is dark until it's pressed again, as
+  in Arp Fill. Today it's lit.
+- **Its test**, in `test_trtot_pads.py`, which has the pads' two layers: the steps above, for Kits and Beats, and with
+  Save in place of Cancel; the same with Delete's question and the overwrite question; and a pad held from the Kit page,
+  whose sound still ends. It has to fail on `modular-1.5` first.
+
+#### Cost (worked out, not measured)
+
+- **Display:** a text is 20 B and 4 B a character left of x 512 (`DisplayList.cpp`, `glyphs`). Four "100 %" beside the names,
+  with their colors, are about 172 B. The fullest Steps page, a row soloed and the Fx list held, goes from 7,692 to about
+  7,864 of 8,172 B: about 308 to spare. The longer Shift hint adds 44 B, and isn't drawn with a list held. If the rig
+  counts more than 7,950, the percentages aren't drawn while a list is held. No new control, no `controlStyle` bit.
+- **Memory:** about 1.5 KB of flash, about 100 B of SDRAM, 1 B of DTCM (4,984 B free, floor 4,096; the recorder build
+  4,848). ITCM, OCRAM and heap 0.
+- **CPU:** main loop only, a few multiplications a hit when the beat is rewritten. Nothing in the audio interrupt.
+
+#### Build order, after the OK
+
+1. `trtot_model.py` and `trtot_vectors.py`: the rules above, with percentages, seeds, FX and MIDI Offsets in the vectors.
+2. `trtot.h`, `trtot.cpp`: `Settings`, `fill`, the All rule, the Humanize record (241). Host tests against the vectors.
+3. `trtotCe.cpp`: the column, All, the pads, the percentages beside the names, the hints, the seed. `readInstruments` takes
+   each MIDI instrument's Offset. The pad light's fix is a commit of its own, its test first.
+4. The rigs (below), then `mem_budget.py` and `test_static_init.py`.
+5. The user page: a Humanize section with its own pictures, the rule about FX, the difference from the Humanize mod, and the
+   early hits in the step before (someone reading the pattern will wonder). Every Steps mockup that shows a percentage.
+   `check_mockups.py`.
+6. The release tier, then the device image and one short run.
+7. Merge as `trtot-1.1`, by CLAUDE.md's checklist.
+
+#### Tests
+
+- **Host:** at 0 % the fill is today's, step for step, for every vector. No hit further than its reach. None before the range's
+  first step or past its end. The same hits written as at 0 % on Own tracks, and none fewer on Fewest. No two hits of one step on
+  one track. Early and late within a few percent of each other where nothing holds them. The same seed gives the same
+  fill. All's rule, down and up. Saving: TR T0T's
+  record the same bytes with and without percentages; no record 241 at 0 %; 241 there and back, a damaged one and a
+  newer version, with the kit and beat untouched.
+- **Emulator, `test_trtot.py`:** the pattern against the model at each Speed and Layout, on PERC, a sample, a Slice sample and
+  MIDI with an Offset. Played: each note-on within a microstep of its place, and none missing. Each FX that holds
+  its hit, and Chance, Volume and Slice moving. Fill the same as the preview. Undo. Percentages through Save, Save As, a
+  template and a power-on. Track Length's short track. Global Swing.
+- **`test_trtot_screen.py`:** the six Steps mockups against the drawn frames in the 16 themes, and the byte count at the fullest,
+  with every row at 100 %.
+- **`test_trtot_keys.py`, `test_trtot_pads.py`:** every key and pad while the column is Humanize, on a row and on All, stopped
+  and playing. The pad light's fix, as above.
+- **`test_trtot_listen.py`:** Solo and Mute with moved hits, and a Roll cut by Solo.
+- **An older image:** `modular-1.5` opens a project saved with Humanize with its kit and beat, fills on the grid, and saves;
+  opened again in the new image, the percentages are still there.
+
+**On the unit**, a few minutes, one new project, "TT10 Humanize", made for it: PERC and samples, House 3. Is 10 % a
+sensible amount, does Shift + Velocity feel right, does the percentage read well, does it play right while the
+percentage is turned. The emulator can't show how it sounds or feels.
+
+#### Checked so far
+
+Read: CE's step player (`play_microStep`), the FX lists, Swing, Track Length, the Humanize mod, TR T0T's three files, the
+shared popup module, and the pad light's path through `functPads`, the name keyboard and `lightPads`. A Python
+model of the rules (not in the repo) ran the 34 ready-made beats and 4,000 random kits:
+no hit further than its reach, the fill at 0 % the same as today's model. That model doesn't cover the MIDI Offset, and only
+the code reading supports the FX list. Gate Length was on it, as CE lost it on a delayed note; `modular-1.6` fixed the
+sequencer (`test_gate_delay.py`), so a hit with it moves, early and late, and `test_trtot.py` checks that.
+No firmware was built for this plan, and the byte counts are worked out, not measured.
+
+#### Decisions
+
+- **H1. Humanize on All:** the highest row's, by Length's rule (taken). The other way: All sets every row to
+  the same percentage, which is simpler but loses the rows' differences at the first turn.
+- **H2. Other timings:** every row to 0 % and up again (taken). The other way: a control for it, which needs a place
+  on the page.
 
 ## 5. Settings
 
@@ -825,7 +1021,7 @@ built. What it wrote are ordinary steps.
 |---|---|---|
 | Arp Fill | Same popup, same guards, page 3's last slot | One module for what both do, one pattern copy (section 18); `fillState` 2 and 3 never both; the 4th page when both and the other three mod buttons are on |
 | Variable Track Length | A track's own length | Fill stops at it (7.1); TR T0T's row lengths are its own |
-| Humanize | `m`, `V` | Run after TR T0T to loosen it |
+| Humanize | `m`, `V` | Run after TR T0T to loosen it. TR T0T's own Humanize (4.9, planned) doesn't need it |
 | Global Swing | Delays odd steps | The beat swings with the project |
 | Legato | `G` | Written only if a step's FX is Glide |
 | Slice Loop | Slice instruments | Unchanged; `S` picks the slice as typed by hand |
@@ -1102,7 +1298,8 @@ image without that line it fails.
 **One difference kept:** Arp Fill lets its held pads go before the keyboard or a question
 (`Popup::beforeDialog`); TR T0T doesn't. So on TR T0T's Library page a pad held while Save is pressed, and let go on the
 keyboard, stays lit after Cancel until another pad is pressed or the popup closes. Seen in the emulator on this change
-and on `trtot-1.0` alike (2026-12-24). Only the light: a pad's sound held from the Kit page ends as it should.
+and on `trtot-1.0` alike (2026-12-24). Only the light: a pad's sound held from the Kit page ends as it should. The fix is planned with
+Humanize (4.9).
 
 **Memory** (`mem_budget.py`, MT build, against `trtot-1.0`): SDRAM 16,704 B given back (free 516,116 to 532,820),
 DTCM free 4,976 to 4,984 (floor 4,096), flash 5.6 KB given back, ITCM and OCRAM the same.
