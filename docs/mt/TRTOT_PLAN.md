@@ -2,7 +2,7 @@
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
 Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
-Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built and pass the release tier, not yet run on the unit. The user answered decisions D1-D9 and asked for accents
+Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built and passed on the unit on 2026-12-28; the list's order and four hats changed after it. The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -750,9 +750,14 @@ everything, kick, snare and clap are X and hats x: our choice. Swing under a qua
 | House 1 | 1 | 16 | KD CP OH | - | 1 | MusicRadar, 6 four-to-the-floor grooves (step 1); Ableton Learning Music, Rock and house |
 | House 2 | 1 | 16 | KD CP CH OH SN | - | 2 | Native Instruments, 7 drum patterns every producer should know (House) |
 | House 3 | 1 | 32 | KD CP OH CH | - | 3 | MusicRadar, Beat Building: classic house |
+| 90s house | 1 | 16 | KD CP OH RD LT MT HT | - | 36 | LANDR, 17 drum patterns, video 1 |
 | Jackin | 1 | 32 | KD SN CP OH SH | - | 4 | Attack Magazine, Beat Dissected, Jackin' House (the kick's ghost hits left out) |
-| Minimal | 1 | 32 | KD CP SN CH SH | - | 5 | Attack Magazine, Beat Dissected, Minimal House (Perc 3-5 as SH; Perc 1-2 left out) |
+| Deep hse | 1 | 64 | KD SN CH RD | - | 39 | LANDR, 17 drum patterns, video 4 (its groove swing left out) |
+| Disco | 1 | 32 | KD SN CH OH SH | - | 9 | Attack Magazine, Beat Dissected, Loose Disco; Wikipedia, Disco |
 | Tech hse | 1 | 16 | KD CP SN CH RD | - | 6 | Attack Magazine, Beat Dissected, Chugging Tech House |
+| Tech hse2 | 1 | 16 | KD SN CH RD | late | 37 | LANDR, 17 drum patterns, video 2 (its groove swing left out) |
+| Minimal | 1 | 32 | KD CP SN CH SH | - | 5 | Attack Magazine, Beat Dissected, Minimal House (Perc 3-5 as SH; Perc 1-2 left out) |
+| Minimal 2 | 1 | 16 | KD CH RD HT MT | - | 38 | LANDR, 17 drum patterns, video 3 |
 | Detroit | 1 | 16 | KD SN RS CH OH | - | 7 | Attack Magazine, Beat Dissected, Motor City Detroit Techno |
 | Thumping | 1 | 32 | KD SN CH RD LT SH | - | 8 | Attack Magazine, Beat Dissected, Thumping Techno |
 | Techno 1 | 1 | 32 | KD CP OH | Gate Length | 51 | Studio Brootle, techno drum patterns, pattern 1 (its hat lengths as Gate Length; the kick's rumble left out) |
@@ -762,38 +767,34 @@ everything, kick, snare and clap are X and hats x: our choice. Swing under a qua
 | Techno 5 | 1 | 16 | KD SN CP CH OH RD MT | - | 55 | Studio Brootle, techno drum patterns, pattern 7 (its swing and the kick's rumble left out) |
 | Techno 6 | 1 | 16 | KD SN CP SH | - | 56 | Studio Brootle, techno drum patterns, pattern 8 (the kick's rumble left out) |
 | Dub tech | 1 | 32 | KD CP OH LT | late, Gate Length | 57 | Studio Brootle, dub techno drum pattern (its hat lengths as Gate Length; the 808 sub as LT) |
-| Disco | 1 | 32 | KD SN CH OH SH | - | 9 | Attack Magazine, Beat Dissected, Loose Disco; Wikipedia, Disco |
-| 90s house | 1 | 16 | KD CP OH RD LT MT HT | - | 36 | LANDR, 17 drum patterns, video 1 |
-| Tech hse2 | 1 | 16 | KD SN CH RD | late | 37 | LANDR, 17 drum patterns, video 2 (its groove swing left out) |
-| Minimal 2 | 1 | 16 | KD CH RD HT MT | - | 38 | LANDR, 17 drum patterns, video 3 |
-| Deep hse | 1 | 64 | KD SN CH RD | - | 39 | LANDR, 17 drum patterns, video 4 (its groove swing left out) |
 | Rumble | 1 | 16 | KD OH | late | 40 | LANDR, 17 drum patterns, video 5 |
 | Glitchy | 1 | 64 | KD SN CP OH LT | late | 41 | LANDR, 17 drum patterns, video 6 |
 | Trance | 1 | 16 | KD SN CH OH RD MT | - | 42 | LANDR, 17 drum patterns, video 14 (its groove swing left out) |
 | Eurodance | 1 | 16 | KD CP RS CH OH | - | 43 | LANDR, 17 drum patterns, video 15 |
+| Synthwave | 1 | 32 | KD SN CH LT RS | - | 50 | LANDR, 17 drum patterns, video 16 |
 | Boom bap | 2 | 16 | KD SN CH | - | 10 | Native Instruments, What is boom bap? |
+| Boom bap2 | 2 | 64 | KD SN CH OH | - | 47 | LANDR, 17 drum patterns, video 10 (played by hand: put on the grid) |
 | Hip hop | 2 | 32 | KD SN CH | - | 11 | Native Instruments, 7 drum patterns every producer should know (Hip-hop) |
 | W. Coast | 2 | 32 | KD CP OH CH SH | - | 12 | Attack Magazine, Beat Dissected, West Coast Hip-Hop (triangles, vibraslap left out) |
+| Drunk | 2 | 64 | KD SN CH OH | late | 46 | LANDR, 17 drum patterns, video 9 (played by hand: the hits put on the grid, the early snares kept) |
+| Funk hats | 2 | 64 | KD SN CH | - | 48 | LANDR, 17 drum patterns, video 11 (played by hand: put on the grid) |
 | Trap 1 | 2 | 32 | KD CP CH | Roll | 13 | Native Instruments, How to make a trap beat |
 | Trap 2 | 2 | 32 | KD CP SN CH | Roll | 14 | Native Instruments, 7 drum patterns every producer should know (Trap) |
-| UK drill | 2 | 32 | KD SN CH SH OH | Roll | 15 | Attack Magazine, Beat Dissected, UK Drill, bars 1-2 (velocities and the crash left out) |
-| Miami | 2 | 32 | KD SN CP CH OH SH | - | 16 | Attack Magazine, Beat Dissected, Miami Bass |
 | Trap 3 | 2 | 128 | KD SN CH | Roll | 44 | LANDR, 17 drum patterns, video 7 |
 | Trap 4 | 2 | 64 | KD SN OH CH | late | 45 | LANDR, 17 drum patterns, video 8 |
-| Drunk | 2 | 64 | KD SN CH OH | late | 46 | LANDR, 17 drum patterns, video 9 (played by hand: the hits put on the grid, the early snares kept) |
-| Boom bap2 | 2 | 64 | KD SN CH OH | - | 47 | LANDR, 17 drum patterns, video 10 (played by hand: put on the grid) |
-| Funk hats | 2 | 64 | KD SN CH | - | 48 | LANDR, 17 drum patterns, video 11 (played by hand: put on the grid) |
-| Amen | 3 | 64 | KD SN RD CY | - | 17 | Elephant Drums, The famous Amen Break drum groove; Ethan Hein, Building the Amen break; velocities: MusicRadar, Amen-style break |
-| DnB | 3 | 16 | KD SN CH | - | 18 | Native Instruments, 7 drum patterns every producer should know (Drum 'n' Bass); MusicRadar, 6 jungle and DnB grooves (step 2) |
-| Raw DnB | 3 | 16 | KD SN CH RD | - | 19 | Attack Magazine, Beat Dissected, Raw Drum & Bass |
-| Neuro | 3 | 16 | KD SN | - | 20 | MusicRadar, 6 jungle and DnB grooves (step 5; no hats given) |
-| DnB half | 3 | 16 | KD SN | - | 21 | MusicRadar, 6 jungle and DnB grooves (step 4) |
+| UK drill | 2 | 32 | KD SN CH SH OH | Roll | 15 | Attack Magazine, Beat Dissected, UK Drill, bars 1-2 (velocities and the crash left out) |
+| Miami | 2 | 32 | KD SN CP CH OH SH | - | 16 | Attack Magazine, Beat Dissected, Miami Bass |
+| Electro | 3 | 32 | KD SN CH RS | Roll | 25 | MusicRadar, Beat Building: old school electro |
+| UK broken | 3 | 32 | KD RS SN | - | 26 | MusicRadar, Beat Building: broken UK techno (the last snare's step is ours) |
 | UKG | 3 | 32 | KD RS CH SH CY | - | 22 | Attack Magazine, Beat Dissected, UK Garage (loose rims put on the nearest step) |
 | 2-step | 3 | 16 | KD RS OH | - | 23 | Attack Magazine, Beat Dissected, Create Syncopated 2-Step Grooves Like A Pirate; Wikipedia, 2-step garage |
 | 2-step 2 | 3 | 32 | KD SN CH SH | - | 24 | Attack Magazine, Beat Dissected, Rolling 2-Step Garage (tambourine 16ths, 808 layer left out) |
-| Electro | 3 | 32 | KD SN CH RS | Roll | 25 | MusicRadar, Beat Building: old school electro |
-| UK broken | 3 | 32 | KD RS SN | - | 26 | MusicRadar, Beat Building: broken UK techno (the last snare's step is ours) |
 | Dubstep | 3 | 128 | KD SN CH CY | late | 49 | LANDR, 17 drum patterns, video 17 |
+| DnB half | 3 | 16 | KD SN | - | 21 | MusicRadar, 6 jungle and DnB grooves (step 4) |
+| DnB | 3 | 16 | KD SN CH | - | 18 | Native Instruments, 7 drum patterns every producer should know (Drum 'n' Bass); MusicRadar, 6 jungle and DnB grooves (step 2) |
+| Raw DnB | 3 | 16 | KD SN CH RD | - | 19 | Attack Magazine, Beat Dissected, Raw Drum & Bass |
+| Neuro | 3 | 16 | KD SN | - | 20 | MusicRadar, 6 jungle and DnB grooves (step 5; no hats given) |
+| Amen | 3 | 64 | KD SN RD CY | - | 17 | Elephant Drums, The famous Amen Break drum groove; Ethan Hein, Building the Amen break; velocities: MusicRadar, Amen-style break |
 | Rock 1 | 4 | 16 | KD SN CH | - | 27 | Ableton Learning Music, Rock and house; Wikipedia, Backbeat |
 | Rock 2 | 4 | 16 | KD SN CH | - | 58 | Drum Helper, 20 rock drum beats and patterns, beat 7 |
 | Rock 3 | 4 | 16 | KD SN CH | - | 59 | Drum Helper, 20 rock drum beats and patterns, beat 8 |
@@ -801,13 +802,13 @@ everything, kick, snare and clap are X and hats x: our choice. Swing under a qua
 | Rock 5 | 4 | 16 | KD SN CH | - | 61 | Drum Helper, 20 rock drum beats and patterns, beat 13 |
 | Rock 6 | 4 | 16 | KD SN CH | - | 62 | Drum Helper, 20 rock drum beats and patterns, beat 15 |
 | Funk | 4 | 16 | KD SN CH OH | - | 29 | Native Instruments, 7 drum patterns every producer should know (Funk) |
-| Bossa | 4 | 32 | KD RS CH | - | 31 | Brit + Co, bossa nova groove on the drum set; MusicRadar, bossa nova beats; Wikipedia, Clave (rhythm) |
 | Reggaeton | 4 | 16 | KD SN CP CH SH | - | 32 | MusicRadar, Beat Building: reggaeton; Native Instruments, reggaeton |
+| Bossa | 4 | 32 | KD RS CH | - | 31 | Brit + Co, bossa nova groove on the drum set; MusicRadar, bossa nova beats; Wikipedia, Clave (rhythm) |
 | Son 3-2 | 4 | 16 | RS | - | 33 | Wikipedia, Clave (rhythm) |
 | Rumba | 4 | 16 | RS | - | 34 | Wikipedia, Clave (rhythm) |
-| Synthwave | 4 | 32 | KD SN CH LT RS | - | 50 | LANDR, 17 drum patterns, video 16 |
 
-Groups: 1 house / techno, 2 hip hop / trap, 3 breaks / DnB / garage, 4 rock / pop / Latin.
+Groups: 1 house / techno, 2 hip hop / trap, 3 electro / garage / DnB, 4 rock / funk / Latin. The list has like beside like (the user, 2026-12-28):
+the added beats sit with their own kind, not after the ones that were there first.
 
 Pages ([Attack Magazine's Beat Dissected](https://www.attackmagazine.com/technique/beat-dissected/) pages are
 each under that address):
@@ -873,7 +874,10 @@ beat can carry step FX, and the beats have what their sources show:
   removed. Their numbers, 30 and 28, stay unused: a project on one shows Custom and keeps its steps.
 - **Rock 2 to 6** are Drum Helper's beats 7, 8, 11, 13 and 15 (the user's pick), read from the sheet music and checked with the page's text. None was
   covered by another beat: the nearest are Hip hop to Rock 3 (three hits in 32 steps) and, among themselves, Rock 4, which is Rock 2 with one more snare.
-  The sheets give no loudness: kick and snare X, hats x.
+  The sheets give no loudness, so it's from the page's recordings (2026-12-28, after the user asked): each drum measured on its own
+  band, 90 ms from each hit, over every bar. In all five, the kicks are within about 1 dB of each other and so are the snares,
+  no ghost hits, so they stay X; the user is fine with that. In beats 7, 8, 11 and 13 the hats between the beats are 6 to 10 dB louder than
+  the ones on them, so Rock 2 to 5 have CH `g-x-`; in beat 15 (Rock 6) they're even, x.
 
 Tests: `test_trtot.cpp` (`testBeats`, `testBeatFx`, 220 vectors), `test_trtot_beats.py` (every beat through the page; six with FX as
 they play; the numbers through a save, a removed one's included). The device run's projects are "TT11 Beats" and "TT12 Old beat".
@@ -893,6 +897,11 @@ After the save, TR T0T opens on the Beat page, not on Steps as in a project that
 
 Not checked before the unit: how any new beat sounds, by ear; the card's own save; the CPU with these beats playing. Not in the run either: the
 new beats on MIDI or slices, at a Speed other than Normal, and the build without the recorder.
+
+**The run (2026-12-28, recorder image of `eb56522`):** every step passed. From `/mfx_log.txt`: 19 plays, the longest 85 s; slowest audio
+block 42 %, none over time; longest main-loop gap 8 ms; max stack 8,073; free heap 58,136 at the lowest; no unforced FIFO error. The
+user found the list's order strange (Trap 1 and 2 far from Trap 3 and 4) and asked about Rock 2 to 6's loudness: the list now has like beside like,
+and those hats have the recordings' loudness. Only the beat table changed.
 
 ## 7. How the settings become steps
 
