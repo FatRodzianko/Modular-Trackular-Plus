@@ -2,7 +2,7 @@
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
 Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
-Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built, not yet run on the unit. The user answered decisions D1-D9 and asked for accents
+Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built and pass the release tier, not yet run on the unit. The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -877,6 +877,22 @@ beat can carry step FX, and the beats have what their sources show:
 
 Tests: `test_trtot.cpp` (`testBeats`, `testBeatFx`, 220 vectors), `test_trtot_beats.py` (every beat through the page; six with FX as
 they play; the numbers through a save, a removed one's included). The device run's projects are "TT11 Beats" and "TT12 Old beat".
+
+#### Release tier and the unit's run (2026-12-28)
+
+Release tier on the clean images of `eb56522`'s source: 120 jobs run, 5 from the cache, 0 failed. `modular` was still at `c874581`.
+
+The unit gets the recorder image the tier ran, as `TrackerPlus_beats_diag.ptf`. The System folder is the one `trtot-1.1` uses. The steps, walked
+in the emulator press for press on that image and those projects:
+
+- **"TT11 Beats"**: CH's Rolls on 29 and 31 on the Steps page; Trap 1 playing, on Own tracks and Fewest; UK drill, Drunk, Techno 1, Dub tech
+  and Rock 2 to 6 by ear; Fill while playing; Save.
+- **"TT12 Old beat"**: a project on Half-time's number shows Custom, with its steps. Then TT11 again: Rock 6.
+
+After the save, TR T0T opens on the Beat page, not on Steps as in a project that was never filled.
+
+Not checked before the unit: how any new beat sounds, by ear; the card's own save; the CPU with these beats playing. Not in the run either: the
+new beats on MIDI or slices, at a Speed other than Normal, and the build without the recorder.
 
 ## 7. How the settings become steps
 
