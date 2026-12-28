@@ -701,7 +701,7 @@ void testBeats()
     int amen = 0;
     for (uint8_t n = 1; n <= kBeats; n++)
     {
-        check(beatLength(n) >= 16 && beatLength(n) <= 64, std::string(beatName(n)) + "'s length");
+        check(beatLength(n) >= 16 && beatLength(n) <= kMaxLength, std::string(beatName(n)) + "'s length");
         if (std::string(beatName(n)) == "Amen")
         {
             amen = n;
@@ -709,6 +709,141 @@ void testBeats()
     }
     check(amen && beatLength(static_cast<uint8_t>(amen)) == 64, "Amen is 64 steps");
     check(std::string(beatName(0)) == "Custom", "0 is Custom");
+
+    // The numbers projects keep: 1.0's beats and its saved one as they were, a new beat's own, no number twice. Two of
+    // 1.0's are gone (Rock 2 and Half-time): theirs read as Custom, not as the beat that has Rock 2's name now
+    static const char* const kOld[] = { "House 1", "House 2", "House 3", "Jackin", "Minimal", "Tech hse", "Detroit",
+                                        "Thumping", "Disco", "Boom bap", "Hip hop", "W. Coast", "Trap 1", "Trap 2",
+                                        "UK drill", "Miami", "Amen", "DnB", "Raw DnB", "Neuro", "DnB half", "UKG",
+                                        "2-step", "2-step 2", "Electro", "UK broken", "Rock 1", nullptr, "Funk",
+                                        nullptr, "Bossa", "Reggaeton", "Son 3-2", "Rumba" };
+    bool old = beatId(0) == 0 && beatOfId(0) == 0 && beatId(kSavedBeat) == 35 && beatOfId(35) == kSavedBeat;
+    for (uint8_t i = 0; i < 34; i++)
+    {
+        const uint8_t n = beatOfId(static_cast<uint8_t>(i + 1));
+        old = old && (kOld[i] == nullptr ? n == 0 : std::string(beatName(n)) == kOld[i]);
+    }
+    check(old, "1.0's numbers read as the same beats");
+    bool ids = true;
+    for (uint8_t n = 1; n <= kSavedBeat; n++)
+    {
+        ids = ids && beatId(n) != 0 && beatOfId(beatId(n)) == n;
+    }
+    for (int id = kBeats + 4; id < 256; id++) // past the last: the beats, the saved one and the two gone
+    {
+        ids = ids && beatOfId(static_cast<uint8_t>(id)) == 0;
+    }
+    check(ids, "every beat has its own number, and one this version doesn't have is Custom");
+}
+
+uint8_t beatNamed(const char* name)
+{
+    for (uint8_t n = 1; n <= kBeats; n++)
+    {
+        if (std::string(beatName(n)) == name)
+        {
+            return n;
+        }
+    }
+    return 0;
+}
+
+uint8_t rowNamed(const Settings& s, uint8_t name)
+{
+    uint8_t r = 0;
+    while (r < kRows - 1 && s.row[r].name != name)
+    {
+        r++;
+    }
+    return r;
+}
+
+// The beats' Rolls, late hits and note lengths: in FX 2, on hits, gone with the next beat, and a Roll ended by its row's next hit on
+// both layouts, on samples, a synth, MIDI and a Slice row
+void testBeatFx()
+{
+    Settings s;
+    setDefaults(s);
+    loadBeat(s, beatNamed("Trap 2"));
+    const uint8_t ch = rowNamed(s, nameCH);
+    check(s.fx[ch][6][2] == kFxRoll && s.fx[ch][6][3] == 2 && s.fx[ch][22][2] == kFxRoll && s.step[ch][7] == 70 &&
+            s.step[ch][23] == 70 && s.fx[ch][6][0] == kFxNone && !hasFx(s, ch, 7),
+          "Trap 2: a Roll of 2 on steps 7 and 23, a hit after each");
+    loadBeat(s, beatNamed("UK drill"));
+    const uint8_t oh = rowNamed(s, nameOH);
+    check(!hasFx(s, ch, 6) && s.fx[ch][15][2] == kFxRoll && s.fx[ch][15][3] == 21 && s.step[ch][15] == 40 &&
+            s.step[ch][13] == 40 && s.step[oh][2] == 70 && s.step[oh][5] == 70 && s.step[oh][8] == 0 && s.step[oh][18] == 70,
+          "UK drill: open hats on 3, 6 and 19, a quiet hat on 14, a rising Roll on 16; Trap 2's Rolls are gone");
+    loadBeat(s, beatNamed("House 1"));
+    bool none = true;
+    for (uint8_t r = 0; r < kRows; r++)
+    {
+        for (uint8_t i = 0; i < kMaxLength; i++)
+        {
+            none = none && !hasFx(s, r, i);
+        }
+    }
+    check(none, "House 1 has no FX left from the beat before");
+
+    Instrument inst[kInstruments] = {};
+    inst[0] = { kindNote, 0, true, 50, 0 };
+    inst[1] = { kindSlice, 8, true, 50, 0 };
+    inst[48] = { kindMidi, 0, false, 0, 0 };
+    inst[64] = { kindPerc, 0, false, 0, 0 };
+    uint8_t region[kTracks];
+    memset(region, 128, sizeof(region));
+    int withFx = 0;
+    bool onHits = true;
+    bool ends = true;
+    bool kept = true;
+    for (uint8_t beat = 1; beat <= kBeats; beat++)
+    {
+        for (const uint8_t instrument : { 1, 2, 49, 65 })
+        {
+            for (uint8_t layout = 0; layout < kLayouts; layout++)
+            {
+                setDefaults(s);
+                for (uint8_t r = 0; r < kRows; r++)
+                {
+                    s.row[r].instrument = instrument;
+                    s.row[r].sound = static_cast<uint8_t>(r); // a note or a slice a row, to tell them apart
+                }
+                loadBeat(s, beat);
+                s.layout = layout;
+                uint16_t left = 0;
+                const std::vector<Hit> hits = filled(s, inst, region, left);
+                for (uint8_t r = 0; r < kRows; r++)
+                {
+                    for (uint8_t i = 0; i < s.row[r].length; i++)
+                    {
+                        if (!hasFx(s, r, i))
+                        {
+                            continue;
+                        }
+                        withFx += instrument == 1 && layout == 0;
+                        onHits = onHits && s.step[r][i] != 0;
+                    }
+                }
+                for (const Hit& h : hits)
+                {
+                    if (h.w.fx[2] != kFxRoll || h.step + 1 >= 128)
+                    {
+                        continue;
+                    }
+                    bool next = false;
+                    for (const Hit& g : hits)
+                    {
+                        next = next || (g.track == h.track && g.step == h.step + 1);
+                    }
+                    ends = ends && next;
+                    kept = kept && (instrument != 2 || h.w.fx[0] == kFxSlice);
+                }
+            }
+        }
+    }
+    check(withFx >= 30 && onHits, "the beats' FX are on hits (" + std::to_string(withFx) + ")");
+    check(ends, "every Roll ends on the next step, on its own track, on both layouts");
+    check(kept, "a Slice row keeps its slice in FX 1");
 }
 
 // ---- the accent's V, and its setting -----------------------------------------------------------
@@ -987,6 +1122,7 @@ int main()
     testBeatLength();
     testKit();
     testBeats();
+    testBeatFx();
     testAccentVolume();
     testRecord();
     testStore();

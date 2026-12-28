@@ -50,9 +50,18 @@ struct Lane
 struct Beat
 {
     const char* name;
+    uint8_t id; // what a project keeps: never changes, whatever the list's order
     uint8_t length;
     uint8_t lanes;
-    Lane lane[6];
+    Lane lane[8];
+};
+struct BeatFx // a hit's FX 2: FX 1 is a Slice row's slice
+{
+    uint8_t beat; // Beat::id
+    uint8_t name;
+    uint8_t step;
+    uint8_t type;
+    uint8_t value;
 };
 #include "trtot_beats.inc"
 static_assert(sizeof(kBeatTable) / sizeof(kBeatTable[0]) == kBeats, "trtot_beats.inc and kBeats");
@@ -647,6 +656,12 @@ constexpr uint64_t bitsOf(const uint8_t* fx, size_t count)
 constexpr uint64_t kHolds = bitsOf(kHoldingFx, sizeof(kHoldingFx));
 constexpr uint64_t kHoldsOnSynth = kHolds | bitsOf(kHoldingSynthFx, sizeof(kHoldingSynthFx));
 
+bool rolls(const Written& w)
+{
+    constexpr uint8_t kPeriods = 9; // CE's ROLL_PERIOD_MAX + 1: period 0 is no Roll
+    return (w.fx[0] == kFxRoll && w.fx[1] % kPeriods != 0) || (w.fx[2] == kFxRoll && w.fx[3] % kPeriods != 0);
+}
+
 bool held(const Written& w, const Instrument& in)
 {
     const uint64_t holds = in.sample || in.kind == kindMidi ? kHolds : kHoldsOnSynth;
@@ -718,6 +733,8 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
         {
             step = -1;
         }
+        int8_t rolling[kRows]; // the track of the row's last hit, if it has a Roll: its next hit goes there, to end it
+        memset(rolling, -1, sizeof(rolling));
         for (uint16_t k = 0; k * num / den < longestRegion; k++)
         {
             const uint8_t step = static_cast<uint8_t>(k * num / den);
@@ -756,6 +773,16 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
                     top = static_cast<uint8_t>(from + 1);
                 }
                 int t = -1;
+                const int8_t u0 = rolling[r];
+                if (u0 >= 0 && !used[u0] && region[u0] > step)
+                {
+                    t = u0;
+                    if (to != step && (last[u0] >= to || region[u0] <= to))
+                    {
+                        to = step;
+                        late = at;
+                    }
+                }
                 for (uint8_t u = from; to != step && t < 0 && u < top; u++)
                 {
                     if ((own || !taken[u]) && !used[u] && last[u] < to && region[u] > (to > step ? to : step))
@@ -786,6 +813,7 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
                 }
                 used[t] = true;
                 last[t] = static_cast<int16_t>(to);
+                rolling[r] = static_cast<int8_t>(!own && rolls(w) ? t : -1);
                 tracks = static_cast<uint16_t>(tracks | 1u << t);
                 if (pass == 1 && write && (!quiet || noteOffs))
                 {
@@ -837,7 +865,35 @@ void loadBeat(Settings& s, uint8_t n)
             }
         }
     }
+    for (const BeatFx& f : kBeatFx)
+    {
+        for (uint8_t r = 0; f.beat == b.id && r < kRows; r++)
+        {
+            if (s.row[r].name == f.name)
+            {
+                s.fx[r][f.step][2] = f.type;
+                s.fx[r][f.step][3] = f.value;
+            }
+        }
+    }
     s.beat = n;
+}
+
+uint8_t beatId(uint8_t n)
+{
+    return n == kSavedBeat ? kSavedBeatId : n >= 1 && n <= kBeats ? kBeatTable[n - 1].id : 0;
+}
+
+uint8_t beatOfId(uint8_t id)
+{
+    for (uint8_t n = 1; n <= kSavedBeat; n++)
+    {
+        if (beatId(n) == id)
+        {
+            return n;
+        }
+    }
+    return 0;
 }
 
 // ---- the record and the library files ----------------------------------------------------------
@@ -1044,7 +1100,7 @@ constexpr uint8_t kFileVersion = 1;
 size_t encode(const Settings& s, uint8_t* out)
 {
     uint8_t* p = out;
-    *p++ = s.beat;
+    *p++ = beatId(s.beat);
     *p++ = s.speed;
     *p++ = layoutByte(s);
     *p++ = s.page;
@@ -1088,7 +1144,7 @@ bool decode(const uint8_t* data, size_t length, Settings& s)
         return false;
     }
     const uint8_t* p = data;
-    s.beat = *p++;
+    s.beat = beatOfId(*p++);
     s.speed = *p++;
     s.layout = *p & 1;
     s.sampleAccent = *p >> 1 ? static_cast<uint8_t>((*p >> 1) - 1) : kSampleAccentDefault;

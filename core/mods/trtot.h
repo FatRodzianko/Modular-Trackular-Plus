@@ -128,6 +128,7 @@ uint8_t accentVolume(const Instrument& in, uint8_t sampleAccent);
 
 // CE's numbers the rules write (checked against Sequencer::strFxConsts in trtotCe.cpp)
 constexpr uint8_t kFxNone = 0;
+constexpr uint8_t kFxRoll = 3;            // FX_TYPE_ROLL
 constexpr uint8_t kFxSlice = 25;          // FX_TYPE_SAMPLE_SLICE
 constexpr uint8_t kFirstBeatSliceNote = 24; // FIRST_BEAT_SLICE_NOTE, C2
 constexpr uint8_t kMaxSlices = 48;          // MAX_SLICE_NUMBER
@@ -302,12 +303,18 @@ uint8_t mutedRows(const Settings& s); // bit r
 
 // ---- the ready-made beats ----------------------------------------------------------------------
 
-constexpr uint8_t kBeats = 34;
+constexpr uint8_t kBeats = 59;
 constexpr uint8_t kSavedBeat = kBeats + 1;
+// The number the record keeps for Settings::beat, so a new beat can go anywhere in the list. 35 has been a saved
+// beat's since 1.0, which had 34; 1.0 and 1.1 read a later beat's as Custom.
+constexpr uint8_t kSavedBeatId = 35;
+uint8_t beatId(uint8_t n);
+uint8_t beatOfId(uint8_t id); // Custom for one this version doesn't have
 const char* beatName(uint8_t n); // 0 is "Custom"
 uint8_t beatLength(uint8_t n);
 // Beat n's lanes into the rows with their Names (every row with that Name); other rows are emptied. All rows
-// take the beat's length; accents and FX are cleared. Speed and the kit stay.
+// take the beat's length; accents are cleared, and the FX are the beat's (Rolls, late hits and note lengths, in FX 2). Speed and the
+// kit stay.
 void loadBeat(Settings& s, uint8_t n);
 
 // ---- the record and the library files ----------------------------------------------------------

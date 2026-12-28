@@ -20,7 +20,7 @@ from mockups_arpfill import (CHANCE, FX_LONG, FX_ROW, FX_SHORT, LIST_H, LIST_Y, 
                              column_x, config_screen, cover, frame_column, fx_text, label)
 from mockups_synths import write
 import trtot_model as model
-from trtot_beats import P as READY
+from trtot_beats import FX as READY_FX, P as READY
 from patternscreen import CURSOR_ROW, OFFSET, POS_Y, STEP_H, TRACK_W, Pattern, Step, pattern_screen
 from svgscreen import (BLACK, COL, GREEN, GREY_08, GREY_0A, GREY_12, GREY_22, GREY_33, GREY_57, GREY_77, GREY_90,
                        RED, WHITE, Screen, text_width)
@@ -65,7 +65,17 @@ BEAT = {
 }
 MUTED = {("RD", 28)}                             # Shift + Note on RD's step 29: kept, not filled
 STEP_FX = {("RS", 6): [(CHANCE, 50)], ("SH", 26): [(ROLL, 4)]}
+STEP_FX2: dict = {}                              # as STEP_FX, in Fx 2: a ready-made beat's
 ROW_ORDER = [r[0] for r in PERC_KIT]
+
+
+def ready(name: str) -> None:
+    """The Steps pages' beat is this ready-made one from here on"""
+    length, lanes = READY[name]
+    BEAT.update({row: lanes.get(row, "-" * length) for row in ROW_ORDER})
+    MUTED.clear()
+    STEP_FX.clear()
+    STEP_FX2.update({(row, i - 1): [fx] for row, steps in READY_FX.get(name, {}).items() for i, fx in steps.items()})
 
 
 def accent(row: str, n: int) -> bool:
@@ -293,6 +303,7 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
                     s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.accent)
                 else:
                     s.rect(x + 4, y + ch - h - 4, CELL_W - 11, h, R.repeat if past else R.hit)
+            fxs = fxs + STEP_FX2.get((row, n % length), [])
             for j, (t, _) in enumerate(fxs):
                 letter = FX_LONG[FX_SHORT.index(FX_ROW[t])][0]
                 s.text(x + 5 + 12 * j, y + 9, letter, 5, R.off if past else R.small, kind="val")
@@ -336,7 +347,8 @@ def steps_page(title: str, first_row: int, page: int, cursor: tuple[str, int], f
     else:
         label(s, 2, "Velocity", "Muted" if (row, n) in MUTED else (f"Acc {v}" if accent(row, n) else str(v) if v else "--"))
     label(s, 3, "Fx 1", fx1)
-    label(s, 4, "Fx 2", "----")
+    second = STEP_FX2.get((row, n), [])
+    label(s, 4, "Fx 2", fx_text(*second[0]) if second else "----")
     common_buttons(s, "Steps")
     s.frame(column_x(framed), 423, COL - 3, 55)
     if held:
@@ -572,6 +584,10 @@ def main() -> None:
           "After Fill with KD at 0 % and SN, CH and OH at 20 %, in the Micro-move and Volume view: the hits that moved "
           "are marked; an early one is in the step before")
     own_tracks = ["Auto"] * 8
+    ready("Trap 1")
+    write("trtot-rolls.svg", steps_page(f"{NAME}: Steps, Trap 1", 4, 1, ("CH", 28), 4),
+          "TR T0T's Steps page on Trap 1, rows 5-8, steps 17-32: CH's steps 29 and 31 have an R at the top; the cursor is "
+          "on step 29, and Fx 2 is selected and shows R  2")
     write("trtot-kitrows.svg", kit_page(f"{NAME}: Kit, the Row list", PERC_KIT, own_tracks,
                                         [(f"Track {i + 1}", False) for i in range(8)], -1, 0, held="row"),
           "TR T0T's Kit page with the Row button held: the list has All, then the eight rows; All is picked, so "
