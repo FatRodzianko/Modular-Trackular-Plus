@@ -16,6 +16,8 @@ Written to "<out folder>"/Projects, 120 BPM, a row 125 ms, the parts on Init wit
   LV1's: Off, Overdrive, Distortion.
 - LV4 8 voices DCO6 heavy and LV5 8 WAVE worst FX: the DCO6 set's E5 and the plugin set's P2
   (DEVICE_TEST_LADDER.md) under these names, for the CPU: the recorder logs it at each Stop.
+- LV6 PHASE start: ACD, ACD, PHASE with both Env Amts at 50 %, one voice. Pattern 0x01 is LV1's 0x02: before
+  PHASE's DCW opened its top over 40 ms, a click at each loud note.
 """
 from __future__ import annotations
 
@@ -35,6 +37,7 @@ PHRASE = (48, 55, 63, 72)               # C3 G3 D#4 C5, 3 rows each and a row of
 ROWS_A_NOTE = 4
 LOUD, SOFT = 100, 25
 OFF = mfx.NOTE_OFF_DEFAULT
+PHASE_START = {14: 0.5, 38: 0.5}        # PP_ENVAMT1, PP_ENVAMT2 (phEngine.h)
 VALUES = 0x110                          # strMtValues in project.mt
 LAST_INSTRUMENT, ACTUAL_PATTERN = VALUES + 1, VALUES + 4    # what pads play; the pattern the project opens on
 PATTERN_BITMASK = VALUES + 521          # allPatternsBitmask: tracks 1-8 with content, per pattern
@@ -120,6 +123,27 @@ def make(source: Path, out: Path, name: str, engines, slots, patterns, first: in
     return folder
 
 
+def make_start(axf: Path, source: Path, out: Path) -> Path:
+    """PHASE with its DCW envelope up to 100 %, the patch saved by the firmware and read back"""
+    from measure_dco6 import Rig
+    from test_synths import PHASE
+    r = Rig(axf)
+    r.set_instrument(0, PHASE)
+    for pid, value in PHASE_START.items():
+        r.set_param(0, pid, value)
+    r.call(r.first("_ZN5Synth20savePatchToWorkspaceEi"), r.synth, 0, max_insns=200_000_000)
+    data = bytes(r.sd.files.get("Workspace/0.patch", b""))
+    r = Rig(axf)
+    r.set_instrument(0, PHASE)
+    r.sd.files["Workspace/0.patch"] = bytearray(data)
+    loaded = r.call(r.first("_ZN5Synth22loadPatchFromWorkspaceEi"), r.synth, 0, max_insns=200_000_000) & 0xFF
+    if loaded != 1 or r.failures or any(abs(r.get_param(0, k) - v) > 1e-3 for k, v in PHASE_START.items()):
+        raise RuntimeError(f"PHASE's patch doesn't load back: {loaded}, {r.failures[:1]}")
+    folder = make(source, out, "LV6 PHASE start", ("ACD", "ACD", "PHASE"), None, (clicks(2),))
+    (folder / "2.patch").write_bytes(data)
+    return folder
+
+
 def make_load(axf: Path, source: Path, out: Path) -> list:
     """The two CPU projects, 8 voices held"""
     from make_dco6_test_projects import check_patch, patch_bytes
@@ -150,7 +174,7 @@ def main() -> int:
         print(__doc__)
         return 2
     axf, source, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
-    folders = [make(source, out, *entry) for entry in SOUND] + make_load(axf, source, out)
+    folders = [make(source, out, *entry) for entry in SOUND] + make_load(axf, source, out) + [make_start(axf, source, out)]
     for folder in folders:
         print(f"wrote {folder}")
     return 0

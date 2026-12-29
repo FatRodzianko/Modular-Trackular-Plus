@@ -1232,6 +1232,19 @@ loudness of the final output over the loudest 400 ms, Init patch:
     12 dB in one block. That goes with equal volumes or more voices, as the user heard. Not changed.
   - Lowering Polyphony while notes sound cuts the removed voices off at once (`InstrumentImpl::recreateVoices`,
     CE's): two cuts in the second recording fit that. ACD does it in the rig too. Not changed.
+- **PHASE's DCW opens its top over 40 ms (2026-12-29, the user's choice of two strengths, by ear).** On the
+  unit a DCW Attack of 50 ms took the click away but swelled like brass: the envelope still touches 100 %,
+  only later. The last percent hold most of the highs, so an envelope that touches 100 % and falls away gives
+  a cycle or two of them alone. Each DCO's DCW now reaches 85 % at once (`PH_TOP`) and goes on from
+  there, or from where it was, at 15 % in 40 ms (`PH_TOP_S`); it falls freely. A held 100 % stays there
+  through new notes.
+  - Env Amt 50 %, C3 after a softer one, highs over 3 kHz against the peak in 7.5 ms steps: -25.5, -27.2,
+    -31.7, -37.5 dB before, -46.4, -41.6, -35.8, -37.5 now, the same from there on. Init is the same sample
+    for sample. A patch that holds DCW at 100 % starts softer for 40 ms.
+  - Cost: Init 14,112 to 14,152 instructions a block and voice. Memory: a voice 320 to 328 B, in the pool.
+  - `test_synths_dsp.py`'s burst guards it, and `plant.py` has its fault. Two checks changed, with why beside
+    them: a DCW held at 100 % is compared with `sy9` from 40 ms on, and PHASE's bands limit where something
+    moves went from 3.0 to 3.5 dB (3.12 measured, all of it in the first 60 ms).
 - **State (2026-12-27):** on `modular` at trtot-1.1 (c874581). The release tier's 120 jobs pass, the
   first full run after four checks were corrected (PAST_FAILURES.md, and as_before above), and the
   host tests pass. The LV projects (DEVICE_TEST_LADDER.md) play in the boot rig, all five on the

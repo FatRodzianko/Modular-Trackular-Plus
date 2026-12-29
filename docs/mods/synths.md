@@ -124,7 +124,8 @@ place of oscillator 2. *Noise Mod* roughens oscillator 2 with noise: a roughness
 
 **DCW**: the phase distortion's amount for each oscillator (*DCW 1*, *DCW 2*; at 0 most shapes are a
 pure sine), how much the DCW Envelope moves each (*Env Amt 1*, *Env Amt 2*), and *Key Follow*, which
-lowers or raises the DCW with the note, around middle C.
+lowers or raises the DCW with the note, around middle C. The top of the range, from 85 to 100 %, always
+opens over about 40 ms, so a fast DCW Env that reaches 100 % starts a note bright without a click.
 
 ![PHASE's DCW section: DCW 1 selected, at 50 %](img/synths-phase-dcw.svg)
 

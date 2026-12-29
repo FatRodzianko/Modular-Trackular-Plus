@@ -242,6 +242,7 @@ recorder's log.
 | `LV2 levels` | Pattern 0x01: ACD, DCO6, WTFM in turn. 0x02: DCO6 loud and soft, then jumping | The same for DCO6 |
 | `LV3 drive` | Pattern 0x01: ACD with no effect, with Overdrive, with Distortion | The trims, and that the card's old effect files were replaced: with them the last two are 6 and 8.5 dB quieter |
 | `LV4 8 voices DCO6 heavy` | E5's patch, 8 voices | The CPU. E5 before, on the unit: average 31-32 %, slowest 44-46 % |
+| `LV6 PHASE start` | Pattern 0x01: LV1's pattern 0x02 on PHASE with both Env Amts at 50 % and one voice | The click at each loud note, with PHASE's DCW from before 2026-12-29. Needs only `PHASE.psyn` |
 | `LV5 8 WAVE worst FX` | P2's setup, 8 voices. Loud: it reaches full scale, so turn the volume down first | The CPU, WAVE with both slots at their heaviest |
 
 In the emulator the phrase in pattern 0x01 averages ACD -12.2, WAVE -10.3, PHASE -12.2, DCO6 -10.8 and
