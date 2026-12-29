@@ -903,6 +903,10 @@ block 42 %, none over time; longest main-loop gap 8 ms; max stack 8,073; free he
 user found the list's order strange (Trap 1 and 2 far from Trap 3 and 4) and asked about Rock 2 to 6's loudness: the list now has like beside like,
 and those hats have the recordings' loudness. Only the beat table changed.
 
+**After it (2026-12-28):** clean images of `546d25e`'s source. Host tests, `mem_budget.py`, `test_static_init.py`, `check_mockups.py` (160 images),
+`test_trtot_beats.py` and the walk of the unit's steps: 0 failures. Release tier: 114 jobs run, 11 from the cache, 0 failed. Against `trtot-1.1`: flash
+6,264 B more, SDRAM 96 B more; DTCM, ITCM, OCRAM and heap the same. The new order and the four hats haven't been on the unit.
+
 ## 7. How the settings become steps
 
 A Python model, `tools/docs/trtot_model.py`, is this section; host tests compare with vectors it writes,
