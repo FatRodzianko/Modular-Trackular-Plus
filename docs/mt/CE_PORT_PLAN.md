@@ -1252,7 +1252,9 @@ loudness of the final output over the loudest 400 ms, Init patch:
   Then the unit (above).
 - **State (2026-12-29):** the DCW change with `modular` at trtot-1.2 (8e93bc8) merged in, not on `modular` yet.
   The release tier's 125 jobs pass (121 run, 4 from cache), and the host tests pass. LV6 plays in the boot
-  rig on the new recorder image and on the one the unit has. Not on the unit yet: the new PHASE by ear.
+  rig on the new recorder image and on the one the unit has. The new PHASE passed on the unit by ear, on
+  LV6 and on the user's own patch, with the recorder image of 2026-12-27 (DEVICE_TEST_LADDER.md). PHASE at
+  8 voices hasn't been timed there since the change, and the merged image hasn't been on the unit.
 
 **Hardware checklist** (for you, after the tests): chords on 8 voices on each engine (the
 1.2.0 screech came only on the unit); the heaviest patch (both oscillators on the super saw,

@@ -261,6 +261,12 @@ louder than they are. The log: no block over time, no synth over its limit.
 PHASE's "pops" (recorded with the DCW envelope turned up, Polyphony 1; CE_PORT_PLAN.md 3.15, Level and
 clicks) are its DCW envelope's attack, not the old click.
 
+**PHASE with the DCW change (2026-12-29, the same recorder build, the new `PHASE.psyn`):** passed by ear on
+`LV6 PHASE start` and on the user's own patch with DCW Attack at 0.005 s. The log, one voice: 7 plays, the
+longest 32 s, average 6-8 %, slowest 20 %, no block over time. The first try sounded unchanged because the
+file had gone into the card's old top-level `/Synths`, which the firmware doesn't read. A card used before
+CE's 94cdc96 has both folders, so steps that copy a synth should name `/System/Synths` and say so.
+
 ## The Resample set: the recorder with the tracker in it
 
 `python tools/emu/make_resample_test_projects.py "<project>" build/device/resample_card` writes the two
