@@ -1250,7 +1250,8 @@ loudness of the final output over the loudest 400 ms, Init patch:
   host tests pass. The LV projects (DEVICE_TEST_LADDER.md) play in the boot rig, all five on the
   plain image and LV1, LV4 and LV5 on the recorder's. `test_synths_dsp.py`'s clicks guards the note starts.
   Then the unit (above).
-- **State (2026-12-29):** the DCW change with `modular` at trtot-1.2 (8e93bc8) merged in, not on `modular` yet.
+- **State (2026-12-29):** the DCW change with `modular` at trtot-1.2 (8e93bc8) merged in, then merged into
+  `modular` as synths-1.2, with Synth FX 1.2 (the trims).
   The release tier's 125 jobs pass (121 run, 4 from cache), and the host tests pass. LV6 plays in the boot
   rig on the new recorder image and on the one the unit has. The new PHASE passed on the unit by ear, on
   LV6 and on the user's own patch, with the recorder image of 2026-12-27 (DEVICE_TEST_LADDER.md). PHASE at
