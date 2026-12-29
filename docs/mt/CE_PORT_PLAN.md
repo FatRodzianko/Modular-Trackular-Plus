@@ -1220,11 +1220,23 @@ loudness of the final output over the loudest 400 ms, Init patch:
     phase 1 build's old trims. The two gains then differ by float rounding, so it holds them to the
     last bit and no longer to an exact match: 27 (Overdrive) and 414 (Distortion) of 16,640 samples
     are 1 apart, and with the gain made exactly the old one both match sample for sample again.
+- **On the unit (2026-12-29):** the synth level set passed (DEVICE_TEST_LADDER.md has the CPU). The user
+  heard pops on PHASE at LV1's pattern 0x02 with the DCW envelope turned up and Polyphony 1, and recorded
+  them. The recordings and the same pattern in the boot rig agree:
+  - No note start has a step outside the wave's own edges, so it isn't the old click. With Env Amt high the
+    DCW reaches 100 % at the envelope's peak for a cycle or two, where the saw's edge is at its shortest
+    (`PH_KNEE`, 4 samples), then falls. A note's first edges are about 3 times as steep as its edges 25-60 ms
+    in: 2.9-3.1 on the unit, 3.1 in the rig at Env Amt 50 %, and the same with 1 or 4 voices and at equal
+    volumes. On Init 1.3, as ACD, VAP, WTFM and FAT (1.3-1.5). DCW Attack at 50 ms takes them away (0.2).
+  - With one voice, a loud note after a soft one also takes over the sounding voice, so its level moves
+    12 dB in one block. That goes with equal volumes or more voices, as the user heard. Not changed.
+  - Lowering Polyphony while notes sound cuts the removed voices off at once (`InstrumentImpl::recreateVoices`,
+    CE's): two cuts in the second recording fit that. ACD does it in the rig too. Not changed.
 - **State (2026-12-27):** on `modular` at trtot-1.1 (c874581). The release tier's 120 jobs pass, the
   first full run after four checks were corrected (PAST_FAILURES.md, and as_before above), and the
   host tests pass. The LV projects (DEVICE_TEST_LADDER.md) play in the boot rig, all five on the
   plain image and LV1, LV4 and LV5 on the recorder's. `test_synths_dsp.py`'s clicks guards the note starts.
-  Not run: the unit.
+  Then the unit (above).
 
 **Hardware checklist** (for you, after the tests): chords on 8 voices on each engine (the
 1.2.0 screech came only on the unit); the heaviest patch (both oscillators on the super saw,

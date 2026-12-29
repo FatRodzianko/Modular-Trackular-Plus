@@ -247,6 +247,19 @@ recorder's log.
 In the emulator the phrase in pattern 0x01 averages ACD -12.2, WAVE -10.3, PHASE -12.2, DCO6 -10.8 and
 WTFM -10.5 (K-weighted, dB); LV3 reads -12.2, -12.0 and -15.1.
 
+**On the unit (2026-12-29, recorder build):** all passed by ear, PHASE after a second look at its note
+starts. PHASE's Init sounds duller than ACD's and DCO6's brighter than WTFM's, so they seem quieter and
+louder than they are. The log: no block over time, no synth over its limit.
+
+| Project | Average | Slowest |
+|---|---|---|
+| `LV3 drive`, 82 s | 16 % | 31 % |
+| `LV4 8 voices DCO6 heavy`, both plays | 30 % | 40 % |
+| `LV5 8 WAVE worst FX`, both plays | 38 % | 52 % |
+
+PHASE's "pops" (recorded with the DCW envelope turned up, Polyphony 1; CE_PORT_PLAN.md 3.15, Level and
+clicks) are its DCW envelope's attack, not the old click.
+
 ## The Resample set: the recorder with the tracker in it
 
 `python tools/emu/make_resample_test_projects.py "<project>" build/device/resample_card` writes the two
