@@ -28,6 +28,8 @@ FAULTS = [
     ("WAVE: oscillator seed", "wtEngine.h", "0x12345678u ^", "0x12345679u ^", "WAVE as sy9"),
     ("PHASE: one shape short", "phEngine.h", "#define PH_SHAPES           8u", "#define PH_SHAPES           7u",
      "PHASE as sy9"),
+    ("PHASE: the DCW's top opens at once", "phEngine.h", "#define PH_TOP              0.85f",
+     "#define PH_TOP              1.0f", "no burst"),
     ("Chorus: tap low-pass", "../synthfx/synthFxDsp.h", "#define CHORUS_LP           0.7226f", "#define CHORUS_LP           0.7f",
      "Chorus as sy9"),
     ("WAVE: the voice reads the old Distortion", "wtEngine.h", "        e->pre(e->pre_ctx, out);\n",

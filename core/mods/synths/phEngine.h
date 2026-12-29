@@ -86,6 +86,7 @@ struct ph_voice {
     float mean[2];                          /* each DCO's mean last block (taken off, ramped) */
     struct ph_shape cur[2][2];              /* each DCO's shapes playing: a new one waits for the cycle's start */
     float g[2];                             /* each DCO's gain last block (the next one ramps from it) */
+    float dcw[2];                           /* each DCO's DCW last block (its top opens from there) */
 };
 
 /* ---- the voice ---------------------------------------------------------------------- */
@@ -111,6 +112,7 @@ static inline void ph_voice_init(struct ph_voice *e)
         e->lfo_hold[k] = 0.0f;
         e->lfo_done[k] = 0;
         e->mean[k] = 0.0f;
+        e->dcw[k] = 0.0f;
     }
 }
 
@@ -474,6 +476,12 @@ static uint32_t dco_run(uint32_t ph, uint32_t inc, uint8_t *sel, const struct ph
                                              * loud as the built-in engines' (measured through CE's host,
                                              * 2026-12-17); chords go into the part's soft clip */
 #define PH_OUT_LIMIT        (2.0f * 5.5f)   /* limit() at the output gain: it clips where it did at 0.25 */
+/* A DCW rises at once up to PH_TOP, and through the rest of the way to 100 % in PH_TOP_S. The last few
+ * percent hold most of the highs (a saw's edge is 17 samples of a C3 at 90 %, 4 at 100 %), so an
+ * envelope that touched 100 % and fell away gave a cycle or two of them alone: a click at each note. */
+#define PH_TOP              0.85f
+#define PH_TOP_S            0.04f
+#define PH_TOP_STEP         ((1.0f - PH_TOP) * WT_BLOCK / (PH_TOP_S * WT_RATE))    /* a block */
 #define PH_KEY_SPAN         48.0f           /* Key Follow 100 %: DCW -100 % four octaves above middle C */
 #define PH_DETUNE_CENTS     100.0f          /* the Mod Matrix's Detune: 100 % is 100 cents more on DCO 2 */
 #define PH_NOISE_WIDTH      1.0f            /* Noise Mod 100 %: the pitch spread about 2 x the pitch (noise) */
@@ -554,6 +562,12 @@ static void ph_voice_render(struct ph_voice *e, const float *p, float *out, floa
         float d = clampf(clampf(p[PP_DCW1 + k], 0.0f, 1.0f)
                          + clampf(p[k ? PP_ENVAMT2 : PP_ENVAMT1], -1.0f, 1.0f) * we
                          + m[PH_DST_DCW] + m[PH_DST_DCW1 + k] - kf, 0.0f, 1.0f);
+        float top = e->dcw[k] + PH_TOP_STEP;    /* where it was, a step on: a held 100 % stays there */
+        if (e->fresh || top < PH_TOP)
+            top = PH_TOP;
+        if (d > top)
+            d = top;
+        e->dcw[k] = d;
         uint32_t a = list_pick(p[PP_WAVE1 + k], PH_SHAPES);
         uint32_t b = list_pick(p[PP_WAVE1B + k], 1u + PH_SHAPES);    /* 0: Off */
         two[k] = b && !(a >= PH_RESO && b - 1u >= PH_RESO);           /* not two resonant ones */

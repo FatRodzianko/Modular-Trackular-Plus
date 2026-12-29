@@ -248,9 +248,16 @@ OUT_GAIN = {"wave": 4.0, "phase": 5.5}     # wtEngine.h's WT_OUT_GAIN, phEngine.
 # ramps follow a moving control half a block later than sy9's steps did, and PHASE's shapes change at
 # a cycle's start: on these short renders that measured up to 0.86 dB a band and 0.79 dB of level for
 # WAVE (Env Amt -1: an 8-octave sweep), 2.71 dB and 0.06 dB for PHASE (2026-12-17).
-MOVED_BANDS_DB = 3.0
+# PHASE's limit went from 3.0 to 3.5 dB on 2026-12-29: its DCW's last 15 % opens over 40 ms, which takes highs
+# off a note's start by design. The case that moved, the DCO envelope on the DCW (Mod 2->3), read 3.12 dB in
+# the 3.2 kHz band over the whole note and the same as before from 60 ms on.
+MOVED_BANDS_DB = {"wave": 3.0, "phase": 3.5}
 MOVED_LEVEL_DB = 1.0
 CLICK_LIMIT = {"phase": 0.05, "wave": 0.15}     # clicks(): WAVE's own waveform has corners
+# PHASE's DCW opens its last 15 % over 40 ms (PH_TOP, since 2026-12-29), which sy9's doesn't: a DCW held at
+# 100 % matches sy9 sample for sample from there (14 blocks, and a cycle for the shape to be taken up).
+OPENED = {"DCW 0 and 1": 18 * BLOCK}
+BURST_DB = -34.0        # burst(): the highs a note may start with, against its peak
 STILL = {"wave": {14: 0.0}, "phase": {14: 0.0, 38: 0.0}}   # the envelopes' amounts at 0: the filter and DCW still
 STILL_CASES = {   # the cases where, with STILL, nothing moves between blocks: these match sy9 exactly
     "wave": lambda n: n == "Init" or n.split()[0] in ("Type", "Wave", "Digital", "Noise", "Drive", "Reset", "Tune,"),
@@ -316,6 +323,8 @@ def parity(r: Rig, quick: bool) -> None:
                 out = r.play(engine, {**init, **FX_INIT, **change, **variant}, script)
                 a = out["a"] / g
                 e = same(a, out["r"])
+                if engine == "phase" and name in OPENED:
+                    e = same(a[OPENED[name]:], out["r"][OPENED[name]:])
                 if rms(out["r"]) < 1e-4:
                     silent.append(name)
                 if variant and name in exact_want:
@@ -326,13 +335,13 @@ def parity(r: Rig, quick: bool) -> None:
                     moved += 1
                     bd, lv = band_diff(a, out["r"]), abs(db(rms(a) / max(rms(out["r"]), 1e-12)))
                     worst_band, worst_level = max(worst_band, bd), max(worst_level, lv)
-                    if bd > MOVED_BANDS_DB or lv > MOVED_LEVEL_DB:
+                    if bd > MOVED_BANDS_DB[engine] or lv > MOVED_LEVEL_DB:
                         print(f"     {engine} {name}{' (still)' if variant else ''}: bands {bd:.2f} dB, "
                               f"level {lv:.2f} dB from sy9's")
         check(not not_exact, f"{engine.upper()} over its output gain as sy9, sample for sample, where nothing "
                              f"moves ({len(exact_want)} cases with the envelope amounts at 0): largest difference "
                              f"{worst_exact:.3g} of the peak {not_exact or ''}")
-        check(worst_band <= MOVED_BANDS_DB and worst_level <= MOVED_LEVEL_DB,
+        check(worst_band <= MOVED_BANDS_DB[engine] and worst_level <= MOVED_LEVEL_DB,
               f"{engine.upper()}: {moved} of {2 * len(cases)} renders move between blocks; their bands within "
               f"{worst_band:.2f} dB of sy9's, level within {worst_level:.2f} dB")
         check(not silent, f"{engine.upper()}: every case sounds {silent or ''}")
@@ -374,6 +383,32 @@ def clicks(r: Rig) -> None:
             check(worst["r"] > 0.2, f"clicks: sy9's PHASE shows them ({100 * worst['r']:.0f} % of the peak)")
         check(worst["a"] < CLICK_LIMIT[engine], f"clicks: {engine.upper()}'s note starts have no step "
               f"({100 * worst['a']:.1f} % of the peak, under {100 * CLICK_LIMIT[engine]:.0f} %)")
+
+
+def burst(r: Rig) -> None:
+    """PHASE with its DCW envelope up to 100 % (Env Amt 50 %), one voice, a loud note after a soft one: heard
+    on the unit as a click (2026-12-29). The highs over 3 kHz in 7.5 ms windows, against the peak. sy9's
+    runs here too and must show the burst. Then a DCW held at 100 %: after 60 ms it's as bright as sy9's."""
+    lead, after = 84, 84
+    script = [("volume", 0.2), ("on", 48), ("render", lead), ("volume", 0.8), ("on", 48), ("render", after)]
+
+    def highs(y: np.ndarray) -> np.ndarray:
+        f = np.fft.rfftfreq(len(y), 1 / RATE)
+        h = np.fft.irfft(np.fft.rfft(y) / np.sqrt(1 + (3000.0 / np.maximum(f, 1.0)) ** 8), len(y))
+        w, h = int(0.0075 * RATE), h[lead * BLOCK:]
+        return np.array([db(rms(h[i * w:(i + 1) * w])) for i in range(len(h) // w - 1)]) - db(float(np.max(np.abs(y))))
+
+    out = r.play("phase", {**PHASE_INIT, **FX_INIT, 14: 0.5, 38: 0.5}, script)
+    a, s = highs(out["a"]), highs(out["r"])
+    print(f"info burst: highs at the start, ours {a[:6].round(1)}, sy9's {s[:6].round(1)}")
+    check(max(s[:6]) > BURST_DB + 5, f"burst: sy9's PHASE shows it ({max(s[:6]):.1f} dB)")
+    check(max(a[:6]) < BURST_DB, f"burst: PHASE's note starts with no burst of highs ({max(a[:6]):.1f} dB of the "
+                                 f"peak, under {BURST_DB:.0f})")
+    # 22 to 67 ms: later the note is dull enough that sy9's own steps at the blocks' edges show in its highs
+    check(float(np.max(np.abs(a[3:9] - s[3:9]))) < 1.0, "burst: past the start the note is as bright as sy9's")
+    out = r.play("phase", {**PHASE_INIT, **FX_INIT, 12: 1.0, 13: 1.0, 14: 0.0, 38: 0.0}, script)
+    a, s = highs(out["a"]), highs(out["r"])
+    check(float(np.max(np.abs(a[8:] - s[8:]))) < 1.0, "burst: a DCW held at 100 % is as bright as sy9's after 60 ms")
 
 
 def fx_state(r: Rig, owner: int) -> int:
@@ -842,6 +877,7 @@ def main() -> int:
           f"{r.size['a_phase_size']} B (sy9 {r.size['r_phase_size']}), effect state {r.size['a_fx_size']} B")
     parity(r, quick)
     clicks(r)
+    burst(r)
     chorus(r)
     modulation(r)
     distortion(r)
