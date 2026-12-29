@@ -335,15 +335,16 @@ void testStart()
         card.writes.clear();
         plugins::start(card, testEnv());
         check(card.writes.empty(), "start again: nothing written");
-        // A start after a power-up: the pack's files are left, and not read back (none is in
-        // kShipped): one read each, the list's header
+        // A start after a power-up: the pack's files are left, and not read back: one read each,
+        // the list's header, and one for the size of each file whose name is in kShipped (Overdrive,
+        // Distortion, Bit Crusher), which is no shipped file's size
         card.writes.clear();
         card.renames.clear();
         card.reads = 0;
         plugins::forget();
         plugins::start(card, testEnv());
         check(card.writes.empty() && card.renames.empty(), "start: the pack's own files left");
-        check(card.reads == 6, "start: no pack file read back, only the list's headers");
+        check(card.reads == 6 + 3, "start: no pack file read back, only the list's headers and three sizes");
     }
     {
         // Some of the pack there, one changed by the user: left as it is
@@ -601,8 +602,24 @@ void testReplace()
     }
     plugins::shippedForTests(nullptr, 0);
 
-    // What the firmware ships: no release's file differs from today's pack (build_pack.py's SHIPPED)
-    check(plugins::shippedCount() == 0 && plugins::shippedList() == nullptr, "shipped: none yet");
+    // What the firmware ships: the first pack's three files that changed since, each a pack file's
+    // name and none of them today's file (build_pack.py's SHIPPED)
+    check(plugins::shippedCount() == 3 && plugins::shippedList() != nullptr, "shipped: the first pack's three files");
+    bool older = true;
+    for (size_t i = 0; i < plugins::shippedCount(); i++)
+    {
+        const plugins::ShippedFile& s = plugins::shippedList()[i];
+        bool found = false;
+        for (size_t k = 0; k < plugins::packCount(); k++)
+        {
+            const plugins::PackFile& p = plugins::packAt(k);
+            if (std::string(p.name) != s.name)
+                continue;
+            found = p.size != s.size || plugins::fileHash(p.data, p.size) != s.hash;
+        }
+        older = older && found;
+    }
+    check(older, "shipped: each a pack file's name, and not today's file");
 }
 
 void testMarker()

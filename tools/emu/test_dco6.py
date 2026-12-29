@@ -54,8 +54,9 @@ DCO6 = 66
 RENDER = "_ZN7mtsynthL9d6_renderEPNS_8d6_voiceEPKfPfS4_ff"
 META = "_ZN11psyn_bridge13PluginAdapterIN9polysynth12_GLOBAL__N_19Dco6VoiceEE14createMetadataEPKvPv"
 N_PARAMS = 35
-# d6_voice (core/mods/synths/d6Engine.h): 31 four-byte fields, then the bytes
-OFF_STAGE, OFF_NOTE, OFF_SLOT, OFF_SIZE, OFF_INDEX = 124, 126, 127, 128, 129
+# d6_voice (core/mods/synths/d6Engine.h): 34 four-byte fields (31, and duty and lvl[2] since
+# 2026-12-17), then the bytes
+OFF_STAGE, OFF_NOTE, OFF_SLOT, OFF_SIZE, OFF_INDEX = 136, 138, 139, 140, 141
 P = dict(range=0, tune=1, fine=2, saw=3, pulse=4, sub=5, noise=6, pw=7, pwm=8, pwm_src=9, lfo_pitch=10, hpf=11,
          cutoff=12, res=13, env_amt=14, lfo_cut=15, key=16, attack=17, decay=18, sustain=19, release=20, vca=21,
          lfo_wave=22, lfo_rate=23, lfo_delay=24, lfo_sync=25, lfo_trig=26, unison=27, detune=28, width=29,

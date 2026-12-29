@@ -35,6 +35,7 @@ from pathlib import Path
 FS = 44100.0
 BLOCK = 128
 CTRL = 8                      # control-rate step, samples
+LEVEL = 1.72                  # the output level: 0.2 x 8.6 (+18.7 dB), an Init note as loud as the built-in engines' (2026-12-17)
 
 LFO_SHAPES = ("Triangle", "Sine", "Square", "Ramp Up", "Ramp Down", "Random S&H", "Random Smooth")
 HPF_OFF_HZ = 20.0                      # HPF at its minimum is Off (bypassed)
@@ -172,6 +173,8 @@ class Voice:
         self.drift = [0.0, 0.0]  # pitch, cutoff random walks
         self.note_off = [0.0, 0.0]
         self.slot, self.size = 0, 1
+        self.lvl = None          # the output gains last block (None: a new note, nothing to ramp from)
+        self.duty = None         # the pulse's duty last control step (None: a new note)
 
     # --- notes -------------------------------------------------------------------------------
     def note_on(self, note, slot=0, size=1):
@@ -180,6 +183,8 @@ class Voice:
         self.slot, self.size = slot, size
         if self.pitch is None or p["glide"] <= 0.0 or self.stage == 0:
             self.pitch = float(note)
+        if self.stage == 0:                # from silence: the gains and the duty start where they are
+            self.lvl, self.duty = None, None
         self.stage = 1
         self.gate_on = True
         self.lfo_age = 0.0
@@ -263,7 +268,14 @@ class Voice:
             det_c, pan, stack_gain = 0.0, 0.0, 1.0
         a_ = (pan + 1.0) * 0.5                     # equal power (sqrt law), centre 1 each side
         gl, gr = math.sqrt(2.0 * (1.0 - a_)) * stack_gain, math.sqrt(2.0 * a_) * stack_gain
-        level = p["volume"] * 0.2 * (1.0 + 0.046 * v * tol[5])
+        level = p["volume"] * LEVEL * (1.0 + 0.046 * v * tol[5])
+        # the output gains ramp across the block from last block's (a velocity, Volume or Width change)
+        gl, gr = gl * level, gr * level
+        if self.lvl is None:
+            self.lvl = (gl, gr)
+        gl0, gr0 = self.lvl
+        dgl, dgr = (gl - gl0) / BLOCK, (gr - gr0) / BLOCK
+        self.lvl = (gl, gr)
         hpf_hz = min(max(p["hpf"], HPF_OFF_HZ), 2000.0)
         hpf_on = hpf_hz > HPF_OFF_HZ + 0.5
         hg = tan_pade(math.pi * hpf_hz / FS)
@@ -291,6 +303,12 @@ class Voice:
             pwv = min(1.0, max(0.0, p["pw"] + p["pwm"] * mod * (0.5 if p["pwm_src"] == 0 else 1.0)
                                + 0.03 * v * tol[4]))
             duty = 0.5 - 0.45 * pwv
+            # the duty moved past the phase: the pulse flips here, a step the edges don't see; it gets
+            # the correction too, half a sample before the control step's first sample
+            pend = 0.0
+            if self.duty is not None and duty != self.duty and ((self.phase < self.duty) != (self.phase < duty)):
+                pend = (2.0 if self.phase < duty else -2.0) * p["pulse"]
+            self.duty = duty
             # cutoff in octaves
             oct_ = (8.0 * p["env_amt"] * self.env
                     + 4.0 * p["lfo_cut"] ** 2 * lfo + p["key"] * (self.pitch - 60.0) / 12.0
@@ -336,6 +354,8 @@ class Voice:
                         steps.append(((ph - duty) / dt, -2.0 * p["pulse"]))
                 elif prev < duty <= ph:
                     steps.append(((ph - duty) / dt, -2.0 * p["pulse"]))
+                if i == c0 and pend != 0.0:
+                    steps.append((0.5, pend))
                 for d, step in steps:
                     r = blep4(min(d, 1.0))
                     for j in range(4):
@@ -363,9 +383,11 @@ class Voice:
                     y = vv + s[j]
                     s[j] = y + vv
                     u = y
-                y = u * comp * amp * level
-                out_l[i] += y * gl
-                out_r[i] += y * gr
+                y = u * comp * amp
+                out_l[i] += y * gl0
+                out_r[i] += y * gr0
+                gl0 += dgl
+                gr0 += dgr
         if self.stage == 3 and (self.gate < 1e-4 if p["vca"] else self.env < 1e-4):   # Gate: silent once it closes
             self.stage = 0
             self.env = 0.0

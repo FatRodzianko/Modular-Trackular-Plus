@@ -31,10 +31,15 @@ PACK = [
 ]
 # The pack files earlier releases shipped that differ from today's (name, size, FNV-1a of the
 # bytes; core/mods/plugins/pluginPack.h). A card holding exactly one of them gets today's file.
-# Every release up to masterfx-2.1 (CE_20261113, modular-1.0, masterfx-2.0, modular-1.1,
-# CE_20261115, CE_20261116, masterfx-2.1) shipped today's six files byte for byte, so none yet.
 # When a pack file changes, add the one it replaces here, from the last release's synthfxPack.inc.
-SHIPPED: list[tuple[str, int, int]] = []
+SHIPPED: list[tuple[str, int, int]] = [
+    # Every release from CE_20261113 to trtot-1.2 (f68d10d's pack): Overdrive and Distortion with
+    # their first output trims, replaced 2026-12-17 (synthFxDsp.h's OD_TRIM, DS_TRIM), and Bit
+    # Crusher, whose code has the trims' table too (dist_level) though it uses neither
+    ("Overdrive.ptsfx", 11788, 0x6362A3F0),
+    ("Distortion.ptsfx", 9332, 0x2C9C9CDB),
+    ("BitCrusher.ptsfx", 5548, 0xC6A7D150),
+]
 INC = ROOT / "core" / "mods" / "synthfx" / "synthfxPack.inc"
 
 

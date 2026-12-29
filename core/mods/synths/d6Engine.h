@@ -43,7 +43,9 @@ enum : int
 #define D6_BLOCK            128u
 #define D6_CTRL             8u                      /* control-rate step, samples */
 #define D6_RATE             44100.0f
-#define D6_LEVEL            0.2f
+#define D6_LEVEL            1.72f                   /* 0.2 x 8.6 (+18.7 dB): an Init note as loud as the
+                                                     * built-in engines' Init notes (measured through CE's
+                                                     * host, 2026-12-17); chords go into the part's soft clip */
 #define D6_HPF_OFF_HZ       20.0f                   /* HPF at its minimum: Off (bypassed) */
 #define D6_HPF_MAX_HZ       2000.0f
 #define D6_BOOST_HZ         110.0f                  /* Bass Boost's shelf corner: by ear */
@@ -63,8 +65,11 @@ struct d6_voice
     float noteOff[2];           /* Vintage: per note, cents and octaves */
     float tol[6];               /* Vintage: per voice, -1..1: pitch, cutoff, attack, decay, pw, level */
     uint32_t rnd;
+    float duty;                 /* the pulse's duty last control step (-1: a new note, none yet) */
+    float lvl[2];               /* the output gains (left, right) last block: the next ramp from them */
     uint8_t stage;              /* 0 idle, 1 attack, 2 decay/sustain, 3 release */
     uint8_t gateOn, note, slot, size, index, glideFrom;
+    uint8_t fresh;              /* a new note: its gains start where they are */
 };
 
 static inline float d6_rand(d6_voice* v)    /* xorshift32, -1..1 */
@@ -194,6 +199,8 @@ static inline void d6_voice_init(d6_voice* v, int index)
     v->phase = (d6_rand(v) + 1.0f) * 0.5f;
     v->sub = 1.0f;
     v->size = 1;
+    v->duty = -1.0f;
+    v->fresh = 1;
 }
 
 /* lfoHz: the LFO's rate as the caller works it out for the next block (for LFO Trigger Free) */
@@ -201,6 +208,10 @@ static inline void d6_note_on(d6_voice* v, const float* p, uint32_t note, uint32
                               float lfoHz)
 {
     v->glideFrom = v->stage != 0 && p[DP_GLIDE] > 0.0f;
+    if (!v->stage) {                                /* from silence: nothing to ramp from */
+        v->fresh = 1;
+        v->duty = -1.0f;
+    }
     if (!v->glideFrom)
         v->pitch = (float)note;
     v->note = (uint8_t)note;
@@ -306,6 +317,17 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
     const float level = clampf(p[DP_VOLUME], 0.0f, 1.0f) * D6_LEVEL * (1.0f + 0.046f * vin * tol[5]);
     gl *= level;
     gr *= level;
+    /* the gains ramp across the block from last block's (a velocity, Volume or Width that changed) */
+    if (v->fresh) {
+        v->lvl[0] = gl;
+        v->lvl[1] = gr;
+        v->fresh = 0;
+    }
+    float gl0 = v->lvl[0], gr0 = v->lvl[1];
+    const float dgl = (gl - gl0) * (1.0f / D6_BLOCK), dgr = (gr - gr0) * (1.0f / D6_BLOCK);
+    const bool lvRamp = dgl != 0.0f || dgr != 0.0f;
+    v->lvl[0] = gl;
+    v->lvl[1] = gr;
 
     /* Bass Boost and the HPF: coefficients once a block (they aren't modulated inside a block) */
     const float hpfHz = clampf(p[DP_HPF], D6_HPF_OFF_HZ, D6_HPF_MAX_HZ);
@@ -336,6 +358,7 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
     float z[4] = { v->z[0], v->z[1], v->z[2], v->z[3] };
     float s0 = v->s[0], s1 = v->s[1], s2 = v->s[2], s3 = v->s[3];
     uint8_t stage = v->stage;
+    float duty0 = v->duty, pend = 0.0f;
     for (uint32_t c0 = 0; c0 < D6_BLOCK; c0 += D6_CTRL) {
         const float lfo = d6_lfo(v, p, lfoHz);
         if (v->glideFrom)
@@ -350,6 +373,11 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
         const float pwv = clampf(p[DP_PW] + p[DP_PWM] * (pwmEnv ? env : 0.5f * lfo) + 0.03f * vin * tol[4],
                                  0.0f, 1.0f);
         const float duty = 0.5f - 0.45f * pwv;
+        /* the duty moved past the phase: the pulse flips here, a step the edges below don't see; it
+         * gets the correction too, half a sample before the next sample */
+        if (duty != duty0 && duty0 >= 0.0f && ((phase < duty0) != (phase < duty)))
+            pend = (phase < duty ? 2.0f : -2.0f) * mixPulse;
+        duty0 = duty;
         /* cutoff: Hz, moved in octaves by the envelope, the LFO, the key and Vintage */
         const float oct = 8.0f * p[DP_ENV_AMT] * env + lfoCut * lfo
                           + p[DP_KEY] * (v->pitch - 60.0f) * (1.0f / 12.0f)
@@ -359,7 +387,8 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
         const float G = g / (1.0f + g), G1 = 1.0f - G;
         const float G2 = G * G, G4 = G2 * G2;
         const float fbDen = 1.0f / (1.0f + kq * G4);
-        for (uint32_t i = c0; i < c0 + D6_CTRL; i++) {
+        /* one sample; `first`: the control step's first, where a pending step goes; `ramp`: the gains move */
+        auto tick = [&](uint32_t i, const bool first, const bool ramp) __attribute__((always_inline)) {
             /* envelope */
             if (stage == 1) {
                 env += (1.3f - env) * ca;
@@ -380,6 +409,8 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
             phase += dt;
             z[2] = z[3];
             z[3] = 0.0f;
+            if (first && pend != 0.0f)
+                d6_blep4(z, 0.5f, pend);
             if (phase >= 1.0f) {
                 phase -= 1.0f;
                 sub = -sub;
@@ -419,9 +450,23 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
             vv = (u - s2) * G; u = vv + s2; s2 = u + vv;
             vv = (u - s3) * G; u = vv + s3; s3 = u + vv;
             const float y = u * comp * amp;
-            L[i] += y * gl;
-            R[i] += y * gr;
+            L[i] += y * gl0;
+            R[i] += y * gr0;
+            if (ramp) {
+                gl0 += dgl;
+                gr0 += dgr;
+            }
+        };
+        if (lvRamp) {
+            tick(c0, true, true);
+            for (uint32_t i = c0 + 1; i < c0 + D6_CTRL; i++)
+                tick(i, false, true);
+        } else {
+            tick(c0, true, false);
+            for (uint32_t i = c0 + 1; i < c0 + D6_CTRL; i++)
+                tick(i, false, false);
         }
+        pend = 0.0f;
     }
     if (stage == 3 && (gateVca ? gate < 1e-4f : env < 1e-4f))     /* Gate: silent once the gate closes */
         stage = 0;
@@ -433,6 +478,7 @@ static void d6_render(d6_voice* v, const float* p, float* L, float* R, float lfo
         v->z[k] = z[k];
     v->s[0] = s0; v->s[1] = s1; v->s[2] = s2; v->s[3] = s3;
     v->stage = stage;
+    v->duty = duty0;
     if (!stage)
         v->env = 0.0f;
     if (p[DP_LFO_TRIG] >= 0.5f)

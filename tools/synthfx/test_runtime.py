@@ -716,7 +716,11 @@ def cost(rig: Rig) -> None:
         for k, kn in enumerate(p.knobs):
             m.uc.reg_write(UC_ARM_REG_S0, f32(kn[2]))
             m.call(e[1], st, k)
+        # The same input as through the runtime, both blocks: rig.L still holds its output, and what a
+        # clipper costs depends on the sound
+        rig.m.write(rig.L, np.asarray(x, dtype="<f4").tobytes())
         m.call(e[2], st, rig.L, rig.R if r else 0, B, 1)
+        rig.m.write(rig.L, np.asarray(x, dtype="<f4").tobytes())
         alone = counted(lambda: m.call(e[2], st, rig.L, rig.R if r else 0, B, 1, max_insns=400_000_000))
         extra = through - alone
         print(f"info cost {f}: {alone:,} instructions per block alone, {through:,} through the runtime (+{extra:,})")
@@ -817,7 +821,8 @@ def pack_update(rig: Rig) -> None:
 
     # The firmware's own table
     rig.fresh()
-    check(rig.call("rig_shipped_count") == 0, "update: the firmware ships no older file yet (build_pack.py's SHIPPED)")
+    check(rig.call("rig_shipped_count") == 3, "update: the firmware's list has the three files the first pack shipped "
+          "(build_pack.py's SHIPPED)")
 
 
 def main() -> int:

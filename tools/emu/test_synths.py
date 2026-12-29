@@ -13,8 +13,9 @@ The plugins' headers carry the type ids 64 and 65 the firmware (synthsMod.h) and
 1. Each engine: a note sounds and stops after its release, the same twice, no asserts, the audio
    interrupt turned back on as often as off.
 2. 8 voices, CE's total across its 3 parts: an 8-note chord on one part, and 3 parts sharing
-   the 8 (3 + 3 + 2): sound, no asserts, no clipping run, the heap and the block pool held. (The
-   effects are Synth FX's slots now: tools/emu/test_synthfx.py runs the chords with them.)
+   the 8 (3 + 3 + 2): sound, no asserts, no run at the rails longer than CE's CHIP's in the same
+   chords, the heap and the block pool held. (The effects are Synth FX's slots now:
+   tools/emu/test_synthfx.py runs the chords with them.)
 3. The SDK's rules: no malloc and no createMetadata in the audio interrupt (every block, notes
    on and off, chords, effects switched): the firmware's malloc, and the host's slot_alloc called
    from WAVE's or PHASE's code; notes reach the engines from Synth's own calls.
@@ -66,9 +67,11 @@ VELOCITY = 100 / 127                # Synth::triggerTestNote's, through the Velo
 # Level A (test_synths_dsp.py, sy9's engines): note 60 on the Init patches with Mix -1 (oscillator 1
 # alone: Init's two are detuned 8 cents, so a short window's level depends on their starting phases,
 # which come from each voice's address), RMS over blocks 8-40: WAVE 0.1525, PHASE 0.1253, WAVE +1.7 dB.
-# Through the host the two should keep that within 2 dB.
+# Since 2026-12-17 the engines play louder than sy9's, WAVE x4 (WT_OUT_GAIN) and PHASE x5.5
+# (PH_LEVEL_GAIN 1.375 for 0.25), to match the built-in engines: so WAVE is 1.71 + 20 log10(4 / 5.5)
+# = -1.06 dB against PHASE. Through the host the two should keep that within 2 dB.
 P_MIX = 4                           # both engines
-WAVE_OVER_PHASE_DB = 1.71
+WAVE_OVER_PHASE_DB = 1.71 + 20 * math.log10(4.0 / 5.5)
 
 failures: list[str] = []
 checks = 0
@@ -281,8 +284,17 @@ def engines(axf):
 def chords(axf):
     """CE's synth has 8 voices in all, shared by its 3 parts (kSynthMaxVoices, asserted in
     Synth::setVoiceCount). So the heaviest cases are one part with all 8 voices and 3 parts
-    sharing them 3 + 3 + 2."""
-    combos = [(e, n, layout) for e, n in ((WAVE, "WAVE"), (PHASE, "PHASE")) for layout in ((8, 0, 0), (3, 3, 2))]
+    sharing them 3 + 3 + 2.
+
+    This rig sets no part settings, so the parts play at full Gain, not a new project's -9 dB, and
+    every engine's 8-note chord reaches the rails. Until 2026-12-17 WAVE and PHASE were 12-15 dB
+    quieter than CE's engines and never did; since then they are as loud, and each layout's run at
+    the rails is checked against CE's CHIP's (open, as loud as CE's other engines) in the same
+    chords, played first. Measured then: CHIP 79 and 70 samples, ACD, FAT, VAP and WTFM 85 to 113;
+    WAVE 25 and 24, PHASE 24 and 59. A fault like 1.2.0's screech holds the rails for blocks."""
+    combos = [(e, n, layout) for e, n in ((CHIP, "CHIP"), (WAVE, "WAVE"), (PHASE, "PHASE"))
+              for layout in ((8, 0, 0), (3, 3, 2))]
+    chip_run = {}
     for e, name, layout in combos:
         r = Rig(axf)
         used = [part for part in range(3) if layout[part]]
@@ -302,12 +314,16 @@ def chords(axf):
             for n in held[part][:2]:
                 r.note(part, n + 12 * part - 12, False)
         more = r.blocks(30)
-        clipped, run = clip_run(left + more[0])
+        _, run = clip_run(left + more[0])
         what = f"{name}, {'+'.join(str(layout[p]) for p in used)} voices"
-        ok = (not r.failures and peak(left) > 100 and peak(right) > 100 and not clipped
+        if e == CHIP:
+            chip_run[layout] = run
+            print(f"info {what}: longest run at the rails {run}")
+            continue
+        ok = (not r.failures and peak(left) > 100 and peak(right) > 100 and run <= chip_run[layout]
               and r.heap_brk == heap0 and r.malloc_in_block == 0 and r.meta_calls["block"] == 0
               and r.interrupts["disable"] == r.interrupts["enable"])
-        check(ok, f"{what}: chords sound (peak {peak(left)}), longest clip run {run}, "
+        check(ok, f"{what}: chords sound (peak {peak(left)}), longest clip run {run} (CHIP's {chip_run[layout]}), "
                   f"heap +{r.heap_brk - heap0}, malloc in the interrupt {r.malloc_in_block}, "
                   f"block pool peak {r.pool_peak()} {r.failures[:1]}")
 

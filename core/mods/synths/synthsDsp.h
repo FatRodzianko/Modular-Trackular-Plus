@@ -2,8 +2,9 @@
 //
 // What WAVE's and PHASE's engines share: maths, envelopes, the LFOs' tables. The maths the
 // effects need too (clampf, exp2f_fast, list_pick, tan_pade, limit, fsqrt) is in
-// synthfx/fxDsp.h. Ported from Modular-Trackular's patch/synths (sy9) with the
-// arithmetic unchanged, so a render matches sy9's sample for sample. Runs in the audio
+// synthfx/fxDsp.h. Ported from Modular-Trackular's patch/synths (sy9); since 2026-12-17
+// WAVE and PHASE ramp what moves between blocks and play louder, so a render matches
+// sy9's only where nothing moves, and scaled by the output gain. Runs in the audio
 // interrupt: single-precision only, no library calls.
 
 #ifndef MODS_SYNTHS_SYNTHSDSP_H_
@@ -21,6 +22,22 @@ using namespace mtfx;
 #define WT_BLOCK            FX_BLOCK
 #define WT_RATE             FX_RATE
 #define WT_MAX_HZ           20000.0f        /* the highest harmonic a level may reach */
+
+/* x limited to +-lim: limit() for a voice whose output gain comes before it (lim = 2 x the gain,
+ * so it clips where it did before the gain); a NaN becomes the limit */
+static inline float limit_to(float x, float lim)
+{
+#if defined(__ARM_ARCH)
+    float lo = -lim;
+    __asm("vmaxnm.f32 %0, %0, %1" : "+t"(x) : "t"(lo));
+    __asm("vminnm.f32 %0, %0, %1" : "+t"(x) : "t"(lim));
+    return x;
+#else
+    if (!(x >= -lim))
+        return -lim;
+    return x > lim ? lim : x;
+#endif
+}
 
 #define ENV_IDLE            0u
 #define ENV_ATTACK          1u

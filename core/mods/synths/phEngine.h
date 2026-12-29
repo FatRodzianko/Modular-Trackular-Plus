@@ -62,6 +62,8 @@ enum { PH_SRC_DCA, PH_SRC_DCW, PH_SRC_DCO, PH_SRC_LFO1, PH_SRC_LFO2, PH_SRC_VELO
 enum { PH_DST_PITCH, PH_DST_PITCH1, PH_DST_PITCH2, PH_DST_DCW, PH_DST_DCW1, PH_DST_DCW2, PH_DST_MIX,
        PH_DST_VOLUME, PH_DST_DETUNE, PH_DESTS };
 
+struct ph_shape { float x1, x2, x3; float b[4], m[4]; float r, mean; uint32_t reso; };
+
 /* One engine voice */
 struct ph_voice {
     float volume;                           /* Volume (39): velocity */
@@ -82,6 +84,9 @@ struct ph_voice {
     uint8_t pad;
     uint32_t noise;                         /* noise generator (Noise Mod, Random S&H) */
     float mean[2];                          /* each DCO's mean last block (taken off, ramped) */
+    struct ph_shape cur[2][2];              /* each DCO's shapes playing: a new one waits for the cycle's start */
+    float g[2];                             /* each DCO's gain last block (the next one ramps from it) */
+    float dcw[2];                           /* each DCO's DCW last block (its top opens from there) */
 };
 
 /* ---- the voice ---------------------------------------------------------------------- */
@@ -107,6 +112,7 @@ static inline void ph_voice_init(struct ph_voice *e)
         e->lfo_hold[k] = 0.0f;
         e->lfo_done[k] = 0;
         e->mean[k] = 0.0f;
+        e->dcw[k] = 0.0f;
     }
 }
 
@@ -218,7 +224,6 @@ static int ph_voice_sounding(const struct ph_voice *e)
 /* One shape at one DCW and pitch: a piecewise-linear map of up to 4 segments, W = b + m p
  * on [x_i, x_i+1) (x0 = 0). Warp shapes: y = cos(2 pi W). Resonant ones: W is the window,
  * y = W (1 - cos(2 pi r p)) - 1. `mean`: y's mean over a cycle. */
-struct ph_shape { float x1, x2, x3; float b[4], m[4]; float r, mean; uint32_t reso; };
 
 /* cos(2 pi w), w >= 0 (wrapped) */
 static inline float ph_cos_cycle(float w)
@@ -373,6 +378,81 @@ dco_loop(uint32_t ph, uint32_t inc, uint8_t *sel, const struct ph_shape *sh, con
     return ph;
 }
 
+/* As dco_loop, but a new shape (sh) takes over from the one playing (cur) only at a cycle's start,
+ * where every warp shape is at cos(0) and every resonant one at -1, so a DCW, pitch or shape that
+ * moves between blocks makes no step in the wave; the gain ramps from g by dg a sample. Without this
+ * the shape changed at every block edge (344 times a second) while DCW moved: clicks. */
+static inline __attribute__((always_inline)) uint32_t
+dco_latched_k(uint32_t ph, uint32_t inc, uint8_t *sel, struct ph_shape *cur, const struct ph_shape *sh,
+                            const uint32_t two, const int kind, const int ramp, float *out, float g, float dg, const int add, uint32_t *nzp, int32_t nmod)
+{
+    uint32_t nz = *nzp;
+    const struct ph_shape *s = &cur[*sel];
+    for (uint32_t n = 0; n < WT_BLOCK; n++) {
+        uint32_t step = inc;
+        if (nmod) {
+            nz = nz * 1664525u + 1013904223u;
+            step += (uint32_t)(((int32_t)nz >> 16) * nmod);
+        }
+        ph += step;
+        if (ph < step) {
+            if (two)
+                *sel ^= 1u;
+            s = &sh[*sel];
+        }
+        float p = (float)(ph >> 8) * (1.0f / 16777216.0f);
+        float w = seg_eval(s, p), y;
+        if (kind == KIND_PAIR ? s->reso : kind == KIND_RESO) {
+            float x = s->r * p;
+            y = w * (1.0f - ph_cos_cycle(x - (float)(uint32_t)x)) - 1.0f;
+        } else {
+            y = ph_cos_cycle(w);
+        }
+        out[n] = add ? out[n] + y * g : y * g;
+        if (ramp)
+            g += dg;
+    }
+    /* no cycle started (a cycle longer than the block): the old shape goes on into the next block */
+    if (s != &cur[*sel] || s == &sh[*sel]) {
+        cur[0] = sh[0];
+        cur[1] = sh[1];
+    }
+    *nzp = nz;
+    return ph;
+}
+
+static int shape_same(const struct ph_shape *a, const struct ph_shape *b)
+{
+    const uint32_t *x = (const uint32_t *)a, *y = (const uint32_t *)b;
+    for (uint32_t i = 0; i < sizeof(struct ph_shape) / 4u; i++)
+        if (x[i] != y[i])
+            return 0;
+    return 1;
+}
+
+static uint32_t dco_run(uint32_t ph, uint32_t inc, uint8_t *sel, const struct ph_shape *sh, uint32_t two,
+                        float *out, float g, int add, uint32_t *nz, int32_t nmod);
+
+/* the cheapest loop that will do: dco_run's when neither the shapes nor the gain moved */
+static uint32_t dco_latched(uint32_t ph, uint32_t inc, uint8_t *sel, struct ph_shape *cur, struct ph_shape *sh,
+                            uint32_t two, float *out, float g, float dg, const int add, uint32_t *nzp, int32_t nmod)
+{
+    if (dg == 0.0f && shape_same(&cur[0], &sh[0]) && (!two || shape_same(&cur[1], &sh[1])))
+        return dco_run(ph, inc, sel, sh, two, out, g, add, nzp, nmod);
+#define LK(k, rr) (add ? dco_latched_k(ph, inc, sel, cur, sh, two, k, rr, out, g, dg, 1, nzp, nmod) \
+                       : dco_latched_k(ph, inc, sel, cur, sh, two, k, rr, out, g, dg, 0, nzp, nmod))
+    if (nmod || two || cur[0].reso != sh[0].reso)
+        return LK(KIND_PAIR, 1);
+    nmod = 0;
+    if (dg != 0.0f)
+        return sh[0].reso ? LK(KIND_RESO, 1) : LK(KIND_WARP, 1);
+#undef LK
+#define LK(k) (add ? dco_latched_k(ph, inc, sel, cur, sh, 0, k, 0, out, g, dg, 1, nzp, 0) \
+                   : dco_latched_k(ph, inc, sel, cur, sh, 0, k, 0, out, g, dg, 0, nzp, 0))
+    return sh[0].reso ? LK(KIND_RESO) : LK(KIND_WARP);
+#undef LK
+}
+
 static uint32_t dco_run(uint32_t ph, uint32_t inc, uint8_t *sel, const struct ph_shape *sh, uint32_t two,
                         float *out, float g, int add, uint32_t *nz, int32_t nmod)
 {
@@ -391,8 +471,17 @@ static uint32_t dco_run(uint32_t ph, uint32_t inc, uint8_t *sel, const struct ph
 
 /* ---- the voice's block ----------------------------------------------------------------- */
 
-#define PH_LEVEL_GAIN       0.25f           /* the output level: an Init note about WAVE's; a 4-note chord
-                                             * at full velocity stays under the output limit */
+#define PH_LEVEL_GAIN       1.375f          /* the output level: 0.25 (a 4-note chord at full velocity
+                                             * under 1) x 5.5 (+14.8 dB), so Init notes and chords are as
+                                             * loud as the built-in engines' (measured through CE's host,
+                                             * 2026-12-17); chords go into the part's soft clip */
+#define PH_OUT_LIMIT        (2.0f * 5.5f)   /* limit() at the output gain: it clips where it did at 0.25 */
+/* A DCW rises at once up to PH_TOP, and through the rest of the way to 100 % in PH_TOP_S. The last few
+ * percent hold most of the highs (a saw's edge is 17 samples of a C3 at 90 %, 4 at 100 %), so an
+ * envelope that touched 100 % and fell away gave a cycle or two of them alone: a click at each note. */
+#define PH_TOP              0.85f
+#define PH_TOP_S            0.04f
+#define PH_TOP_STEP         ((1.0f - PH_TOP) * WT_BLOCK / (PH_TOP_S * WT_RATE))    /* a block */
 #define PH_KEY_SPAN         48.0f           /* Key Follow 100 %: DCW -100 % four octaves above middle C */
 #define PH_DETUNE_CENTS     100.0f          /* the Mod Matrix's Detune: 100 % is 100 cents more on DCO 2 */
 #define PH_NOISE_WIDTH      1.0f            /* Noise Mod 100 %: the pitch spread about 2 x the pitch (noise) */
@@ -473,6 +562,12 @@ static void ph_voice_render(struct ph_voice *e, const float *p, float *out, floa
         float d = clampf(clampf(p[PP_DCW1 + k], 0.0f, 1.0f)
                          + clampf(p[k ? PP_ENVAMT2 : PP_ENVAMT1], -1.0f, 1.0f) * we
                          + m[PH_DST_DCW] + m[PH_DST_DCW1 + k] - kf, 0.0f, 1.0f);
+        float top = e->dcw[k] + PH_TOP_STEP;    /* where it was, a step on: a held 100 % stays there */
+        if (e->fresh || top < PH_TOP)
+            top = PH_TOP;
+        if (d > top)
+            d = top;
+        e->dcw[k] = d;
         uint32_t a = list_pick(p[PP_WAVE1 + k], PH_SHAPES);
         uint32_t b = list_pick(p[PP_WAVE1B + k], 1u + PH_SHAPES);    /* 0: Off */
         two[k] = b && !(a >= PH_RESO && b - 1u >= PH_RESO);           /* not two resonant ones */
@@ -496,6 +591,18 @@ static void ph_voice_render(struct ph_voice *e, const float *p, float *out, floa
      * the noise's top 16 bits x nmod */
     int32_t nmod = (int32_t)clampf(clampf(p[PP_NOISEMOD], 0.0f, 1.0f) * (2.0f * PH_NOISE_WIDTH)
                                    * ph_sqrt((float)inc[1]), 0.0f, 65535.0f);
+    for (uint32_t k = 0; k < 2; k++) {
+        if (!two[k])
+            sh[k][1] = sh[k][0];
+        if (e->fresh) {
+            e->cur[k][0] = sh[k][0];
+            e->cur[k][1] = sh[k][1];
+        }
+    }
+    if (e->fresh) {
+        e->g[0] = g1;
+        e->g[1] = g2;
+    }
     if (nmod && !two[1])                    /* the noise's loop plays a pair: both halves one shape */
         sh[1][1] = sh[1][0];
     float m1 = e->mean[0], dm1 = (mean[0] - m1) * (1.0f / WT_BLOCK);
@@ -503,21 +610,31 @@ static void ph_voice_render(struct ph_voice *e, const float *p, float *out, floa
     float amp = a0, damp = (a1 - a0) * (1.0f / WT_BLOCK);
     if (p[PP_RING] > 0.5f) {                /* Ring Mod: DCO 1 x DCO 2 in DCO 2's place */
         float t2[WT_BLOCK];
-        e->phase[0] = dco_run(e->phase[0], inc[0], &e->sel[0], sh[0], two[0], out, 1.0f, 0, &e->noise, 0);
-        e->phase[1] = dco_run(e->phase[1], inc[1], &e->sel[1], sh[1], two[1], t2, 1.0f, 0, &e->noise, nmod);
+        e->phase[0] = dco_latched(e->phase[0], inc[0], &e->sel[0], e->cur[0], sh[0], two[0], out, 1.0f, 0.0f, 0, &e->noise, 0);
+        e->phase[1] = dco_latched(e->phase[1], inc[1], &e->sel[1], e->cur[1], sh[1], two[1], t2, 1.0f, 0.0f, 0, &e->noise, nmod);
+        float rg1 = e->g[0], rg2 = e->g[1];
+        const float rd1 = (g1 - rg1) * (1.0f / WT_BLOCK), rd2 = (g2 - rg2) * (1.0f / WT_BLOCK);
+        e->g[0] = g1;
+        e->g[1] = g2;
         for (uint32_t n = 0; n < WT_BLOCK; n++) {
             float y1 = out[n] - m1, y2 = t2[n] - m2;
-            out[n] = limit(y1 * (g1 + g2 * y2) * amp);
+            out[n] = limit_to(y1 * (rg1 + rg2 * y2) * amp, PH_OUT_LIMIT);
+            rg1 += rd1;
+            rg2 += rd2;
             m1 += dm1;
             m2 += dm2;
             amp += damp;
         }
     } else {
-        e->phase[0] = dco_run(e->phase[0], inc[0], &e->sel[0], sh[0], two[0], out, g1, 0, &e->noise, 0);
-        e->phase[1] = dco_run(e->phase[1], inc[1], &e->sel[1], sh[1], two[1], out, g2, 1, &e->noise, nmod);
-        float dc = g1 * m1 + g2 * m2, ddc = g1 * dm1 + g2 * dm2;
+        const float g10 = e->g[0], g20 = e->g[1];
+        const float dg1 = (g1 - g10) * (1.0f / WT_BLOCK), dg2 = (g2 - g20) * (1.0f / WT_BLOCK);
+        e->phase[0] = dco_latched(e->phase[0], inc[0], &e->sel[0], e->cur[0], sh[0], two[0], out, g10, dg1, 0, &e->noise, 0);
+        e->phase[1] = dco_latched(e->phase[1], inc[1], &e->sel[1], e->cur[1], sh[1], two[1], out, g20, dg2, 1, &e->noise, nmod);
+        float dc = g10 * m1 + g20 * m2, ddc = (g1 * mean[0] + g2 * mean[1] - dc) * (1.0f / WT_BLOCK);
+        e->g[0] = g1;
+        e->g[1] = g2;
         for (uint32_t n = 0; n < WT_BLOCK; n++) {
-            out[n] = limit((out[n] - dc) * amp);
+            out[n] = limit_to((out[n] - dc) * amp, PH_OUT_LIMIT);
             dc += ddc;
             amp += damp;
         }

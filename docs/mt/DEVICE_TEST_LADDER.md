@@ -229,6 +229,44 @@ E4's four held notes make two stacks (each note takes a stack of four; the third
 first two's), so all 8 voices sound, and the sound is wide. Its log line is the hook's first run on
 the unit: note-ons there run in the audio interrupt.
 
+## The synth level set: WAVE, PHASE and DCO6 as loud as CE's, and no clicks
+
+`python tools/emu/make_synth_level_test_projects.py <mods.axf> "<project>" build/device/synth_levels`
+writes them. The card also needs this build's `WAVE.psyn`, `PHASE.psyn` and `DCO6.psyn` in
+`System/Synths`: the firmware alone changes only Synth FX. Listening first, then the CPU from the
+recorder's log.
+
+| Project | What it plays | What it checks |
+|---|---|---|
+| `LV1 levels` | Pattern 0x01: the same four notes on ACD, WAVE, PHASE in turn. 0x02: PHASE loud and soft, then jumping. 0x03: the same on WAVE | The levels, and the clicks each new note had |
+| `LV2 levels` | Pattern 0x01: ACD, DCO6, WTFM in turn. 0x02: DCO6 loud and soft, then jumping | The same for DCO6 |
+| `LV3 drive` | Pattern 0x01: ACD with no effect, with Overdrive, with Distortion | The trims, and that the card's old effect files were replaced: with them the last two are 6 and 8.5 dB quieter |
+| `LV4 8 voices DCO6 heavy` | E5's patch, 8 voices | The CPU. E5 before, on the unit: average 31-32 %, slowest 44-46 % |
+| `LV6 PHASE start` | Pattern 0x01: LV1's pattern 0x02 on PHASE with both Env Amts at 50 % and one voice | The click at each loud note, with PHASE's DCW from before 2026-12-29. Needs only `PHASE.psyn` |
+| `LV5 8 WAVE worst FX` | P2's setup, 8 voices. Loud: it reaches full scale, so turn the volume down first | The CPU, WAVE with both slots at their heaviest |
+
+In the emulator the phrase in pattern 0x01 averages ACD -12.2, WAVE -10.3, PHASE -12.2, DCO6 -10.8 and
+WTFM -10.5 (K-weighted, dB); LV3 reads -12.2, -12.0 and -15.1.
+
+**On the unit (2026-12-29, recorder build):** all passed by ear, PHASE after a second look at its note
+starts. PHASE's Init sounds duller than ACD's and DCO6's brighter than WTFM's, so they seem quieter and
+louder than they are. The log: no block over time, no synth over its limit.
+
+| Project | Average | Slowest |
+|---|---|---|
+| `LV3 drive`, 82 s | 16 % | 31 % |
+| `LV4 8 voices DCO6 heavy`, both plays | 30 % | 40 % |
+| `LV5 8 WAVE worst FX`, both plays | 38 % | 52 % |
+
+PHASE's "pops" (recorded with the DCW envelope turned up, Polyphony 1; CE_PORT_PLAN.md 3.15, Level and
+clicks) are its DCW envelope's attack, not the old click.
+
+**PHASE with the DCW change (2026-12-29, the same recorder build, the new `PHASE.psyn`):** passed by ear on
+`LV6 PHASE start` and on the user's own patch with DCW Attack at 0.005 s. The log, one voice: 7 plays, the
+longest 32 s, average 6-8 %, slowest 20 %, no block over time. The first try sounded unchanged because the
+file had gone into the card's old top-level `/Synths`, which the firmware doesn't read. A card used before
+CE's 94cdc96 has both folders, so steps that copy a synth should name `/System/Synths` and say so.
+
 ## The Resample set: the recorder with the tracker in it
 
 `python tools/emu/make_resample_test_projects.py "<project>" build/device/resample_card` writes the two

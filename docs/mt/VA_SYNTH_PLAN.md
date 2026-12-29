@@ -557,6 +557,27 @@ Run 2026-11-17 (`build/dco6_plant.txt`): **8 planted, 0 missed.**
 | VCA Gate waits for the envelope | VCA Gate |
 | The HPF's corner an octave high | HPF 240 and 1000, and port: HPF 240 Hz |
 
+### 7.4 Level, the gain ramp and PWM (2026-12-17)
+
+DCO6 was the quietest of the synths on the unit: an Init C4 at -34.2 against CE's engines' -15.5
+(through CE's host, CE's default project, K-weighted loudness of the output). Three changes, the
+model (`dco6_proto.py`) changed with the engine, and Level A's port check passes against it:
+
+- **Level:** `D6_LEVEL` 0.2 to 1.72 (x8.6, +18.7 dB). Now, against CE's ACD, CHIP, FAT, VAP and
+  WTFM's mean: 6 notes C1-C6 -15.8 (-15.3), C4 -15.7 (-15.5), a 4-note chord -11.0 (-10.9), 8 notes
+  -8.8 (-9.0). An older project plays DCO6 that much louder.
+- **The gain ramps** across the block from last block's, so a velocity, Volume or Width change no
+  longer steps: a retrigger at a softer velocity went from 57 % of the peak to 0.6 % through the
+  host (level A: 69.6 % to 0.8 %), the Volume knob 100 to 30 % from 81.7 % to 0.3 %.
+- **PWM:** when the duty moves past the phase between control steps, the pulse flips with no edge
+  to correct; that step now gets the 4-sample correction too. Aliasing improved about 1 dB
+  (-45.3 to -46.3 dB). A duty ramped per sample was tried and was worse (-34.4 dB), so it wasn't kept.
+- **Cost:** level A's voice on Init 19,594 to 20,099 instructions a block (+2.6 %); through the
+  host, 8 voices on Init 151,705 a block, heavy 183,005 (8.1's 151,322 and 181,398 were another
+  image). Memory: a voice 132 to 144 B (the duty, two gains and a flag), in the `.psyn` pool.
+- Level B's own-code cost check reads 18,963 per voice (step 1: 18,915). Its rig reads the voice's
+  bytes at their new offsets.
+
 ## 8. CPU and memory
 
 ### 8.1 CPU
