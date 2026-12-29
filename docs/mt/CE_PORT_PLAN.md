@@ -2102,6 +2102,34 @@ memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the us
   question ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)). Every step passed on the unit: slowest audio block 25 %, none
   over time. Against 1.2: flash 2,836 B, SDRAM 32 B, DTCM 8 B.
 
+### 3.21 trtot (TR T0T)
+
+New for CE: Arp Fill's idea for drums. Planned from 2026-12-18, released as `trtot-1.0` on 2026-12-23; the design, the
+user's decisions, the beats and their sources, the tests, the unit's runs and what wasn't checked are in
+[TRTOT_PLAN.md](TRTOT_PLAN.md), the user page is [docs/mods/trtot.md](../mods/trtot.md).
+
+- **What it does:** a button on the Pattern screen (page 3, or a 4th page when page 3 is full) fills the tracks from the
+  cursor on, or the selected steps, with a drum beat, on CE's Fill popup (`fillState` 3) with four pages: Beat, Steps, Kit
+  and Library. As with Arp Fill, the pattern holds the beat while it's open, Fill keeps it with one Undo revision, and
+  Cancel, leaving the screen or a pattern load puts the copy back. A Library of kits and beats on the card
+  (`/Mods/TR T0T`), shared by every project.
+- **Switch:** `mods::Mod::trtot`, id 19, per project; its settings in `mods.bin` (294 bytes for a new project's empty beat, up to
+  5,510), and Humanize's percentages in a record of their own (241, 9 bytes), so older firmware still reads the rest.
+  Sample accent in Project Settings -> TR T0T. `kProjectBufferSize` went from 10,496 to 16,384 for it: firmware from
+  before 1.0 takes every mod's defaults for a longer `mods.bin`.
+- **Interrupt:** none. Every write is in the main loop, as Arp Fill's.
+- **Memory:** its own at 2026-12-18, before 1.0's last additions: flash 30.6 KB, SDRAM 42.6 KB and 11.8 KB more for the
+  project buffers, DTCM 174 B; ITCM, OCRAM and heap 0. The popup code shared with Arp Fill (`modsFillPopup.cpp`,
+  `modular-1.5`) gave back 16,704 B of SDRAM and 5.6 KB of flash. Card: 62 bytes a kit, up to 5,407 a beat.
+- **1.0 (2026-12-23):** 34 ready-made beats. Every step of the last run passed on the unit: slowest audio block 42 %, none
+  over time.
+- **1.1 (2026-12-27):** Humanize for each row or all of them, and the fix for a pad's light that stayed on after the
+  Library's keyboard or question. Every step passed on the unit: slowest audio block 34 %, none over time. Flash 2,608 B,
+  SDRAM 96 B.
+- **1.2 (2026-12-28):** 59 beats, some with step FX of their own. Every step passed on the unit: slowest audio block 42 %, none
+  over time. Flash 6,264 B, SDRAM 96 B. The list's order and the hats of Rock 2 to 5 changed after that run and haven't
+  been on the unit.
+
 ## 4. Order and why
 
 | # | Mod | Proves | Effort |

@@ -29,6 +29,9 @@ whatever **Config → General → Numbering mode** is set to. The dashed blue ou
    TR T0T is there.
 4. Press **TR T0T**.
 
+It doesn't open while the title says **Pattern PERF**. That shows after you leave Performance mode with
+the pattern playing, until the pattern ends.
+
 ![Page 4 of the bottom bar with TR T0T on its first button, and four dots under More](img/trtot-button.svg)
 
 *Page 4 of the bottom bar, there only when page 3 is full. Marked: the TR T0T button and the fourth dot.*
