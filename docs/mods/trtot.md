@@ -57,7 +57,7 @@ page.*
 
 - **Beat**: **Custom** is your own. Then the ready-made beats (see [the list](#the-ready-made-beats)),
   then the ones you saved in the Library. Picking one copies it in, ready to change; once you change it,
-  Beat shows **Custom**.
+  Beat shows **Custom**. Some come with Rolls and other FX of their own.
 - **Speed**: how the beat is stretched over the pattern. The Steps page looks the same at every speed.
   - **Normal**: one step of the beat is one step of the pattern.
   - **Half**: half time. Each step of the beat is two steps apart, so a 16-step beat fills 32.
@@ -65,7 +65,8 @@ page.*
   - **Triplet**: three steps of the beat in the time of four, placed with Micro-move.
   - **Half trip**: half-time triplets.
 - **Layout**: **Own tracks** puts each drum on its own track. **Fewest** puts the drums on as few tracks
-  as it can: a hit goes on the first track that's free on that step.
+  as it can: a hit goes on the first track that's free on that step. The hit after a Roll goes on the Roll's track, to
+  end it.
 
 ![The Beat page with Speed on Half: the preview says 16 steps, filled over 32](img/trtot-speed.svg)
 
@@ -262,6 +263,7 @@ Marked: the hits that moved.*
 - With Layout on **Fewest**, a fill can need a track or two more, so that a hit moved early isn't cut by the hat after it.
 - The percentages are saved with the project, not in a kit or a beat in the Library; loading one leaves them as they are.
   MT+ firmware from before TR T0T 1.1 opens the project with its kit and beat, and plays the hits on their steps.
+- The hit after a Roll ends it. If Humanize moves that hit late, the Roll can get one more note.
 - This isn't the [Humanize](humanize.md) mod, and works with it off. That one changes notes already in the pattern, once.
 
 ## Kit: which sound each row plays
@@ -437,9 +439,32 @@ What Fill does:
 
 ## The ready-made beats
 
-Each one comes from a published drum-programming page; the plan lists them. All play at Speed Normal. In each
-row below, a mark is a hit, louder (X), normal (x) or a ghost (g), and a dash is no hit. Rows the kit doesn't
-have aren't loaded: add a row with that Name on the Kit page first.
+There are 59. Each one comes from a published drum-programming page; the plan lists them. All play at Speed Normal. In
+each row below, a mark is a hit, louder (X), normal (x) or a ghost (g), and a dash is no hit. Rows the kit doesn't
+have aren't loaded: add a row with that Name on the Kit page first, then pick the beat again.
+
+**Beats with FX:** some beats come with step FX in **Fx 2**, listed under their grid. You can change or clear them like any
+step's FX.
+
+![The Steps page on Trap 1: CH's steps 29 and 31 have an R at the top, and Fx 2 reads R 2](img/trtot-rolls.svg)
+
+*Trap 1, rows 5-8, steps 17-32. An **R** at the top of a step is a Roll. The cursor is on CH step 29, and Fx 2 shows it:
+**R 2**, two notes in the step. Marked: the page.*
+
+- **Roll** (R): the hit repeats until the next hit on its track. **V** before the number: each one louder.
+- **Micro-move** (m): the hit is late, for a triplet feel or a loose snare.
+- **Gate Length** (q): how long the hit rings, as a percentage of a step. You hear it on a sound that stops when its note
+  does.
+
+These FX count in steps of the pattern. At a Speed other than Normal, a Roll still repeats as fast, and goes on until the next
+hit, so it has more notes; a late hit is as late as at Normal. On Triplet and Half trip, a beat's Micro-move takes the place
+of the one that puts the hit on the triplet. So these beats are best at Normal.
+
+**On older firmware:** a project on one of the beats new in TR T0T 1.2 shows Beat **Custom** on 1.0 and 1.1. Its steps and FX
+are all there.
+
+**Two beats of 1.0 and 1.1 are gone:** **Half-time** was Rock 1 at Speed **Half**, and the old **Rock 2** was Rock 1 with one more
+kick. A project on one of them shows **Custom** and keeps its steps. **Rock 2** is another beat now.
 
 ### House / techno
 
@@ -470,6 +495,18 @@ OH  --x---x---x---x- --x---x---x---x-
 CH  x-g-x--gxg--x--g xg--x--gxg--x--g
 ```
 
+**90s house** (16 steps)
+
+```
+KD  X---x---X---x---
+CP  ----X-------X---
+OH  --x---x---x---x-
+RD  x-x-x-x-x-xx-x-g
+LT  ---X--x-------X-
+MT  ---------x---X-X
+HT  ----------X-----
+```
+
 **Jackin** (32 steps)
 
 ```
@@ -480,45 +517,13 @@ OH  --x---x---x---x- --x---x---x---x-
 SH  ----------x---X- ----------x---X-
 ```
 
-**Minimal** (32 steps)
+**Deep hse** (64 steps)
 
 ```
-KD  X---X---X---X--- X---X---X---X---
-CP  ----X-------X--- ----X-------X---
-SN  ----x-------x--- ----x-------x---
-CH  --x---x---x---x- --x---x---x---x-
-SH  -----x--------xx -----x--------xx
-```
-
-**Tech hse** (16 steps)
-
-```
-KD  X---X---X---X---
-CP  ----X-------X---
-SN  -------g--------
-CH  --x---x---x---x-
-RD  x---x---x---x---
-```
-
-**Detroit** (16 steps)
-
-```
-KD  X---X---X---X---
-SN  ----X------XX--X
-RS  --xx--x--x-x--xx
-CH  X--xXx--Xx--X--x
-OH  --x---x---x---x-
-```
-
-**Techno** (32 steps)
-
-```
-KD  X---X---X---X--- X---X---X---X---
-SN  --x---x----x-x-x --x---x----x-x-x
-CH  xxXxxxXxxxXxxxXx xxXxxxXxxxXxxxXx
-RD  x---x---x---x--- x---x---x---x---
-LT  --------------x- --------------x-
-SH  x-x------------- x-x-------------
+KD  X---X---X---X--- X---X---X---X--- X---X---X---X--- X---X---X---X---
+SN  ----X-------Xx-- ---xX-xx----X--X ----X-------Xx-- ---xX-xx----X-XX
+CH  ---x-gx--gxxggx- --gx-gx--gxx-gx- --gx-gx--gxxggx- --gx-gx--gxx-gx-
+RD  --x---x---x---x- --x---x---x---x- --x---x---x---x- --x---x---x---x-
 ```
 
 **Disco** (32 steps)
@@ -531,6 +536,199 @@ OH  --------------x- ----------------
 SH  ----x-------x--- ----x-------x---
 ```
 
+**Tech hse** (16 steps)
+
+```
+KD  X---X---X---X---
+CP  ----X-------X---
+SN  -------g--------
+CH  --x---x---x---x-
+RD  x---x---x---x---
+```
+
+**Tech hse2** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ----X-------X--X
+CH  --x--gx---x---x-
+RD  ---------xxx--x-
+```
+
+CH is a bit under half a step late on step 6 (**m 40**).
+
+**Minimal** (32 steps)
+
+```
+KD  X---X---X---X--- X---X---X---X---
+CP  ----X-------X--- ----X-------X---
+SN  ----x-------x--- ----x-------x---
+CH  --x---x---x---x- --x---x---x---x-
+SH  -----x--------xx -----x--------xx
+```
+
+**Minimal 2** (16 steps)
+
+```
+KD  X---X---X---X-X-
+CH  --x-------------
+RD  -----------x--x-
+HT  --------------x-
+MT  ---------------x
+```
+
+**Detroit** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ----X------XX--X
+RS  --xx--x--x-x--xx
+CH  X--xXx--Xx--X--x
+OH  --x---x---x---x-
+```
+
+**Thumping** (32 steps)
+
+```
+KD  X---X---X---X--- X---X---X---X---
+SN  --x---x----x-x-x --x---x----x-x-x
+CH  xxXxxxXxxxXxxxXx xxXxxxXxxxXxxxXx
+RD  x---x---x---x--- x---x---x---x---
+LT  --------------x- --------------x-
+SH  x-x------------- x-x-------------
+```
+
+**Techno 1** (32 steps)
+
+```
+KD  X---X---X---X--- X---X---X---X---
+CP  ------------X--- ------------X---
+OH  x-xx--xx--x----- --xx--xx--x--xxx
+```
+
+OH has Gate Length: 1, 8, 24 and 30 at 30, 3 and 19 at 40, 4 and 20 at 60, 7 and 23 at 65, 31 at 75, 32 at 50.
+
+**Techno 2** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ----X-------X---
+CP  ------------X---
+RS  --x------------x
+CH  gxgggxXggxXggxXg
+OH  --x---x---x---x-
+RD  g-x-g-x-g-x-g-x-
+MT  -----X----------
+```
+
+**Techno 3** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ---X------X-----
+CP  ---X--X-----X---
+RS  -x----x--------x
+CH  xxgxxgxxgxxgxxgx
+RD  x-x-x-x-x-x-x-x-
+LT  ------X-------X-
+MT  ------------X---
+```
+
+**Techno 4** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ------------X---
+CP  ------------X---
+OH  --x---x---x---x-
+LT  XxXXxX----------
+MT  -------X-XX-----
+```
+
+**Techno 5** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ----X-------X---
+CP  X---X---X---X---
+CH  xx--x---xx--x---
+OH  --x---x---x---x-
+RD  X-x-X-x-X-x-X-x-
+MT  --------------XX
+```
+
+**Techno 6** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ------------X---
+CP  --X---------X---
+SH  xxXxxXxxXxxXxxXX
+```
+
+**Dub tech** (32 steps)
+
+```
+KD  X---X---X---X--- X---X---X---X---
+CP  ----X-------X--- ----X-------X---
+OH  --x---x---x---x- --x---x-------xx
+LT  ---X----X-----XX ---X----X-X----X
+```
+
+OH has Gate Length: 11 at 50, 15, 31 and 32 at 40, 19 at 55. LT is two thirds of a step late on steps 9 and 25 (**m 63**).
+
+**Rumble** (16 steps)
+
+```
+KD  Xgg-Xgg-Xgg-Xgg-
+OH  --x---x---x---x-
+```
+
+KD is a third of a step late on steps 2, 6, 10 and 14 (**m 31**).
+
+**Glitchy** (64 steps)
+
+```
+KD  XggXXggXXggXXggX XggXXggXXggXXggX XggXXggXXggXXggX XggXXggXXggXXggX
+SN  ----X-------X--- ----X-------X--- ----X-------X--- ----X-------X---
+CP  ---------------- ----------X-xX-X ---------------- ----------X-xX-X
+OH  --x---x---x---x- --x---x---x---x- --x---x---x---x- --x---x---x---x-
+LT  -------------XXX -------------XXX -------------XXX -------------XXX
+```
+
+KD is a third of a step late on steps 2, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50, 54, 58 and 62 (**m 31**).
+
+**Trance** (16 steps)
+
+```
+KD  X---X---X---X---
+SN  ----X-------X---
+CH  Xxxx-xxxXxxx-xxx
+OH  ----x-------x---
+RD  --x---x---x---x-
+MT  ----X----X-X--X-
+```
+
+**Eurodance** (16 steps)
+
+```
+KD  X---X---X---X---
+CP  ----X-------X---
+RS  xgxgxgxgxgxgxgxg
+CH  xx-xxx-xxx-xxx-x
+OH  --x---x---x---x-
+```
+
+**Synthwave** (32 steps)
+
+```
+KD  X---X---X---X--- X---X---X---X---
+SN  ----X-------X--- ----X-----X-X-X-
+CH  x-x-x-x-x-x-x-x- x-x-x-x-x-------
+LT  ---------------- ----------X-X-X-
+RS  ---------------- ----------x---x-
+```
+
 ### Hip hop / trap
 
 **Boom bap** (16 steps)
@@ -539,6 +737,15 @@ SH  ----x-------x--- ----x-------x---
 KD  X-x---X---X-----
 SN  ----X-------X---
 CH  x-x-x-xxx-x-x-x-
+```
+
+**Boom bap2** (64 steps)
+
+```
+KD  X--X------------ XX-X------X---X- X--X------------ Xx-x------X---X-
+SN  ----X-------X--- ----X-------X--- ----X-------X--- ----X-------X---
+CH  x-g-x-g-x-g-x--- x-g-x-g-x-x-x--- x-g-x-g-x-g-x--- x-g-x-g-x-x-x---
+OH  --------------x- --------------x- --------------x- --------------x-
 ```
 
 **Hip hop** (32 steps)
@@ -559,13 +766,34 @@ CH  --x-------x---x- ------x---x---x-
 SH  ----x-------x--- ----x-------x---
 ```
 
+**Drunk** (64 steps)
+
+```
+KD  X-----X---X----- X-X---X--------- X-----X--------- X-X---X---------
+SN  ---X-------X---- ---X-------X---- ---X--------X--- ----X-------X---
+CH  x-x-x-x-x-g-x--- x-x-x-g-x-g-x--- x-g-x-g-x-g-x--- x-x-x-g-x-g-x---
+OH  --------------x- --------------x- --------------x- --------------x-
+```
+
+SN is about three quarters of a step late on steps 4, 12, 20, 28 and 36 (**m 72**).
+
+**Funk hats** (64 steps)
+
+```
+KD  X--X---X-xX--X-x X--X---X-xX--X-x X-X----X-xX--X-x X--X---X-xX--X-x
+SN  ----X-------X--- ----X-------X--- ----X-------X--- ----X-------X---
+CH  xgxgxgxgxgxgxgxg xxxgxgxgxgxgxgxg xgxgxgxgxgxgxgxg xgxgxgxgxgxgxgxg
+```
+
 **Trap 1** (32 steps)
 
 ```
 KD  X-------------X- --X-------------
 CP  --------X------- --------X-------
-CH  x-x-x-x-x-x-x-x- x-x-x-x-x-x-x-x-
+CH  x-x-x-x-x-x-x-x- x-x-x-x-x-x-xxxx
 ```
+
+CH rolls on steps 29 and 31 (2 notes: **R 2**).
 
 **Trap 2** (32 steps)
 
@@ -573,18 +801,47 @@ CH  x-x-x-x-x-x-x-x- x-x-x-x-x-x-x-x-
 KD  X-----------X--- ----X-----------
 CP  --------X------- --------X-------
 SN  ---------------- ------------X-X-
-CH  x-x-x-x-x-x-x-x- x-x-x-x-x-x-x-x-
+CH  x-x-x-xxx-x-x-x- x-x-x-xxx-x-x-x-
 ```
+
+CH rolls on steps 7 and 23 (2 notes: **R 2**).
+
+**Trap 3** (128 steps)
+
+```
+KD  X-----X-----X--- --X-X-------X--- X-----X---x-X--- --x-X-------X---
+SN  --------X------- --------X------- --------X------- --------X-------
+CH  x-g-x-g-x-g-x-g- x-x-g-g-x-ggxggg x-g-x-g-x-g-x-g- x-g-x-g-x-ggg-gg
+
+KD  X-----X-----X--- ----X-------X--- X-----X-----X--- ----X-------x---
+SN  --------X------- --X-----X------- --------X------- --X-----X-------
+CH  x-x-x-g-x-g-x-g- x-x-g-g-x-ggxgxg x-g-x-g-x-g-x-g- x-g-x-g-x-ggg-gg
+```
+
+CH rolls on steps 59, 60, 63, 64, 123, 124, 127 and 128 (2 notes: **R 2**).
+
+**Trap 4** (64 steps)
+
+```
+KD  X-----X-----X--- ----X-------X--- X-----X-----X--- X-----X-----X---
+SN  --------X------- --------X------- --------X------- --------X-------
+OH  ----x-------x--- ----x-------x--- ----x-------x--- ----x-------x---
+CH  xxx---x-x-x--xx- x-x---x-xxx--xx- x-x---x-x-x--xx- xxx---x-xxx--xx-
+```
+
+CH is a third of a step late on steps 14, 26, 30, 58 and 62 (**m 31**). CH is two thirds of a step late on steps 15, 27, 31, 59 and 63 (**m 65**).
 
 **UK drill** (32 steps)
 
 ```
 KD  X--------------- ----X-X-X-------
 SN  --------X------- --X---------X---
-CH  x--x--x-x--xx-x- x--x--x-x--x--x-
+CH  x--x--x-x--xxgxg x--x--x-x--x--x-
 SH  x--x--xxx--x--x- xx-x--x-x--x--x-
-OH  --x-----x------- --x-------------
+OH  --x--x---------- --x-------------
 ```
+
+CH rolls on step 16 (3 notes, getting louder: **RV 3**).
 
 **Miami** (32 steps)
 
@@ -597,46 +854,25 @@ OH  -x-------------- ------------x---
 SH  x-x---x-x-x---x- x-x---x-x-xx--x-
 ```
 
-### Breaks / DnB / garage
+### Electro / garage / DnB
 
-**Amen** (64 steps)
-
-```
-KD  X-X-------xX---- X-X-------xX---- X-X-------X----- --XX------X-----
-SN  ----X--x-x--X--x ----X--x-x--X--x ----X--x-x----X- -x--X--x-x----X-
-RD  X-X-X-X-X-X-X-X- X-X-X-X-X-X-X-X- X-X-X-X-X-X-X-X- X-X-X-X-X---X-X-
-CY  ---------------- ---------------- ---------------- ----------X-----
-```
-
-**DnB** (16 steps)
+**Electro** (32 steps)
 
 ```
-KD  X---------X-----
-SN  ----X-------X---
-CH  x-x-x-xxxxx-x-x-
+KD  X-----X---X----- X-----X---X-----
+SN  ----X-------X--- ----X-------X--X
+CH  XxXxXxXxXxXxXxXx XxXxXxXxXxXxXxXx
+RS  ---------------- -----------x-x--
 ```
 
-**Raw DnB** (16 steps)
+CH rolls on step 16 (2 notes: **R 2**).
+
+**UK broken** (32 steps)
 
 ```
-KD  X---------X-----
-SN  ----X-------X---
-CH  x-x-x-x-x-xgxgx-
-RD  x-x-x-x-x-x-x-x-
-```
-
-**Neuro** (16 steps)
-
-```
-KD  X------X--------
-SN  ----X-------X---
-```
-
-**DnB half** (16 steps)
-
-```
-KD  X---------X-----
-SN  --------X-------
+KD  X---------X----- X---------X-----
+RS  ----X--x----X--- ----X--x--------
+SN  ---------------- ---------------x
 ```
 
 **UKG** (32 steps)
@@ -666,24 +902,63 @@ CH  --x---x---x---x- --x---x---x---x-
 SH  -g----xg-g------ -gx---x--gxg----
 ```
 
-**Electro** (32 steps)
+**Dubstep** (128 steps)
 
 ```
-KD  X-----X---X----- X-----X---X-----
-SN  ----X-------X--- ----X-------X--X
-CH  XxXxXxXxXxXxXxXx XxXxXxXxXxXxXxXx
-RS  ---------------- -----------x-x--
+KD  X-----X-----X--- --x-X-------X--- X-----X-----X--- --x-X-------X---
+SN  --------X------- --------X------- --------X------- --------X-------
+CH  ----x---x---x--- x---x---x-gxxxxg x---x---x---x--- x---x---x-gxx-gg
+CY  X--------------- ---------------- ---------------- ----------------
+
+KD  X-----X-----X--- --x-X-------X--- X-----X-----X--- --x-X-----x-X-X-
+SN  --------X------- --------X------- --------X------- --------X-------
+CH  x---x---x---x--- x---x---x-xxxgxx x---x---x---x--- x---x---x---x---
+CY  ---------------- ---------------- ---------------- ----------------
 ```
 
-**UK broken** (32 steps)
+CH is half a step late on steps 59 and 63 (**m 48**). CH is a quarter of a step late on steps 60 and 64 (**m 23**).
+
+**DnB half** (16 steps)
 
 ```
-KD  X---------X----- X---------X-----
-RS  ----X--x----X--- ----X--x--------
-SN  ---------------- ---------------x
+KD  X---------X-----
+SN  --------X-------
 ```
 
-### Rock / pop / Latin
+**DnB** (16 steps)
+
+```
+KD  X---------X-----
+SN  ----X-------X---
+CH  x-x-x-xxxxx-x-x-
+```
+
+**Raw DnB** (16 steps)
+
+```
+KD  X---------X-----
+SN  ----X-------X---
+CH  x-x-x-x-x-xgxgx-
+RD  x-x-x-x-x-x-x-x-
+```
+
+**Neuro** (16 steps)
+
+```
+KD  X------X--------
+SN  ----X-------X---
+```
+
+**Amen** (64 steps)
+
+```
+KD  X-X-------xX---- X-X-------xX---- X-X-------X----- --XX------X-----
+SN  ----X--x-x--X--x ----X--x-x--X--x ----X--x-x----X- -x--X--x-x----X-
+RD  X-X-X-X-X-X-X-X- X-X-X-X-X-X-X-X- X-X-X-X-X-X-X-X- X-X-X-X-X---X-X-
+CY  ---------------- ---------------- ---------------- ----------X-----
+```
+
+### Rock / funk / Latin
 
 **Rock 1** (16 steps)
 
@@ -696,8 +971,40 @@ CH  x-x-x-x-x-x-x-x-
 **Rock 2** (16 steps)
 
 ```
-KD  X-------Xx------
+KD  X-X-----X-X-----
 SN  ----X-------X---
+CH  g-x-g-x-g-x-g-x-
+```
+
+**Rock 3** (16 steps)
+
+```
+KD  X---------X-----
+SN  ----X-------X---
+CH  g-x-g-x-g-x-g-x-
+```
+
+**Rock 4** (16 steps)
+
+```
+KD  X-X-----X-X-----
+SN  ----X--X----X---
+CH  g-x-g-x-g-x-g-x-
+```
+
+**Rock 5** (16 steps)
+
+```
+KD  X-X-----X-XX----
+SN  ----X--X-X--X--X
+CH  g-x-g-x-g-x-g-x-
+```
+
+**Rock 6** (16 steps)
+
+```
+KD  XX-----X--XX----
+SN  ----X----X--X---
 CH  x-x-x-x-x-x-x-x-
 ```
 
@@ -710,22 +1017,6 @@ CH  x-x-x-xxxxx-x---
 OH  --------------x-
 ```
 
-**Half-time** (16 steps)
-
-```
-KD  X---------------
-SN  --------X-------
-CH  x---x---x---x---
-```
-
-**Bossa** (32 steps)
-
-```
-KD  X-----x-X-----x- X-----x-X-----x-
-RS  X-----X-----X--- ----X-----X-----
-CH  x-x-x-x-x-x-x-x- x-x-x-x-x-x-x-x-
-```
-
 **Reggaeton** (16 steps)
 
 ```
@@ -734,6 +1025,14 @@ SN  ---X--X--x-X--X-
 CP  ---X------------
 CH  x---x---x---x---
 SH  ggxxggxxggxxggxx
+```
+
+**Bossa** (32 steps)
+
+```
+KD  X-----x-X-----x- X-----x-X-----x-
+RS  X-----X-----X--- ----X-----X-----
+CH  x-x-x-x-x-x-x-x- x-x-x-x-x-x-x-x-
 ```
 
 **Son 3-2** (16 steps)

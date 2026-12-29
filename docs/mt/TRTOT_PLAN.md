@@ -2,7 +2,7 @@
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
 Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
-Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The user answered decisions D1-D9 and asked for accents
+Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built and passed on the unit on 2026-12-28; the list's order and four hats changed after it. The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -562,17 +562,17 @@ The Beat, Kit and Library pages and Config don't change.
 - its MIDI instrument's Offset, added to `m`, would pass the end of the step: CE could then lose the track's next note.
 
 **So a row with a hit on every step is only on time or late**, except where the hit before went early and left its step
-free. Over the 34 ready-made beats at 20 %, on Own tracks, 39 % of the hits come out early, 14 % on time and 47 % late.
+free. Over 1.0's 34 ready-made beats at 20 %, on Own tracks, 39 % of the hits come out early, 14 % on time and 47 % late.
 That's the rule from the first outline.
 
 #### With the rest of TR T0T
 
 - **Own tracks and Track numbers:** the tracks don't change. No hit is lost that isn't today.
 - **Fewest:** a moved hit takes the first track free on the step it goes to, so a fill can need more tracks: over the
-  ready-made beats and 32 seeds each, 5 now and then and 6 once in 1,088 fills, instead of 4 at most. With no such track, it stays on time.
+  59 ready-made beats and 32 seeds each, 6 at most (23 of 1,888 fills), instead of 5. With no such track, it stays on time.
   New rule: **it also keeps its own step on that track from the hits beside it.** Otherwise a kick moved a few
   milliseconds early leaves its step empty, the hat of the same step goes there, and cuts the kick at once. The model
-  counted 277 such cuts over the ready-made beats without the rule, and none with it.
+  counted 277 such cuts over 1.0's ready-made beats without the rule, and none with it.
 - **Speed:** the percentage is of a pattern step at every Speed, so the looseness in milliseconds stays the same. At Half and
   Quarter the step before is always free, so every hit but the first can go early.
 - **Repeats of a short row:** each repeat gets its own moves, as does each time the beat goes round in a longer pattern.
@@ -736,54 +736,79 @@ up to 128 steps). No Project Settings or Config items beyond the mod's switch.
 
 ## 6. The ready-made beats
 
-34 beats, gathered on 2026-12-18 from published pages, each checked against the page named (the user asked
-for as many as the sources give, in all four groups). The data is `tools/docs/trtot_beats.py`; the firmware's
-flash table and the model come from it. Every beat is Speed Normal: the half-time feel of trap, drill and
-DnB half is already in the grid.
+59 beats: 32 of the 34 gathered on 2026-12-18 from published pages (the user asked for as many as the sources give, in all four
+groups), and on 2026-12-28 LANDR's 15, Studio Brootle's 7 techno ones and Drum Helper's 5 rock ones (the user's request; 6.1). Each is checked against the page
+named. The data is `tools/docs/trtot_beats.py`; the firmware's flash tables, the user page's grids and the model come
+from it. Every beat is Speed Normal: the half-time feel of trap, drill and DnB half is already in the grid.
 
 How the steps were read: from a page's text (step numbers, "the nth 8th note") or its step grid, read cell
 by cell. X is a main hit (100), x a normal one (70), g a ghost (40). Where a page gives one velocity for
-everything, kick, snare and clap are X and hats x: our choice. Swung or off-grid hits sit on the nearest
-16th. 32nd-note hat rolls can't be held on a 16th grid and are left out (the user can add CE's Roll FX).
+everything, kick, snare and clap are X and hats x: our choice. Swing under a quarter of a step isn't kept.
 
-| Beat | Group | Steps | Rows | From |
-|---|---|---|---|---|
-| House 1 | 1 | 16 | KD CP OH | MusicRadar, 6 four-to-the-floor grooves (step 1); Ableton Learning Music, Rock and house |
-| House 2 | 1 | 16 | KD CP CH OH SN | Native Instruments, 7 drum patterns every producer should know (House) |
-| House 3 | 1 | 32 | KD CP OH CH | MusicRadar, Beat Building: classic house |
-| Jackin | 1 | 32 | KD SN CP OH SH | Attack Magazine, Beat Dissected, Jackin' House (the kick's ghost hits left out) |
-| Minimal | 1 | 32 | KD CP SN CH SH | Attack Magazine, Beat Dissected, Minimal House (Perc 3-5 as SH; Perc 1-2 left out) |
-| Tech hse | 1 | 16 | KD CP SN CH RD | Attack Magazine, Beat Dissected, Chugging Tech House |
-| Detroit | 1 | 16 | KD SN RS CH OH | Attack Magazine, Beat Dissected, Motor City Detroit Techno |
-| Techno | 1 | 32 | KD SN CH RD LT SH | Attack Magazine, Beat Dissected, Thumping Techno |
-| Disco | 1 | 32 | KD SN CH OH SH | Attack Magazine, Beat Dissected, Loose Disco; Wikipedia, Disco |
-| Boom bap | 2 | 16 | KD SN CH | Native Instruments, What is boom bap? |
-| Hip hop | 2 | 32 | KD SN CH | Native Instruments, 7 drum patterns every producer should know (Hip-hop) |
-| W. Coast | 2 | 32 | KD CP OH CH SH | Attack Magazine, Beat Dissected, West Coast Hip-Hop (triangles, vibraslap left out) |
-| Trap 1 | 2 | 32 | KD CP CH | Native Instruments, How to make a trap beat (32nd rolls left out) |
-| Trap 2 | 2 | 32 | KD CP SN CH | Native Instruments, 7 drum patterns every producer should know (Trap; 32nd rolls left out) |
-| UK drill | 2 | 32 | KD SN CH SH OH | Attack Magazine, Beat Dissected, UK Drill, bars 1-2 (rolls, velocities left out; lower confidence) |
-| Miami | 2 | 32 | KD SN CP CH OH SH | Attack Magazine, Beat Dissected, Miami Bass |
-| Amen | 3 | 64 | KD SN RD CY | Elephant Drums, The famous Amen Break drum groove; Ethan Hein, Building the Amen break; velocities: MusicRadar, Amen-style break |
-| DnB | 3 | 16 | KD SN CH | Native Instruments, 7 drum patterns every producer should know (Drum 'n' Bass); MusicRadar, 6 jungle and DnB grooves (step 2) |
-| Raw DnB | 3 | 16 | KD SN CH RD | Attack Magazine, Beat Dissected, Raw Drum & Bass |
-| Neuro | 3 | 16 | KD SN | MusicRadar, 6 jungle and DnB grooves (step 5; no hats given) |
-| DnB half | 3 | 16 | KD SN | MusicRadar, 6 jungle and DnB grooves (step 4) |
-| UKG | 3 | 32 | KD RS CH SH CY | Attack Magazine, Beat Dissected, UK Garage (loose rims put on the nearest step) |
-| 2-step | 3 | 16 | KD RS OH | Attack Magazine, Beat Dissected, Create Syncopated 2-Step Grooves Like A Pirate; Wikipedia, 2-step garage |
-| 2-step 2 | 3 | 32 | KD SN CH SH | Attack Magazine, Beat Dissected, Rolling 2-Step Garage (tambourine 16ths, 808 layer left out) |
-| Electro | 3 | 32 | KD SN CH RS | MusicRadar, Beat Building: old school electro |
-| UK broken | 3 | 32 | KD RS SN | MusicRadar, Beat Building: broken UK techno (the last snare's step is ours) |
-| Rock 1 | 4 | 16 | KD SN CH | Ableton Learning Music, Rock and house; Wikipedia, Backbeat |
-| Rock 2 | 4 | 16 | KD SN CH | Native Instruments, 7 drum patterns every producer should know (Rock) |
-| Funk | 4 | 16 | KD SN CH OH | Native Instruments, 7 drum patterns every producer should know (Funk) |
-| Half-time | 4 | 16 | KD SN CH | Wikipedia, Half-time (music) |
-| Bossa | 4 | 32 | KD RS CH | Brit + Co, bossa nova groove on the drum set; MusicRadar, bossa nova beats; Wikipedia, Clave (rhythm) |
-| Reggaeton | 4 | 16 | KD SN CP CH SH | MusicRadar, Beat Building: reggaeton; Native Instruments, reggaeton |
-| Son 3-2 | 4 | 16 | RS | Wikipedia, Clave (rhythm) |
-| Rumba | 4 | 16 | RS | Wikipedia, Clave (rhythm) |
+| Beat | Group | Steps | Rows | FX | Number | From |
+|---|---|---|---|---|---|---|
+| House 1 | 1 | 16 | KD CP OH | - | 1 | MusicRadar, 6 four-to-the-floor grooves (step 1); Ableton Learning Music, Rock and house |
+| House 2 | 1 | 16 | KD CP CH OH SN | - | 2 | Native Instruments, 7 drum patterns every producer should know (House) |
+| House 3 | 1 | 32 | KD CP OH CH | - | 3 | MusicRadar, Beat Building: classic house |
+| 90s house | 1 | 16 | KD CP OH RD LT MT HT | - | 36 | LANDR, 17 drum patterns, video 1 |
+| Jackin | 1 | 32 | KD SN CP OH SH | - | 4 | Attack Magazine, Beat Dissected, Jackin' House (the kick's ghost hits left out) |
+| Deep hse | 1 | 64 | KD SN CH RD | - | 39 | LANDR, 17 drum patterns, video 4 (its groove swing left out) |
+| Disco | 1 | 32 | KD SN CH OH SH | - | 9 | Attack Magazine, Beat Dissected, Loose Disco; Wikipedia, Disco |
+| Tech hse | 1 | 16 | KD CP SN CH RD | - | 6 | Attack Magazine, Beat Dissected, Chugging Tech House |
+| Tech hse2 | 1 | 16 | KD SN CH RD | late | 37 | LANDR, 17 drum patterns, video 2 (its groove swing left out) |
+| Minimal | 1 | 32 | KD CP SN CH SH | - | 5 | Attack Magazine, Beat Dissected, Minimal House (Perc 3-5 as SH; Perc 1-2 left out) |
+| Minimal 2 | 1 | 16 | KD CH RD HT MT | - | 38 | LANDR, 17 drum patterns, video 3 |
+| Detroit | 1 | 16 | KD SN RS CH OH | - | 7 | Attack Magazine, Beat Dissected, Motor City Detroit Techno |
+| Thumping | 1 | 32 | KD SN CH RD LT SH | - | 8 | Attack Magazine, Beat Dissected, Thumping Techno |
+| Techno 1 | 1 | 32 | KD CP OH | Gate Length | 51 | Studio Brootle, techno drum patterns, pattern 1 (its hat lengths as Gate Length; the kick's rumble left out) |
+| Techno 2 | 1 | 16 | KD SN CP RS CH OH RD MT | - | 52 | Studio Brootle, techno drum patterns, pattern 2 (the kick's and tom's rumbles left out) |
+| Techno 3 | 1 | 16 | KD SN CP RS CH RD LT MT | - | 53 | Studio Brootle, techno drum patterns, pattern 4 (the rumbles and the crash on step 13 left out) |
+| Techno 4 | 1 | 16 | KD SN CP OH LT MT | - | 54 | Studio Brootle, techno drum patterns, pattern 6 |
+| Techno 5 | 1 | 16 | KD SN CP CH OH RD MT | - | 55 | Studio Brootle, techno drum patterns, pattern 7 (its swing and the kick's rumble left out) |
+| Techno 6 | 1 | 16 | KD SN CP SH | - | 56 | Studio Brootle, techno drum patterns, pattern 8 (the kick's rumble left out) |
+| Dub tech | 1 | 32 | KD CP OH LT | late, Gate Length | 57 | Studio Brootle, dub techno drum pattern (its hat lengths as Gate Length; the 808 sub as LT) |
+| Rumble | 1 | 16 | KD OH | late | 40 | LANDR, 17 drum patterns, video 5 |
+| Glitchy | 1 | 64 | KD SN CP OH LT | late | 41 | LANDR, 17 drum patterns, video 6 |
+| Trance | 1 | 16 | KD SN CH OH RD MT | - | 42 | LANDR, 17 drum patterns, video 14 (its groove swing left out) |
+| Eurodance | 1 | 16 | KD CP RS CH OH | - | 43 | LANDR, 17 drum patterns, video 15 |
+| Synthwave | 1 | 32 | KD SN CH LT RS | - | 50 | LANDR, 17 drum patterns, video 16 |
+| Boom bap | 2 | 16 | KD SN CH | - | 10 | Native Instruments, What is boom bap? |
+| Boom bap2 | 2 | 64 | KD SN CH OH | - | 47 | LANDR, 17 drum patterns, video 10 (played by hand: put on the grid) |
+| Hip hop | 2 | 32 | KD SN CH | - | 11 | Native Instruments, 7 drum patterns every producer should know (Hip-hop) |
+| W. Coast | 2 | 32 | KD CP OH CH SH | - | 12 | Attack Magazine, Beat Dissected, West Coast Hip-Hop (triangles, vibraslap left out) |
+| Drunk | 2 | 64 | KD SN CH OH | late | 46 | LANDR, 17 drum patterns, video 9 (played by hand: the hits put on the grid, the early snares kept) |
+| Funk hats | 2 | 64 | KD SN CH | - | 48 | LANDR, 17 drum patterns, video 11 (played by hand: put on the grid) |
+| Trap 1 | 2 | 32 | KD CP CH | Roll | 13 | Native Instruments, How to make a trap beat |
+| Trap 2 | 2 | 32 | KD CP SN CH | Roll | 14 | Native Instruments, 7 drum patterns every producer should know (Trap) |
+| Trap 3 | 2 | 128 | KD SN CH | Roll | 44 | LANDR, 17 drum patterns, video 7 |
+| Trap 4 | 2 | 64 | KD SN OH CH | late | 45 | LANDR, 17 drum patterns, video 8 |
+| UK drill | 2 | 32 | KD SN CH SH OH | Roll | 15 | Attack Magazine, Beat Dissected, UK Drill, bars 1-2 (velocities and the crash left out) |
+| Miami | 2 | 32 | KD SN CP CH OH SH | - | 16 | Attack Magazine, Beat Dissected, Miami Bass |
+| Electro | 3 | 32 | KD SN CH RS | Roll | 25 | MusicRadar, Beat Building: old school electro |
+| UK broken | 3 | 32 | KD RS SN | - | 26 | MusicRadar, Beat Building: broken UK techno (the last snare's step is ours) |
+| UKG | 3 | 32 | KD RS CH SH CY | - | 22 | Attack Magazine, Beat Dissected, UK Garage (loose rims put on the nearest step) |
+| 2-step | 3 | 16 | KD RS OH | - | 23 | Attack Magazine, Beat Dissected, Create Syncopated 2-Step Grooves Like A Pirate; Wikipedia, 2-step garage |
+| 2-step 2 | 3 | 32 | KD SN CH SH | - | 24 | Attack Magazine, Beat Dissected, Rolling 2-Step Garage (tambourine 16ths, 808 layer left out) |
+| Dubstep | 3 | 128 | KD SN CH CY | late | 49 | LANDR, 17 drum patterns, video 17 |
+| DnB half | 3 | 16 | KD SN | - | 21 | MusicRadar, 6 jungle and DnB grooves (step 4) |
+| DnB | 3 | 16 | KD SN CH | - | 18 | Native Instruments, 7 drum patterns every producer should know (Drum 'n' Bass); MusicRadar, 6 jungle and DnB grooves (step 2) |
+| Raw DnB | 3 | 16 | KD SN CH RD | - | 19 | Attack Magazine, Beat Dissected, Raw Drum & Bass |
+| Neuro | 3 | 16 | KD SN | - | 20 | MusicRadar, 6 jungle and DnB grooves (step 5; no hats given) |
+| Amen | 3 | 64 | KD SN RD CY | - | 17 | Elephant Drums, The famous Amen Break drum groove; Ethan Hein, Building the Amen break; velocities: MusicRadar, Amen-style break |
+| Rock 1 | 4 | 16 | KD SN CH | - | 27 | Ableton Learning Music, Rock and house; Wikipedia, Backbeat |
+| Rock 2 | 4 | 16 | KD SN CH | - | 58 | Drum Helper, 20 rock drum beats and patterns, beat 7 |
+| Rock 3 | 4 | 16 | KD SN CH | - | 59 | Drum Helper, 20 rock drum beats and patterns, beat 8 |
+| Rock 4 | 4 | 16 | KD SN CH | - | 60 | Drum Helper, 20 rock drum beats and patterns, beat 11 |
+| Rock 5 | 4 | 16 | KD SN CH | - | 61 | Drum Helper, 20 rock drum beats and patterns, beat 13 |
+| Rock 6 | 4 | 16 | KD SN CH | - | 62 | Drum Helper, 20 rock drum beats and patterns, beat 15 |
+| Funk | 4 | 16 | KD SN CH OH | - | 29 | Native Instruments, 7 drum patterns every producer should know (Funk) |
+| Reggaeton | 4 | 16 | KD SN CP CH SH | - | 32 | MusicRadar, Beat Building: reggaeton; Native Instruments, reggaeton |
+| Bossa | 4 | 32 | KD RS CH | - | 31 | Brit + Co, bossa nova groove on the drum set; MusicRadar, bossa nova beats; Wikipedia, Clave (rhythm) |
+| Son 3-2 | 4 | 16 | RS | - | 33 | Wikipedia, Clave (rhythm) |
+| Rumba | 4 | 16 | RS | - | 34 | Wikipedia, Clave (rhythm) |
 
-Groups: 1 house / techno, 2 hip hop / trap, 3 breaks / DnB / garage, 4 rock / pop / Latin.
+Groups: 1 house / techno, 2 hip hop / trap, 3 electro / garage / DnB, 4 rock / funk / Latin. The list has like beside like (the user, 2026-12-28):
+the added beats sit with their own kind, not after the ones that were there first.
 
 Pages ([Attack Magazine's Beat Dissected](https://www.attackmagazine.com/technique/beat-dissected/) pages are
 each under that address):
@@ -804,20 +829,83 @@ each under that address):
 [Ethan Hein, Building the Amen break](https://ethanhein.substack.com/p/building-the-amen-break),
 [Brit + Co, bossa nova](https://guides.brit.co/guides/play-a-bossa-nova-groove-on-the-drum-set),
 Wikipedia: [Clave (rhythm)](https://en.wikipedia.org/wiki/Clave_(rhythm)), [Backbeat](https://en.wikipedia.org/wiki/Backbeat),
-[Half-time (music)](https://en.wikipedia.org/wiki/Half-time_(music)), [Disco](https://en.wikipedia.org/wiki/Disco),
-[2-step garage](https://en.wikipedia.org/wiki/2-step_garage).
+[Disco](https://en.wikipedia.org/wiki/Disco),
+[2-step garage](https://en.wikipedia.org/wiki/2-step_garage),
+[LANDR, 17 drum patterns](https://blog.landr.com/drum-programming/),
+[Studio Brootle, techno drum patterns](https://www.studiobrootle.com/techno-drum-patterns-and-drum-programming-tips/),
+[Studio Brootle, dub techno](https://www.studiobrootle.com/dub-techno-drum-pattern/),
+[Drum Helper, rock drum beats](https://drumhelper.com/learning-drums/rock-drum-beats-and-patterns/).
 
-Left out: genres for which no page read gave hit positions: trance, deep house, big room, samba, cumbia,
-Afrobeats, a plain pop beat, US drill, grime, jungle, dubstep and Jersey club. Pages that showed patterns
-only in video or MIDI downloads (LANDR, Splice, Reason, eMastered) gave nothing, and NI's page of named
-songs' beats was not used. UK drill is the least sure: its grid is an image and its rolls were dropped.
-None has been heard yet (section 17).
+Left out: genres for which no page read gave hit positions: big room, samba, cumbia, Afrobeats, a plain pop beat, US drill,
+grime, jungle and Jersey club. Pages that showed patterns only in MIDI downloads (Splice, Reason, eMastered) gave
+nothing, and NI's page of named songs' beats was not used. None of the new ones has been heard yet (section 17).
 
-Stored in flash as rows of name, length and two bits a step: about 30 to 80 bytes a beat, 2 KB for all 34.
-A beat's rows are matched to the kit by Name: a beat's OH goes to the kit's row named OH. A beat row with no
-kit row of that name isn't loaded, and the page says so ("No CY row in the kit"). The default kit is the 8
-names the beats use most (KD 32 beats, SN 25, CH 25, CP 11, OH 11, SH 10, RS 8, RD 4): every beat but Amen and
-UKG (CY) and Techno (LT) loads whole into it. Toms and crash are a Name change on the Kit page.
+Stored in flash as a row's name and a character a step: 8 KB of text for all of them. The FX are a table of their own,
+5 bytes each, 73 of them. A beat's rows are matched to the kit by Name: a beat's OH goes to the kit's row named OH. A beat
+row with no kit row of that name isn't loaded, and the page says so ("No CY row in the kit"). The default kit is the 8
+names the beats use most (KD 57 beats, SN 44, CH 43, OH 24, CP 21, RD 12, RS 12, SH 11): 45 of the 59 load whole into it. The
+others have LT, MT, HT or CY, a Name change on the Kit page.
+
+### 6.1 Beats with FX, 27 more, two gone (1.2, 2026-12-28)
+
+The user asked whether the beats use FX, trap's hat rolls for example. They didn't: what a 16th grid can't hold had been dropped. Now a
+beat can carry step FX, and the beats have what their sources show:
+
+- **Where:** in Fx 2, as a row on a sample in Slice mode has its slice in Fx 1. The table is by beat, lane and step (`FX` in
+  `trtot_beats.py`, `kBeatFx` in the firmware), and `loadBeat` puts it in the kit's rows of that name.
+- **Three FX:** Roll (a source's 32nds and triplets in one step), Micro-move (a hit that starts later in its step) and Gate Length
+  (Studio Brootle's hats, whose lengths are the pattern's point).
+- **A Roll needs an end.** CE's goes on until the track's next note. So every Roll in the table has a hit on the next step
+  (`check()` asserts it); where the source had the last 32nd of a run on the next step's place, that hit was added.
+- **On Fewest** the next hit of a row went to the first free track, so a Roll on another one never ended. **New rule:** the row's hit
+  after a Roll goes on the Roll's track when it's free on that step, which it is unless a row before it in the kit has a hit there. It applies to the user's own Rolls
+  too. The model and the firmware both have it, and the vectors have Rolls.
+- **At other speeds** the FX count pattern steps, as everywhere in CE, so these beats are best at Normal. The user page says so.
+- **Corrected:** UK drill's open hat was on the wrong steps (now 3, 6 and 19) and its hats lacked the quiet hits on 14 and 16 and the
+  rising Roll on 16. Trap 1, Trap 2 and Electro got the Rolls their pages show.
+- **"Techno" is "Thumping" now:** it's Attack Magazine's thumping techno and only that (the user). The seven others are Studio Brootle's
+  patterns 1, 2, 4, 6, 7 and 8, the ones the user named, as Techno 1 to 6, and the dub techno one. Their kick rumbles and Techno 3's crash are left out: a
+  rumble is a sound, and a kit has 8 rows.
+- **LANDR's:** read from the page's videos frame by frame. The Amen was here already, and one entry has no pattern.
+- **Beat numbers are fixed.** A project keeps the beat's number, which was its place in the list, so putting beats in between would have renamed old projects'
+  beats. Each beat has its own number for good (`IDS`): 1 to 34 as in 1.0, 35 a saved beat, 36 on the new ones. Older firmware shows a number it doesn't know as Custom.
+- **Duplicates.** Every pair was compared on hits, loudness and FX, also started later, at half speed, and with similar sounds counted as one. No two are
+  the same as they are. Half-time was Rock 1 at Speed Half, hit for hit, and Rock 2 was Rock 1 with one more kick, so the user had both
+  removed. Their numbers, 30 and 28, stay unused: a project on one shows Custom and keeps its steps.
+- **Rock 2 to 6** are Drum Helper's beats 7, 8, 11, 13 and 15 (the user's pick), read from the sheet music and checked with the page's text. None was
+  covered by another beat: the nearest are Hip hop to Rock 3 (three hits in 32 steps) and, among themselves, Rock 4, which is Rock 2 with one more snare.
+  The sheets give no loudness, so it's from the page's recordings (2026-12-28, after the user asked): each drum measured on its own
+  band, 90 ms from each hit, over every bar. In all five, the kicks are within about 1 dB of each other and so are the snares,
+  no ghost hits, so they stay X; the user is fine with that. In beats 7, 8, 11 and 13 the hats between the beats are 6 to 10 dB louder than
+  the ones on them, so Rock 2 to 5 have CH `g-x-`; in beat 15 (Rock 6) they're even, x.
+
+Tests: `test_trtot.cpp` (`testBeats`, `testBeatFx`, 220 vectors), `test_trtot_beats.py` (every beat through the page; six with FX as
+they play; the numbers through a save, a removed one's included). The device run's projects are "TT11 Beats" and "TT12 Old beat".
+
+#### Release tier and the unit's run (2026-12-28)
+
+Release tier on the clean images of `eb56522`'s source: 120 jobs run, 5 from the cache, 0 failed. `modular` was still at `c874581`.
+
+The unit gets the recorder image the tier ran, as `TrackerPlus_beats_diag.ptf`. The System folder is the one `trtot-1.1` uses. The steps, walked
+in the emulator press for press on that image and those projects:
+
+- **"TT11 Beats"**: CH's Rolls on 29 and 31 on the Steps page; Trap 1 playing, on Own tracks and Fewest; UK drill, Drunk, Techno 1, Dub tech
+  and Rock 2 to 6 by ear; Fill while playing; Save.
+- **"TT12 Old beat"**: a project on Half-time's number shows Custom, with its steps. Then TT11 again: Rock 6.
+
+After the save, TR T0T opens on the Beat page, not on Steps as in a project that was never filled.
+
+Not checked before the unit: how any new beat sounds, by ear; the card's own save; the CPU with these beats playing. Not in the run either: the
+new beats on MIDI or slices, at a Speed other than Normal, and the build without the recorder.
+
+**The run (2026-12-28, recorder image of `eb56522`):** every step passed. From `/mfx_log.txt`: 19 plays, the longest 85 s; slowest audio
+block 42 %, none over time; longest main-loop gap 8 ms; max stack 8,073; free heap 58,136 at the lowest; no unforced FIFO error. The
+user found the list's order strange (Trap 1 and 2 far from Trap 3 and 4) and asked about Rock 2 to 6's loudness: the list now has like beside like,
+and those hats have the recordings' loudness. Only the beat table changed.
+
+**After it (2026-12-28):** clean images of `546d25e`'s source. Host tests, `mem_budget.py`, `test_static_init.py`, `check_mockups.py` (160 images),
+`test_trtot_beats.py` and the walk of the unit's steps: 0 failures. Release tier: 114 jobs run, 11 from the cache, 0 failed. Against `trtot-1.1`: flash
+6,264 B more, SDRAM 96 B more; DTCM, ITCM, OCRAM and heap the same. The new order and the four hats haven't been on the unit.
 
 ## 7. How the settings become steps
 
@@ -849,7 +937,8 @@ Track numbers count from the cursor's track (or the selection's first), "T0".
 - **Fewest:** the Auto rows share. For each sequencer step, the rows with a hit there, in kit order, each take
   the first track from T0 that has no hit at that step yet (samples only 1-8). So a beat with no two hits on
   one step needs one track; a kick and snare together need two (`trtot-after-fewest.svg`). A hit with no track
-  left (all 16 taken at that step) isn't written; the Kit page counts them ("2 hits left out").
+  left (all 16 taken at that step) isn't written; the Kit page counts them ("2 hits left out"). The row's hit after one with a
+  Roll goes on the Roll's track if that's free on the step, to end it (6.1).
 - A row with a Track number always goes to that track. In Fewest, the Auto rows don't use it.
 - Off rows, rows with Instrument --, and muted hits are never written.
 - A row whose normal or accent sound is a sample is placed as a sample row (tracks 1-8 only), as both play on
@@ -921,11 +1010,11 @@ the settings would push `.data` past the 2 KB step (`CE_FIRMWARE_MAP.md`). No IT
 
 | Bytes | What |
 |---|---|
-| 1 | Beat (0 Custom, 1-n ready-made, 255 saved) |
+| 1 | Beat: 0 Custom, 35 saved, else the ready-made beat's own number (6.1) |
 | 1 | Speed |
 | 1 | Bit 0: Layout. Bits 1-7: Sample accent (4.12), 0 the default (60), else 1 + its value less 50. A record from before it has 0 there, so it reads as 60, and no record grew |
 | 1 | Last page |
-| 33 | The saved beat's name, when Beat is 255 |
+| 33 | The saved beat's name, when Beat is 35 |
 | 33 | The saved kit's name (shown on the Library page) |
 | 8 × 7 | Rows: name, instrument (0 none, else CE's + 1), sound, track (0 Off, 1 Auto, 2-17), length - 1, accent instrument (0 none), accent sound |
 | 8 × 1 | Each row's last velocity |

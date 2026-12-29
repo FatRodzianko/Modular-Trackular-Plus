@@ -27,7 +27,10 @@ From a project (read only) whose instruments 1-8 are one-shot samples, writes in
   rimshot in the user's project) and PERC, the hats on S1 and S2 so the closed one doesn't cut the open one. The beat is
   House 3, every row at 0 %.
 
-TR T0T On in each project's mods.bin, with no TR T0T record but in TT10, so its settings are the defaults. The other
+- "TT11 Beats": TT10's kit with a low tom for the rimshot's row, on Trap 1, to hear the beats and their Rolls (6.1).
+- "TT12 Old beat": TT10's kit on Half-time as TR T0T 1.0 and 1.1 saved it, a beat that's gone since 1.2.
+
+TR T0T On in each project's mods.bin, with no TR T0T record but in TT10 to TT12, so its settings are the defaults. The other
 mods' switches are Off unless named. Pads, Scale and Root at CE's defaults; each part's macros its engine's
 Init patch's. Side files (*.bin) and Workspace patches (*.patch) of the source are removed.
 """
@@ -123,26 +126,48 @@ def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slic
     return folder
 
 
-def humanize_kit() -> bytes:
-    """TR T0T's record (trtot.cpp's encode): TT10's kit, and House 3 as loadBeat() copies it"""
-    from trtot_beats import P as READY
+def kit_record(number: int, length: int, beat: dict, fx: dict | None = None, tom: bool = False) -> bytes:
+    """TR T0T's record (trtot.cpp's encode): TT10's kit, and a beat as loadBeat() copies it"""
     rows = (("KD", 1, 60, 0), ("SN", 2, 60, 0), ("CP", 7, 60, 0), ("RS", 6, 60, 0),      # name, instrument, sound, accent
             ("CH", 65, 64, 65), ("OH", 66, 66, 67), ("RD", 67, 69, 0), ("SH", 67, 70, 0))
     names = ("KD", "SN", "CP", "RS", "CH", "OH", "LT", "MT", "HT", "CY", "RD", "CB", "SH", "PC")
-    length, beat = READY["House 3"][0], READY["House 3"][1]
-    head = bytes((list(READY).index("House 3") + 1, 0, 0, 1)) + bytes(2 * 33)      # Speed, Layout and Sample accent as new; the Steps page
+    if tom:                                         # the source's sample 6 as LT
+        rows = tuple(("LT",) + row[1:] if row[0] == "RS" else row for row in rows)
+    head = bytes((number, 0, 0, 1)) + bytes(2 * 33)      # Speed, Layout and Sample accent as new; the Steps page
     for name, instrument, sound, accent in rows:
         head += bytes((names.index(name), instrument, sound, 1, length - 1, instrument if accent else 0, accent))
     head += bytes((100,)) * 8
     level = {"X": 100, "x": 70, "g": 40}
     steps = b"".join(bytes(level.get(c, 0) for c in beat.get(row[0], "-" * length)) for row in rows)
-    return head + steps + bytes(2 * 8 * (length // 8))                                    # no accents, no FX
+    which, values = b"", b""
+    for row in rows:
+        at = {i - 1: v for i, v in (fx or {}).get(row[0], {}).items()}
+        which += sum(1 << i for i in at).to_bytes(length // 8, "little")
+        values += b"".join(bytes((0, 0) + at[i]) for i in sorted(at))
+    return head + steps + bytes(8 * (length // 8)) + which + values                       # no accents
 
 
 def make_humanize_run(source: Path, out: Path) -> list[Path]:
     folder = make(source, out, "TT10 Humanize", 0x40, "PERC", (MOD_TRTOT,))
-    (folder / "mods.bin").write_bytes(af.mods_file([(0, 1, switches(MOD_TRTOT)), (MOD_TRTOT + 1, 1, humanize_kit())]))
+    from trtot_beats import IDS, P as READY
+    with_record(folder, kit_record(IDS["House 3"], *READY["House 3"]))
     return [folder]
+
+
+def with_record(folder: Path, record: bytes) -> None:
+    (folder / "mods.bin").write_bytes(af.mods_file([(0, 1, switches(MOD_TRTOT)), (MOD_TRTOT + 1, 1, record)]))
+
+
+HALF_TIME = (30, 16, {"KD": "X" + "-" * 15, "SN": "-" * 8 + "X" + "-" * 7, "CH": "x---" * 4})     # 1.0's number and steps
+
+
+def make_beats_run(source: Path, out: Path) -> list[Path]:
+    from trtot_beats import FX, IDS, P as READY
+    beats = make(source, out, "TT11 Beats", 0x40, "PERC", (MOD_TRTOT,))
+    with_record(beats, kit_record(IDS["Trap 1"], *READY["Trap 1"], fx=FX["Trap 1"], tom=True))
+    old = make(source, out, "TT12 Old beat", 0x40, "PERC", (MOD_TRTOT,))
+    with_record(old, kit_record(*HALF_TIME))
+    return [beats, old]
 
 
 def make_all(source: Path, out: Path) -> list[Path]:
@@ -181,7 +206,7 @@ def main() -> int:
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     for folder in make_all(source, out) + make_second_run(source, out) + make_third_run(source, out) \
             + make_fourth_run(source, out) + make_fifth_run(source, out) + make_shared_run(source, out) \
-            + make_humanize_run(source, out):
+            + make_humanize_run(source, out) + make_beats_run(source, out):
         print(f"wrote {folder}")
     return 0
 

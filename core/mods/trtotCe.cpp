@@ -2803,7 +2803,7 @@ const Popup popup = {
 // ---- the API -------------------------------------------------------------------------------------
 
 using FxType = Sequencer::strFxConsts;
-static_assert(kFxNone == FxType::FX_TYPE_NONE && kFxSlice == FxType::FX_TYPE_SAMPLE_SLICE,
+static_assert(kFxNone == FxType::FX_TYPE_NONE && kFxSlice == FxType::FX_TYPE_SAMPLE_SLICE && kFxRoll == FxType::FX_TYPE_ROLL,
               "trtot.h's FX numbers are CE's");
 static_assert(kHoldingFx[0] == FxType::FX_TYPE_OFF && kHoldingFx[1] == FxType::FX_TYPE_MICROMOVE &&
                 kHoldingFx[2] == FxType::FX_TYPE_ROLL && kHoldingFx[3] == FxType::FX_TYPE_SEND_CC_A &&
