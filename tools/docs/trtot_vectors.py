@@ -18,7 +18,7 @@ from __future__ import annotations
 import random
 from pathlib import Path
 
-from trtot_model import (BEAT_SLICE, FEWEST, MAX_LENGTH, MIDI, MUTED, NAMES, NOTE, OWN, PERC, ROWS, SLICE, SPEEDS,
+from trtot_model import (BEAT_SLICE, FEWEST, FX_ROLL, MAX_LENGTH, MIDI, MUTED, NAMES, NOTE, OWN, PERC, ROWS, SLICE, SPEEDS,
                          TRACKS, Instrument, Row, fill, midi_offset)
 
 OUT = Path(__file__).resolve().parents[2] / "core" / "mods" / "tests" / "trtot_vectors.inc"
@@ -63,6 +63,8 @@ def random_row(rng: random.Random, inst: list[Instrument]) -> Row:
         if rng.random() < 0.08:
             row.fx[i] = (rng.randrange(1, 40), rng.randrange(0, 128), rng.choice([0, rng.randrange(1, 40)]),
                          rng.randrange(0, 128))
+        elif rng.random() < 0.05:
+            row.fx[i] = (0, 0, FX_ROLL, rng.choice([0, 9, 2, 21, rng.randrange(0, 54)]))
     return row
 
 

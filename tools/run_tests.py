@@ -287,6 +287,11 @@ def jobs_for(args, projects):
         for part in ("pattern", "play0", "play60", "play100", "swing", "screen", "fullest,themes", "saved"):
             jobs.append(Job(f"trtot humanize {part}", e / "test_trtot_humanize.py", mods, args.project, "--parts", part,
                             inputs=[mods, Path(args.project)]))
+        # the ready-made beats: each against the table and the model, the ones with Rolls, late hits and note lengths
+        # as they play, and the number a project keeps. Firmware from before them is a run by hand (--older)
+        for part in ("list", "saved", "played1", "played2", "played3"):
+            jobs.append(Job(f"trtot beats {part}", e / "test_trtot_beats.py", mods, args.project, "--parts", part,
+                            inputs=[mods, Path(args.project)]))
         # every button and three pads on each of TR T0T's pages and states, tapped, held and with Shift, stopped
         # and playing: it shares CE's hooks with Arp Fill
         for places in ("0,1,2", "3,4,5", "6,7", "8,9", "10,11", "12,13", "14", "15"):

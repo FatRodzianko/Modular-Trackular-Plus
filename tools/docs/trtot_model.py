@@ -26,6 +26,7 @@ OWN, FEWEST = 0, 1
 # Instrument kinds, as CE's instrument is set up
 NOTE, PERC, MIDI, BEAT_SLICE, SLICE = range(5)
 
+FX_ROLL = 3              # CE's FX_TYPE_ROLL; its value's period is the value mod 9, 0 none
 FX_SLICE = 25            # CE's FX_TYPE_SAMPLE_SLICE
 FIRST_BEAT_SLICE = 24    # CE's FIRST_BEAT_SLICE_NOTE
 MUTED = 0x80
@@ -206,6 +207,10 @@ def start_of(m: int) -> int:
     return 0 if m < 0 else 1 + (m + 1) * 47 // 100
 
 
+def has_roll(w: tuple) -> bool:
+    return any(f == FX_ROLL and v % 9 for f, v in ((w[4], w[5]), (w[6], w[7])))
+
+
 def held(w: tuple, inst: list[Instrument]) -> bool:
     """A hit whose FX start with its step"""
     kind = inst[w[1]]
@@ -231,6 +236,7 @@ def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: i
             taken[track[r]] = True
     left_out = 0
     last = [-1] * TRACKS         # the last step written on each track
+    rolling = [-1] * ROWS        # Fewest: the track of the row's last hit, if it has a Roll. Its next hit ends it there
     k = 0
     while k * num // den < longest:
         step = k * num // den
@@ -254,7 +260,12 @@ def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: i
                 if to < 0 or (to > step and to == (k + 1) * num // den):
                     to, late = step, at          # before the range, or in the next hit's place
             t = -1
-            if to != step:
+            u = rolling[r]
+            if u >= 0 and not used[u] and region[u] > step:
+                if to != step and not (last[u] < to and region[u] > max(to, step)):
+                    to, late = step, at
+                t = u
+            elif to != step:
                 t = next((u for u in choice if not used[u] and last[u] < to and region[u] > max(to, step)), -1)
                 if t < 0:
                     to, late = step, at          # its place has a hit
@@ -266,6 +277,7 @@ def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: i
                 continue
             used[t] = True
             last[t] = to
+            rolling[r] = t if status[r] == SHARED and has_roll(w) else -1
             out.setdefault(t, {})[to] = w[:3] + (micromove_for(late),) + w[4:]
         k += 1
     return status, track, left_out, out
