@@ -514,6 +514,28 @@ def after_screen(title: str, layout: str, speed: int = 1, mic_vol: bool = False)
     return s
 
 
+def plays_on(beat: dict[str, str], layout: int) -> list[str]:
+    """The Kit page's Plays on for this beat on the default PERC kit from track 1 (trtotCe.cpp's playsOn, trackNames)"""
+    rows = []
+    for short, *_ in PERC_KIT:
+        hits_ = beat.get(short, "-" * beat_length(beat))
+        r = model.Row(name=model.NAMES.index(short), instrument=65, length=len(hits_))
+        r.steps = [0 if c == "-" else 100 for c in hits_] + [0] * (model.MAX_LENGTH - len(hits_))
+        rows.append(r)
+    on: list[set] = [set() for _ in rows]
+    model.fill(rows, [model.Instrument(model.PERC, 0, False)] * 67, 0, layout, 0, [64] * 16, 2, row_tracks=on)
+
+    def names(tracks: set) -> str:
+        parts, at = [], sorted(tracks)
+        while at:
+            run = next(n for n in range(len(at), 0, -1) if at[n - 1] - at[0] == n - 1)
+            run = run if run > 2 else 1              # two side by side stay "1, 2"
+            parts.append(f"{at[0] + 1}-{at[run - 1] + 1}" if run > 1 else str(at[0] + 1))
+            at = at[run:]
+        return ("Tracks " if len(tracks) > 1 else "Track ") + ", ".join(parts) if tracks else "No hits"
+    return [names(t) for t in on]
+
+
 def humanized_screen(percent: dict[str, int], seed: int) -> Screen:
     """What Fill writes from AFTER with these percentages, by the firmware's rules (trtot_model.py)"""
     order = list(AFTER)
@@ -600,16 +622,14 @@ def main() -> None:
                                     [(f"Track {i + 1}", False) for i in range(8)], 4, 3),
           "TR T0T's Kit page: eight rows on Synth 1 with the PERC engine, each on its own track from track 1; "
           "row 5, CH, selected, Sound closed hat E5, accent F5")
-    # Plays on with each Layout, for the beat of the after Fill pictures (AFTER): the other rows have no hits (playsOn)
-    for file, layout, plays in (("own", "Own tracks", ["Track 1", "Track 2", "Track 3", "Track 4"]),
-                                ("fewest", "Fewest", ["Shared from 1"] * 4)):
-        going = iter(plays)
-        page = kit_page(f"{NAME}: Kit, Layout {layout}", PERC_KIT, own_tracks,
-                        [(next(going) if k[0] in AFTER else "No hits", False) for k in PERC_KIT], 0, 4, marked=False)
+    # Plays on with each Layout, for House 2, as the firmware's rules place its hits (trtot_model.py)
+    for file, layout in (("own", "Own tracks"), ("fewest", "Fewest")):
+        plays = plays_on(READY["House 2"][1], LAYOUTS.index(layout))
+        page = kit_page(f"{NAME}: Kit, Layout {layout}", PERC_KIT, own_tracks, [(p, False) for p in plays], 0, 4, marked=False)
         page.mark(TABLE_X[6] - 8, LIST_Y + 2, 200, LIST_H - 4)
         write(f"trtot-kitplays-{file}.svg", page,
-              f"TR T0T's Kit page with Layout on {layout}, for a beat with hits on KD, SN, CH and OH: Plays on reads "
-              + ("Track 1, Track 2, Track 3 and Track 4" if file == "own" else "Shared from 1") + " for those rows, and No hits for the others")
+              f"TR T0T's Kit page with Layout on {layout}, on the beat House 2: Plays on reads "
+              + ", ".join(f"{p} for {k[0]}" for p, k in zip(plays, PERC_KIT)))
     write("trtot-sound.svg", kit_page(f"{NAME}: Kit, the Sound list", PERC_KIT, own_tracks,
                                       [(f"Track {i + 1}", False) for i in range(8)], 4, 3, held="sound"),
           "TR T0T's Kit page with the Sound button held: the notes of Synth 1, each with its PERC voice")

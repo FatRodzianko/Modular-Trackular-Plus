@@ -571,6 +571,31 @@ bool findRegions()
     return any;
 }
 
+// A sample instrument's Volume, 0-100 (50 = 0 dB). An empty slot's is 0, but a sample loaded into it later starts
+// at 0 dB: V 0 would leave it silent.
+uint8_t sampleVolume(uint8_t instrument)
+{
+    constexpr uint8_t kNewSampleVolume = 50; // defaultInstrumentParams.volume
+    const strInstrument& ce = mtProject.instrument[instrument];
+    return !ce.isActive ? kNewSampleVolume : ce.volume <= MAX_INSTRUMENT_VOLUME ? ce.volume : MAX_INSTRUMENT_VOLUME;
+}
+
+// The V of a rhythm Level under 100 % with Velocity on Inst. A note at 100 % has no V and plays the instrument's own
+// volume or velocity, so V = the Level would be the louder of the two on a sample, or on a MIDI instrument whose
+// velocity is low. A synth's own is always 100, so there it's the Level.
+int8_t levelVolume(uint8_t instrument, uint8_t level)
+{
+    if (isSampleInstrument(instrument))
+    {
+        return static_cast<int8_t>(sampleLevelVolume(sampleVolume(instrument), level));
+    }
+    if (isMidiInstrument(instrument))
+    {
+        return static_cast<int8_t>(midiLevelVolume(sequencer.getInstrumentVelo(instrument), level));
+    }
+    return static_cast<int8_t>(level);
+}
+
 bool removedFx(uint8_t type)
 {
     return type == sequencer.fx.FX_TYPE_GATE_LENGTH || type == sequencer.fx.FX_TYPE_MICROMOVE ||
@@ -611,7 +636,9 @@ void writeStep(Step& to, const Step& from, const Written& w, uint8_t track, uint
     {
         out.note = w.note;
         out.micromove = w.micromove;
-        out.volume = w.volume;
+        out.volume = w.volume >= 0 && volumeIsLevel(settings)
+                       ? levelVolume(out.instrument, static_cast<uint8_t>(w.volume))
+                       : w.volume;
         out.fx[1].type = w.gate >= 0 ? sequencer.fx.FX_TYPE_GATE_LENGTH : 0;
         out.fx[1].value = w.gate >= 0 ? static_cast<uint8_t>(w.gate) : 0;
         out.fx[0].type = w.fx;

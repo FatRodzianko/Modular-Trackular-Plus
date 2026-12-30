@@ -349,9 +349,9 @@ cursor's, or the selection's first. For a row whose Track is **Auto**, it depend
 
 | Plays on | What it means |
 |---|---|
-| **Track 3** | The row goes on track 3. You see this with **Own tracks**, and for a row whose **Track** you set yourself |
-| **Shared from 1** | With **Fewest**: the row has no track of its own. It shares tracks with other rows, starting at track 1. If another drum already plays on one of its steps there, that hit goes to track 2, and so on. So it doesn't mean that the row plays on track 1: in the beat below, SN says **Shared from 1** and plays on track 2 |
-| **No hits** | The beat has nothing on this row |
+| **Track 3** | All of the row's hits go on track 3 |
+| **Tracks 1, 2** or **Tracks 1-3** | With **Fewest**: the row's hits are spread over these tracks |
+| **No hits** | The beat has nothing on this row, or nothing in the steps you selected |
 | **No instrument** | Set the row's **Instrument** |
 | **Off** | The row's Track is **Off** |
 | **Muted** | The row is muted on the Steps page |
@@ -359,20 +359,17 @@ cursor's, or the selection's first. For a row whose Track is **Auto**, it depend
 
 **Own tracks**: each row that has hits gets the next track.
 
-![The Kit page with Layout on Own tracks: Plays on reads Track 1 for KD, Track 2 for SN, Track 3 for CH, Track 4 for OH, and No hits for the other rows](img/trtot-kitplays-own.svg)
+![The Kit page with Layout on Own tracks: Plays on reads Track 1 for KD, Track 2 for SN, Track 3 for CP, Track 4 for CH, Track 5 for OH, and No hits for the other rows](img/trtot-kitplays-own.svg)
 
-*A beat with hits on KD, SN, CH and OH, with the cursor on track 1. Marked: Plays on.*
+*The ready-made beat House 2, with the cursor on track 1. Marked: Plays on.*
 
-**Fewest**: the Kit page doesn't give the exact tracks, only the first one they can use.
+**Fewest**: rows share tracks. Each hit goes on the first track that's free on its step, so one row's hits can be on
+several tracks.
 
-![The Kit page with Layout on Fewest: Plays on reads Shared from 1 for KD, SN, CH and OH, and No hits for the other rows](img/trtot-kitplays-fewest.svg)
+![The Kit page with Layout on Fewest: Plays on reads Track 1 for KD and SN, Track 2 for CP and OH, Tracks 1-3 for CH, and No hits for the other rows](img/trtot-kitplays-fewest.svg)
 
-*The same beat with Layout on **Fewest**. Marked: Plays on.*
-
-To see the exact tracks, look at the pattern after Fill. This beat takes two: KD, CH and OH share track 1, and SN goes
-on track 2.
-
-![After Fill with Fewest: KD, CH and OH share track 1; SN goes to track 2](img/trtot-after-fewest.svg)
+*The same beat with Layout on **Fewest**: three tracks instead of five. The closed hat plays along with the other drums,
+so its hits are on all three. Marked: Plays on.*
 
 ### Default sounds
 
@@ -509,7 +506,9 @@ at velocity 70 show V 70; hits at 100 leave V empty, so the instrument's own lev
 How a velocity is written as V:
 
 - **100**: no V, so the instrument plays at its own level.
-- **A synth or MIDI**: V is the velocity. Velocity 70 writes V 70.
+- **A synth**: V is the velocity. Velocity 70 writes V 70.
+- **MIDI**: V is the velocity's share of the instrument's own velocity, so a lower velocity is always quieter than 100.
+  At the default 127, velocity 70 writes V 70. With the instrument's velocity at 64, it writes V 35.
 - **A sample**: V follows the sample's **Volume** on its Instrument page, so a lower velocity is always quieter
   than 100. Each point of velocity below 100 is 0.24 dB under the sample's Volume. At the default 0.00 dB that
   is half the velocity: 70 writes V 35 (-7.2 dB), 50 writes V 25. A sample set to +12.00 dB writes V 60 for 70,

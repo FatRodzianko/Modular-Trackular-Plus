@@ -85,8 +85,9 @@ made up.*
 - **Gate**: how long each note sounds, as a share of the time to the next note: **5 %** to **100 %**,
   or **Hold**, which keeps each note until the next one plays, through rests.
 - **Velocity**: the notes' velocity (MIDI and synth instruments) or volume (sample instruments), 1
-  to 100, written in the `V` column. **Inst** leaves `V` empty, so the instrument's own velocity or
-  volume plays.
+  to 100, written in the `V` column. **Inst** plays the instrument's own velocity or volume, with `V`
+  empty; only notes the rhythm makes quieter get a `V` (see [How loud each note is](#how-loud-each-note-is)).
+  On a sample instrument, V 50 is 0 dB: lower is quieter and higher is louder.
 
 ![Arp Fill's Key & Timing page with Time on 5/bar, from the list's notes-per-bar part](img/arpfill-perbar.svg)
 
@@ -299,7 +300,8 @@ line below. Step 5 is picked, and Instrument is selected. Marked: the page.*
   rest, or has the Level it had before: set it with **Level**.
 - **Step**: which of them to edit.
 - **Level**: **Rest** (no note), **10 %** to **100 %** of Velocity, or **Tie** (the note before holds on
-  through this one).
+  through this one). A step under 100 % plays quieter than one at 100 %, on every kind of instrument (see
+  [How loud each note is](#how-loud-each-note-is)).
 - **Instrument**: the instrument of this step's note. **Default** uses the fill's instrument (see
   [What Fill writes](#what-fill-writes)); pick any instrument to change it for this step only. A step
   with its own instrument shows the instrument's number under it. On tracks 9 to 16, a sample
@@ -436,7 +438,7 @@ For each step it fills, Arp Fill writes:
 | Note | the arp's note, or OFF where a note's gate ends on a later step |
 | Instrument | the rhythm step's Instrument if it has one; else the instrument of the first note it replaces on that track; else that of the track's first note; on an empty track, the instrument you used last, as Fill does |
 | `m` (Micro-move) | the delay of a note or OFF that falls between steps, with Note placement on Exact |
-| `V` (Volume) | Velocity times the rhythm's Level; with Inst, empty at 100% and the Level itself below it |
+| `V` (Volume) | how loud the note is: see [How loud each note is](#how-loud-each-note-is) |
 | FX | both FX are replaced: a Gate Length FX (`q`) in FX 1 where a note ends before the next step, otherwise nothing; the rhythm step's [FX](#an-fx-on-a-step) in FX 2, otherwise nothing |
 
 Steps it fills but has no note, OFF or FX for are left without a note. They keep their other FX, apart from
@@ -449,6 +451,26 @@ no note.
 - With several tracks selected, each gets the same arp, on its own instrument.
 - On a MIDI or synth instrument `V` is velocity; on a sample instrument it is volume. On a Beat
   Slice instrument the notes choose slices.
+
+### How loud each note is
+
+With **Velocity** on a number, `V` is that number times the rhythm step's **Level**: Velocity 80 and Level 50 %
+write V 40.
+
+With **Velocity** on **Inst**, a step at 100 % has an empty `V`, so the instrument plays at its own velocity or
+volume. A step under 100 % is quieter than that:
+
+| Instrument | `V` under 100 % | Level 60 %, for example |
+|---|---|---|
+| Synth | the Level | V 60 |
+| MIDI | the Level's share of the instrument's own velocity | V 60 at velocity 127, V 47 at velocity 100 |
+| Sample | under the sample's Volume, by 0.24 dB for each 1 % | V 30 for a sample at 0 dB, which is 9.6 dB quieter |
+
+- Arp Fill reads the sample's Volume, or the MIDI instrument's velocity, when it writes the notes. If you
+  change it later, the notes at 100 % follow it and the quieter ones keep the `V` they have.
+- Before Arp Fill 1.4, the quieter notes got the Level as `V` on every instrument, so on a sample or a MIDI
+  instrument they could play louder than the full ones. Notes already in a pattern stay as they are. To
+  correct them, fill the track again.
 
 ## Examples
 
@@ -508,7 +530,8 @@ another example on the same track, press **Undo** first.
 ![Example 3 after Fill, in the Volume view: A3, C4 and E4 in turn, steps 3, 7, 11 and 15 on S2, the rest on S1, V 60 on all but steps 1, 5, 9 and 13](img/arpfill-example3.svg)
 
 *Steps 1 to 15 after Fill, with `V` showing (press **Note** on the note column). Steps 3, 7, 11 and 15
-play Synth 2 (`S2`). The chord has 3 notes and the rhythm 4 steps, so Synth 2 gets a different note each
+play Synth 2 (`S2`). With a sample or MIDI instrument, `V` can be another number: see
+[How loud each note is](#how-loud-each-note-is). The chord has 3 notes and the rhythm 4 steps, so Synth 2 gets a different note each
 time: E4, A3, C4. Marked: the arp.*
 
 ### 4. An FX on some of the notes

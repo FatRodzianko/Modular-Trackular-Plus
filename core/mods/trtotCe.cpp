@@ -170,6 +170,7 @@ MT_SDRAM(uint8_t) region[kTracks];              // each track's steps from regio
 MT_SDRAM(uint8_t) hitBits[kTracks][kMaxLength / 8]; // the steps the last write() put a hit on
 MT_SDRAM(Instrument) instruments[kInstruments];   // how each of CE's instruments plays, at open
 MT_SDRAM(Placement) placement;                   // Plays on, from the last rewrite
+MT_SDRAM(RowTracks) rowTracks;                   // and each row's tracks, for the rows that share them
 
 // A list while a button is held: CE's instruments for the Kit page's Instrument column or the Instrument key,
 // the row's sounds for its Sound column, CE's FX for the Steps page's FX columns or an FX key. It opens after
@@ -414,6 +415,7 @@ void readInstruments()
         else if (isMidiInstrument(i))
         {
             in.kind = kindMidi;
+            in.volume = static_cast<uint8_t>(sequencer.getInstrumentVelo(i));
         }
 #ifdef FEATURE_SYNTH
         else if (synth != nullptr) // a synth part: PERC by its model, as the Instrument editor tells it
@@ -796,7 +798,7 @@ void writeBeat(bool kept = false)
 {
     place(s(), instruments, firstTrack, placement);
     const uint16_t tracks = fill(s(), instruments, middleC(), firstTrack, region, clearTrack, writeStep, nullptr,
-                                 leftOutHits, kept ? mutedRows(s()) : silentRows(), !kept);
+                                 leftOutHits, kept ? mutedRows(s()) : silentRows(), !kept, &rowTracks);
     for (uint8_t t = 0; t < kTracks; t++)
     {
         if (tracks >> t & 1)
@@ -1720,8 +1722,17 @@ const char* playsOn(uint8_t r, char* out, size_t size, bool& bad)
         case statusNoInstrument: return "No instrument";
         case statusNoHits: return "No hits";
         case statusShared:
-            snprintf(out, size, "Shared from %d", firstTrack + 1);
-            return s().row[r].muted ? "Muted" : out;
+            if (s().row[r].muted)
+            {
+                return "Muted";
+            }
+            if (rowTracks.tracks[r] == 0) // no track free at its steps, or no hit of it in the region
+            {
+                bad = (rowTracks.leftOut >> r & 1) != 0;
+                return bad ? "Not filled: no track" : "No hits";
+            }
+            trackNames(rowTracks.tracks[r], out, size);
+            return out;
         case statusSampleHigh: bad = true; return "Not filled: 9-16";
         case statusNoTrack: bad = true; return "Not filled: no track";
         default: break;
@@ -2195,7 +2206,8 @@ class cTrTotView : public cDisplayControl
             {
                 bool bad = false;
                 const char* plays = playsOn(r, t, sizeof(t), bad);
-                drawText(kTableX[6], y, kFont14, OPT_CENTERY, plays, bad ? theme().yellow : smallColor());
+                drawText(kTableX[6], y, kFont14, OPT_CENTERY,
+                         fitText(cut, sizeof(cut), plays, kFont14, 794 - kTableX[6] - 4), bad ? theme().yellow : smallColor());
             }
         }
         if (!heldOpen && !soloHint())

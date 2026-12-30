@@ -30,7 +30,12 @@ From a project (read only) whose instruments 1-8 are one-shot samples, writes in
 - "TT11 Beats": TT10's kit with a low tom for the rimshot's row, on Trap 1, to hear the beats and their Rolls (6.1).
 - "TT12 Old beat": TT10's kit on Half-time as TR T0T 1.0 and 1.1 saved it, a beat that's gone since 1.2.
 
-TR T0T On in each project's mods.bin, with no TR T0T record but in TT10 to TT12, so its settings are the defaults. The other
+- "AT1 Levels": quieter hits and notes on samples and MIDI, for Arp Fill 1.4 and TR T0T 1.3, both On. MIDI 1's own velocity
+  is 100. Pattern 0x01 has a note on instrument 2, a sample, on track 1, and one on MIDI 1 on track 2: with Arp Fill's
+  Velocity on Inst, 60 % is V 30 and V 47. TR T0T is for track 3 on: it opens on its Kit page with House 2 and Layout
+  on Fewest: TT10's kit with the closed hat on MIDI 1, whose hits, all at 70, are V 55.
+
+TR T0T On in each project's mods.bin, with no TR T0T record but in TT10 to TT12 and AT1, so its settings are the defaults. The other
 mods' switches are Off unless named. Pads, Scale and Root at CE's defaults; each part's macros its engine's
 Init patch's. Side files (*.bin) and Workspace patches (*.patch) of the source are removed.
 """
@@ -126,14 +131,17 @@ def make(source: Path, out: Path, name: str, steps: int, engine: str, mods, slic
     return folder
 
 
-def kit_record(number: int, length: int, beat: dict, fx: dict | None = None, tom: bool = False) -> bytes:
+def kit_record(number: int, length: int, beat: dict, fx: dict | None = None, tom: bool = False, layout: int = 0,
+               page: int = 1, midi_hat: bool = False) -> bytes:
     """TR T0T's record (trtot.cpp's encode): TT10's kit, and a beat as loadBeat() copies it"""
     rows = (("KD", 1, 60, 0), ("SN", 2, 60, 0), ("CP", 7, 60, 0), ("RS", 6, 60, 0),      # name, instrument, sound, accent
             ("CH", 65, 64, 65), ("OH", 66, 66, 67), ("RD", 67, 69, 0), ("SH", 67, 70, 0))
     names = ("KD", "SN", "CP", "RS", "CH", "OH", "LT", "MT", "HT", "CY", "RD", "CB", "SH", "PC")
     if tom:                                         # the source's sample 6 as LT
         rows = tuple(("LT",) + row[1:] if row[0] == "RS" else row for row in rows)
-    head = bytes((number, 0, 0, 1)) + bytes(2 * 33)      # Speed, Layout and Sample accent as new; the Steps page
+    if midi_hat:                                    # MIDI 1's General MIDI closed hat, with no accent sound
+        rows = tuple(("CH", af.MIDI1 + 1, 42, 0) if row[0] == "CH" else row for row in rows)
+    head = bytes((number, 0, layout, page)) + bytes(2 * 33)    # Speed and Sample accent as new
     for name, instrument, sound, accent in rows:
         head += bytes((names.index(name), instrument, sound, 1, length - 1, instrument if accent else 0, accent))
     head += bytes((100,)) * 8
@@ -168,6 +176,18 @@ def make_beats_run(source: Path, out: Path) -> list[Path]:
     old = make(source, out, "TT12 Old beat", 0x40, "PERC", (MOD_TRTOT,))
     with_record(old, kit_record(*HALF_TIME))
     return [beats, old]
+
+
+def make_levels_run(source: Path, out: Path) -> list[Path]:
+    from trtot_beats import IDS, P as READY
+    folder = make(source, out, "AT1 Levels", 0x40, "PERC", (MOD_ARPFILL, MOD_TRTOT))
+    mt = bytearray((folder / "project.mt").read_bytes())
+    mt[af.MIDI1_VELOCITY] = 100
+    (folder / "project.mt").write_bytes(bytes(mt))
+    (folder / "patterns" / "pattern_01.mtp").write_bytes(af.pattern(0x40, (af.SAMPLE, af.MIDI1)))
+    record = kit_record(IDS["House 2"], *READY["House 2"], layout=1, page=2, midi_hat=True)
+    (folder / "mods.bin").write_bytes(af.mods_file([(0, 1, switches(MOD_ARPFILL, MOD_TRTOT)), (MOD_TRTOT + 1, 1, record)]))
+    return [folder]
 
 
 def make_all(source: Path, out: Path) -> list[Path]:
@@ -206,7 +226,8 @@ def main() -> int:
     source, out = Path(sys.argv[1]), Path(sys.argv[2])
     for folder in make_all(source, out) + make_second_run(source, out) + make_third_run(source, out) \
             + make_fourth_run(source, out) + make_fifth_run(source, out) + make_shared_run(source, out) \
-            + make_humanize_run(source, out) + make_beats_run(source, out):
+            + make_humanize_run(source, out) + make_beats_run(source, out) \
+            + make_levels_run(source, out):
         print(f"wrote {folder}")
     return 0
 

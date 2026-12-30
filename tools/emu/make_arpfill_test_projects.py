@@ -18,6 +18,7 @@ From a project (read only), writes into "<out folder>"/Projects:
 - "AF4 Step FX": the same again, for 1.1's FX per rhythm step.
 - "AF5 Voicing": the same again, for 1.2's Voicing, orders, Repeat and Seed (docs/mt/ARPFILL_1_2_PLAN.md 7).
 - "AF6 Screens": the same again, for 1.3's screens and pads (docs/mt/ARPFILL_UI_AUDIT.md 10).
+1.4's project, with TR T0T 1.3's, is make_trtot_test_projects.py's "AT1 Levels".
 
 Each part's six macro values are the Init patch's (ACD: all 0, read on the rig through
 Synth::initSynthPartMacrosValues). The source project's would stay otherwise: CE resets them only when a
@@ -49,6 +50,9 @@ MOD_COUNT = 19                          # Mod::kCount
 MOD_TRACKLEN, MOD_ARPFILL = 12, 18
 TRACKLEN_RECORD = MOD_TRACKLEN + 1      # version 1: entries of (pattern number, 16 lengths)
 SYNTH1 = 64
+MIDI1 = 48                              # MIDI 1, 0-based
+MIDI1_VELOCITY = VALUES + 0x3EE         # values.midiInstrument[0].velocity
+SAMPLE = 1                              # instrument 2 on the screen: the source's snare, at Volume 0.00 dB
 C4 = 48                                 # mtNotes[48] is "C4" on the screen
 VOLUME = 60
 SLOT_MACROS, MACROS = 0x38, 6           # SynthPartSettings::macroValue[kSynthMacrosCount]
@@ -67,13 +71,14 @@ def switches(*mods: int) -> bytes:
     return bytes(on)
 
 
-def pattern(steps: int) -> bytes:
+def pattern(steps: int, instruments=(SYNTH1,)) -> bytes:
     data = bytearray(mfx.pattern((0, 0, 0)))
     for track in range(ce.TRACKS):
         data[ce.PATTERN_HEADER + track * (1 + ce.STEPS * ce.STEP_V6)] = steps - 1
-    at = ce.PATTERN_HEADER + 1
-    data[at:at + 2] = bytes((C4, SYNTH1))
-    data[at + mfx.STEP_VOLUME_AT] = VOLUME
+    for track, instrument in enumerate(instruments):
+        at = ce.PATTERN_HEADER + track * (1 + ce.STEPS * ce.STEP_V6) + 1
+        data[at:at + 2] = bytes((C4, instrument))
+        data[at + mfx.STEP_VOLUME_AT] = VOLUME
     return bytes(data)
 
 

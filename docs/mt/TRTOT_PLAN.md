@@ -2,7 +2,7 @@
 
 Status (2026-12-23): **built, and passed in the emulator and on the unit** with Arp Fill 1.3, the whole beat's Length,
 Show and Duplicate (4.13) and the theme colors (4.14) included (13.2-13.4, 17). Merged into `modular` as `trtot-1.0`; the popup code shared with
-Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built and passed on the unit on 2026-12-28; the list's order and four hats changed after it. The user answered decisions D1-D9 and asked for accents
+Arp Fill followed in `modular-1.5` (section 18). Humanize (4.9) is built and passed on the unit on 2026-12-27. The beats' FX and 27 more beats (6.1, 2026-12-28) are built and passed on the unit on 2026-12-28; the list's order and four hats changed after it. 1.3, a MIDI hit's `V` (7.3) and the Kit page's tracks on Fewest (4.5), passed on the unit on 2026-12-30 (13.5) and is released with Arp Fill 1.4 as `arpfill-1.4`. The user answered decisions D1-D9 and asked for accents
 (section 15). The mockups are
 `docs/mods/img/trtot-*.svg`, from `tools/docs/mockups_trtot.py`. The user page is
 [docs/mods/trtot.md](../mods/trtot.md). TR T0T ("Tracker T0T", the user's name; the brief called it Drum Fill)
@@ -273,7 +273,8 @@ sample's slices goes to its last). The table shortens long sounds to fit ("C.hat
 (7.2). A number puts the row on that track, whatever the Layout. An accent sound on a sample instrument plays
 only on tracks 1-8 too: a row whose accent is a sample is placed as a sample row.
 
-**Plays on** says what Fill will do with the row now: "Track 4", "Shared from 1" (Fewest), "Off", or, in
+**Plays on** says what Fill will do with the row now: "Track 4", "Tracks 1, 2" or "Tracks 1-3" (Fewest: the
+tracks the row's hits are on, from `fill`'s `RowTracks`; until 1.3 it read "Shared from 1", which said nothing), "Off", or, in
 yellow, "Not filled: 9-16" and "Not filled: no track". With any yellow row, the title's right shows, on yellow,
 "Samples don't play on tracks 9-16" (or "Some rows have no track"). Such rows are left out of the fill; their
 steps stay in the beat (`trtot-kitwarn.svg`). This is the warning asked for. Fill itself doesn't stop to
@@ -951,8 +952,10 @@ Track numbers count from the cursor's track (or the selection's first), "T0".
 - Every step of the region on each track TR T0T writes is first cleared whole: note, instrument, `m`, `V`,
   both FX (the user's answer 3). Tracks it doesn't write aren't touched.
 - A hit: the row's note (4.5), its instrument, `V` from the velocity (100 writes no `V`, so the instrument's own
-  level plays: D6, the user's OK), `m` for Triplet speeds, and the step's FX 1 and FX 2 as set. Synths and MIDI
-  get `V` = the velocity. A sample's `V` is in the steps of its Volume (`strInstrument::volume`, 0-100, 50 =
+  level plays: D6, the user's OK), `m` for Triplet speeds, and the step's FX 1 and FX 2 as set. Synths
+  get `V` = the velocity. MIDI gets its share of the instrument's own velocity, V = own x velocity / 127, rounded, never under 1
+  but for an own velocity of 0: until 1.3 it got the velocity, so with an own velocity of 64 a 70 played 88 and a 100
+  played 64. A sample's `V` is in the steps of its Volume (`strInstrument::volume`, 0-100, 50 =
   0 dB, 0.48 dB a step; an empty `V` plays at it, a written one replaces it), so it is the sample's Volume
   less (100 - velocity) / 2, never under 1 (-24 dB): half the velocity at 0 dB, and always under the level a
   100 plays at (`stepVolume`). Found on the unit 2026-12-21: with `V` = the velocity, a sample's 70 (+9.6 dB)
@@ -1251,6 +1254,19 @@ plays, the audio interrupt at most 42 % (206 s of play, 15 % on average), no blo
 their limit, at least 58,224 bytes of heap free, at most 8,081 bytes of stack, no FIFO error but the recorder's own
 forced test, which passed. The main loop's longest gap was 31 ms with Master FX off, and 101 ms in the last play, the
 only one with Master FX on (Plate and BBD), which isn't in the steps: the log doesn't say what took it.
+
+### 13.5 The AT1 run (2026-12-30)
+
+TR T0T 1.3 and Arp Fill 1.4 together, recorder build, project "AT1 Levels" (`make_levels_run` in
+`tools/emu/make_trtot_test_projects.py`; the MIDI 1 instrument's own velocity is 100). Every step passed:
+
+- Arp Fill, Accent 4 with Velocity on Inst: `V` empty, then 30, 30, 30 on a sample at its default Volume, with the first of
+  every four the loudest by ear; empty, then 47, 47, 47 on MIDI 1.
+- The Kit page, House 2 on Fewest from track 3: Plays on read Track 3, Track 3, Track 4, No hits, Tracks 3-5, Track 4, No
+  hits, No hits. Fill wrote V 55 for a MIDI hat and V 35 for the quiet snare.
+
+31 plays, the longest 10 s: average 14 %, slowest audio block 27 %, none over time, longest main-loop gap 39 ms, lowest free
+heap 57,540 B, max stack 8,293. Not heard: the notes a MIDI instrument plays, as no MIDI gear was asked for.
 
 ## 14. Build order
 

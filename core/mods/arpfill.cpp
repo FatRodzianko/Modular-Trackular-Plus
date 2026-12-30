@@ -584,6 +584,20 @@ int8_t micromoveFor(uint8_t want)
     return 100;
 }
 
+uint8_t sampleLevelVolume(uint8_t volume, uint8_t level)
+{
+    const int v = static_cast<int>(volume) - (100 - level) / 2;
+    return static_cast<uint8_t>(v >= 1 ? v : volume ? 1 : 0);
+}
+
+uint8_t midiLevelVolume(uint8_t velocity, uint8_t level)
+{
+    constexpr int kMost = 127;
+    const int own = velocity <= kMost ? velocity : kMost;
+    const int v = (own * level + kMost / 2) / kMost;
+    return static_cast<uint8_t>(v >= 1 ? v : own ? 1 : 0);
+}
+
 uint8_t gateFxFor(uint8_t want)
 {
     if (want > kMicro - 1)

@@ -8,6 +8,7 @@
 
 #include "modsSdram.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace mods
@@ -574,6 +575,13 @@ int8_t micromoveFor(uint8_t want)
 
 uint8_t stepVolume(const Instrument& in, uint8_t velocity)
 {
+    if (in.kind == kindMidi)
+    {
+        constexpr int kMost = 127; // CE plays V * 127 / 100
+        const int own = in.volume <= kMost ? in.volume : kMost;
+        const int v = (own * velocity + kMost / 2) / kMost;
+        return static_cast<uint8_t>(v >= 1 ? v : own ? 1 : 0);
+    }
     if (!in.sample)
     {
         return velocity;
@@ -690,10 +698,38 @@ uint8_t mutedRows(const Settings& s)
     return bits;
 }
 
+void trackNames(uint16_t tracks, char* out, size_t size)
+{
+    const bool one = (tracks & (tracks - 1)) == 0;
+    int at = snprintf(out, size, one ? "Track" : "Tracks");
+    const char* before = " ";
+    for (int t = 0; t < kTracks && at >= 0 && static_cast<size_t>(at) < size; t++)
+    {
+        if (!(tracks >> t & 1))
+        {
+            continue;
+        }
+        int last = t;
+        while (last + 1 < kTracks && (tracks >> (last + 1) & 1))
+        {
+            last++;
+        }
+        last = last - t >= 2 ? last : t; // two side by side read better as "1, 2"
+        at += last > t ? snprintf(out + at, size - static_cast<size_t>(at), "%s%d-%d", before, t + 1, last + 1)
+                       : snprintf(out + at, size - static_cast<size_t>(at), "%s%d", before, t + 1);
+        before = ", ";
+        t = last;
+    }
+}
+
 uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC, uint8_t firstTrack,
               const uint8_t* region, ClearTrack clear, WriteStep write, void* ctx, uint16_t& leftOut,
-              uint8_t silent, bool noteOffs)
+              uint8_t silent, bool noteOffs, RowTracks* rowTracks)
 {
+    if (rowTracks != nullptr)
+    {
+        memset(rowTracks, 0, sizeof(*rowTracks));
+    }
     Placement p;
     place(s, instruments, firstTrack, p);
     const uint8_t speed = s.speed < kSpeeds ? s.speed : 0;
@@ -809,12 +845,20 @@ uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC,
                 if (t < 0)
                 {
                     leftOut = static_cast<uint16_t>(leftOut + (!quiet && (!own || used[from]) ? 1 : 0));
+                    if (rowTracks != nullptr && (!own || used[from]))
+                    {
+                        rowTracks->leftOut = static_cast<uint8_t>(rowTracks->leftOut | 1u << r);
+                    }
                     continue;
                 }
                 used[t] = true;
                 last[t] = static_cast<int16_t>(to);
                 rolling[r] = static_cast<int8_t>(!own && rolls(w) ? t : -1);
                 tracks = static_cast<uint16_t>(tracks | 1u << t);
+                if (rowTracks != nullptr)
+                {
+                    rowTracks->tracks[r] = static_cast<uint16_t>(rowTracks->tracks[r] | 1u << t);
+                }
                 if (pass == 1 && write && (!quiet || noteOffs))
                 {
                     Written out = quiet ? Written{ kNoteOff, -1, -1, -1, {} } : w;

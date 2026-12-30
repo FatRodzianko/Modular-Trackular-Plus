@@ -62,6 +62,7 @@ ORDER_AT, SEED_AT = 4, 12
 ARPFILL_ID = 18                 # Mod::arpfill
 FX_CHANCE, FX_VOLUME, FX_GATE = 4, 18, 20
 SHIFT = 29                      # interfaceButtonShift
+INSTRUMENT_SIZE, INSTRUMENT_ACTIVE, INSTRUMENT_VOLUME = 372, 0, 256     # strInstrument, its isActive and volume (50 = 0 dB)
 MIDI_INSTR = 48                 # MIDI 1 (kSampleInstrumentsCount)
 SYNTHS = 3                      # kSynthInstrumentsCount: first in the instrument list, then the samples and MIDI
 PRESS, RELEASE = 1, 0           # enumButtonStates
@@ -273,6 +274,34 @@ def expect(settings: model.Settings, length: int) -> dict[int, model.Written]:
     return model.fill(settings, length)
 
 
+def is_active(m, instrument: int) -> int:
+    """The address of strInstrument::isActive"""
+    return m.addr("mtProject") + INSTRUMENT_SIZE * instrument + INSTRUMENT_ACTIVE
+
+
+def sample_volume(m, instrument: int) -> int:
+    if not m.r8(is_active(m, instrument)):
+        return 50
+    return m.r8(m.addr("mtProject") + INSTRUMENT_SIZE * instrument + INSTRUMENT_VOLUME)
+
+
+def midi_velocity(r, instrument: int) -> int:
+    return r.m.call(r.m.addr("_ZN9Sequencer17getInstrumentVeloEh"), r.m.addr("sequencer"), instrument) & 0xFF
+
+
+def midi_velocity_at(r, instrument: int) -> int:
+    """Where a MIDI instrument's velocity is in mtProject: each byte holds one bit of its own place, read back through
+    CE's getter, once for each bit"""
+    m, project = r.m, r.m.sym("mtProject")
+    was = bytes(m.read(project.addr, project.size))
+    at = 0
+    for bit in range(project.size.bit_length()):
+        m.write(project.addr, bytes(i >> bit & 1 for i in range(project.size)))
+        at |= midi_velocity(r, instrument) << bit
+    m.write(project.addr, was)
+    return project.addr + at
+
+
 def matches(u: Ui, buf: int, track: int, first: int, length: int, w: dict, instr: int, before: bytes,
             midi_instr_fallback: bool = False) -> list[str]:
     """Differences between the pattern's region and what Arp Fill should write there."""
@@ -290,8 +319,13 @@ def matches(u: Ui, buf: int, track: int, first: int, length: int, w: dict, instr
             if ins != want_i:
                 bad.append(f"step {first + i}: instrument {ins}, want {want_i}")
         if x and x.num >= 0:
-            if vol != (x.v if x.v is not None else -1):
-                bad.append(f"step {first + i}: V {vol}, want {x.v}")
+            want_v = -1 if x.v is None else x.v
+            if x.level and ins < MIDI_INSTR:    # a sample: under its own Volume (an empty slot counts as 0 dB)
+                want_v = model.level_volume(sample_volume(u.m, ins), x.v)
+            elif x.level and ins < 64:          # MIDI: Level % of its own velocity
+                want_v = model.midi_level_volume(midi_velocity(u.r, ins), x.v)
+            if vol != want_v:
+                bad.append(f"step {first + i}: V {vol}, want {want_v}")
         if x and (mm != (x.m if x.m is not None else -1)):
             bad.append(f"step {first + i}: m {mm}, want {x.m}")
         fx = [(f0t, f0v), (f1t, f1v)]
@@ -307,6 +341,60 @@ def matches(u: Ui, buf: int, track: int, first: int, length: int, w: dict, instr
             if fx != kept:
                 bad.append(f"step {first + i}: FX {fx}, want {kept}")
     return bad
+
+
+def test_sample_level(u: Ui, buf: int, before: bytes, settings: int) -> None:
+    """(v) Velocity Inst with a rhythm's Level under 100 %: on a sample V is under the sample's own Volume, so the
+    note is quieter than one at 100 %, which has no V. V = the Level, 1.0 to 1.3, was +4.8 dB at 60 % on a sample at
+    0 dB. On MIDI it's Level % of the instrument's own velocity: V = the Level was the louder with that under it. Synths
+    keep V = the Level, and a Velocity writes the same V on every instrument."""
+    m = u.m
+    midi_own = midi_velocity_at(u.r, MIDI_INSTR)
+    midi_was = m.r8(midi_own)
+    m.write(midi_own, bytes([127]))                             # CE's default
+    kept = bytes(m.read(settings, SETTINGS_SIZE))
+    sample = m.addr("mtProject") + INSTRUMENT_SIZE * 3          # the fill's instrument, 4 on the screen
+    was = m.r8(sample + INSTRUMENT_ACTIVE), m.r8(sample + INSTRUMENT_VOLUME)
+
+    def volumes(active: int, volume: int, velocity: int, instruments=(None, None, None, None)) -> list[int]:
+        m.write(sample + INSTRUMENT_ACTIVE, bytes([active]))
+        m.write(sample + INSTRUMENT_VOLUME, bytes([volume]))
+        m.write(settings + RHYTHM_LENGTH, bytes([4]))
+        m.write(settings + LEVEL, bytes([100, 60, 60, 60]))
+        m.write(settings + INSTRUMENT, bytes(0 if i is None else i + 1 for i in instruments))
+        m.write(settings + 7, bytes([velocity]))
+        u.jog(1)
+        u.jog(-1)                                               # a rewrite, Root as it was
+        s = model.Settings(root=50, rhythm=[100, 60, 60, 60], velocity=velocity or None, instruments=list(instruments))
+        bad = matches(u, buf, 0, 0, 16, expect(s, 16), 3, before)
+        check(not bad, f"(v) as the model: Volume {volume}, Velocity {velocity or 'Inst'}, {instruments}", "; ".join(bad[:4]))
+        return [u.r.get(buf, 0, i)[6] for i in range(4)]
+
+    def midi(own: int, velocity: int = 0) -> list[int]:
+        m.write(midi_own, bytes([own]))
+        return volumes(1, 50, velocity, (MIDI_INSTR,) * 4)
+
+    for name, got, want in (
+            ("a sample at 0.00 dB: 60 % is V 30", volumes(1, 50, 0), [-1, 30, 30, 30]),
+            ("a sample at +12.00 dB: V 55", volumes(1, 75, 0), [-1, 55, 55, 55]),
+            ("a sample with its Volume near the bottom: V 1", volumes(1, 10, 0), [-1, 1, 1, 1]),
+            ("a sample with its Volume at 0 stays there", volumes(1, 0, 0), [-1, 0, 0, 0]),
+            ("an empty slot counts as 0.00 dB", volumes(0, 0, 0), [-1, 30, 30, 30]),
+            ("each step by its own instrument: a sample, Synth 1, MIDI 1, a sample",
+             volumes(1, 50, 0, (None, 64, MIDI_INSTR, None)), [-1, 60, 60, 30]),
+            ("MIDI at its default velocity, 127: V 60", midi(127), [-1, 60, 60, 60]),
+            ("MIDI at 100: V 47, velocity 59", midi(100), [-1, 47, 47, 47]),
+            ("MIDI at 64: V 30, velocity 38", midi(64), [-1, 30, 30, 30]),
+            ("MIDI at 0 stays there", midi(0), [-1, 0, 0, 0]),
+            ("Velocity 70 on MIDI at 64 is V 70 and 42", midi(64, 70), [70, 42, 42, 42]),
+            ("Velocity 70 is V 70 on a sample, 60 % of it 42", volumes(1, 50, 70), [70, 42, 42, 42])):
+        check(got == want, f"(v) {name}", f"V {got}")
+    m.write(sample + INSTRUMENT_ACTIVE, bytes([was[0]]))
+    m.write(sample + INSTRUMENT_VOLUME, bytes([was[1]]))
+    m.write(midi_own, bytes([midi_was]))
+    m.write(settings, kept)
+    u.jog(1)
+    u.jog(-1)
 
 
 def test_v12(u: Ui, buf: int, before: bytes, settings: int) -> None:
@@ -427,6 +515,7 @@ def test_ui(axf: Path) -> None:
         u.jog(-1)
         bad = matches(u, buf, 0, 0, 16, w2, 3, before)
         check(not bad, "(c) back to Mute note and Straight: the arp as before", "; ".join(bad[:4]))
+        test_sample_level(u, buf, before, st.addr)
         test_v12(u, buf, before, st.addr)
 
     u.right(2)          # Time

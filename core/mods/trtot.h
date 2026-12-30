@@ -104,7 +104,8 @@ struct Instrument
     uint8_t kind;
     uint8_t slices; // kindBeatSlice, kindSlice: how many
     bool sample;    // tracks 1-8 only
-    uint8_t volume; // a sample's Volume (CE's strInstrument::volume: 0-100, 50 = 0 dB, 0.48 dB a step)
+    uint8_t volume; // a sample's Volume (CE's strInstrument::volume: 0-100, 50 = 0 dB, 0.48 dB a step), or a MIDI
+                    // instrument's own velocity (0-127)
     uint8_t offset; // the microsteps a MIDI instrument's Offset starts its notes late (midiOffset)
 };
 
@@ -116,7 +117,8 @@ constexpr uint8_t midiOffset(uint8_t offset)
 
 // The V a hit below velocity 100 writes (100 writes none). A sample's V is in its Volume's steps, so each
 // velocity point below 100 is half a step (0.24 dB) under the sample's own Volume, never under 1 (-24 dB);
-// at the default 0 dB that is half the velocity. Synths and MIDI get the velocity.
+// at the default 0 dB that is half the velocity. On MIDI a hit at 100 plays the instrument's own velocity, so one
+// below gets its share of it, never under 1 but for an own velocity of 0. Synths get the velocity.
 uint8_t stepVolume(const Instrument& in, uint8_t velocity);
 
 // The V an accent with no accent sound writes. A sample's is its Volume and the project's Sample accent more
@@ -258,7 +260,7 @@ enum Status : uint8_t
     statusNoInstrument,
     statusNoHits,
     statusOnTrack,    // track[r]
-    statusShared,     // Fewest: from the first track on
+    statusShared,     // Fewest: on RowTracks' tracks
     statusSampleHigh, // a sample row with only tracks 9-16 left
     statusNoTrack
 };
@@ -268,6 +270,15 @@ struct Placement
     int8_t track[kRows]; // statusOnTrack's, else -1
 };
 void place(const Settings& s, const Instrument* instruments, uint8_t firstTrack, Placement& out);
+
+// Where the last fill() put each row's hits, silent rows' too
+struct RowTracks
+{
+    uint16_t tracks[kRows]; // bit t
+    uint8_t leftOut;        // bit r: a hit of the row had no track at its step
+};
+// "Track 2", "Tracks 1, 2", "Tracks 1-3, 5" for the tracks of bits t; 39 characters at most
+void trackNames(uint16_t tracks, char* out, size_t size);
 
 // What one hit writes. -1: nothing (an empty V, m or instrument).
 constexpr int8_t kNoteEmpty = -1;
@@ -289,7 +300,7 @@ int8_t micromoveFor(uint8_t want);
 // other steps of the region on that track are to be cleared whole. Returns the tracks written (bit t), and
 // the hits left out (no track at their step) in leftOut. Either callback may be null. silent: rows (bit r)
 // that keep their tracks but write no hit; with noteOffs each of their hits is a note-off instead, as CE's Roll
-// goes on until its track's next note or note-off.
+// goes on until its track's next note or note-off. rowTracks: each row's tracks, if not null.
 //
 // A humanized hit stays at its place when its step or the one it would go to has a hit on its track, when it would leave
 // the region or, late, reach the beat's next step, and when one of its FX or its MIDI instrument's Offset wouldn't go
@@ -298,7 +309,7 @@ using ClearTrack = void (*)(void* ctx, uint8_t track);
 using WriteStep = void (*)(void* ctx, uint8_t track, uint8_t step, const Written& w);
 uint16_t fill(const Settings& s, const Instrument* instruments, uint8_t middleC, uint8_t firstTrack,
               const uint8_t* region, ClearTrack clear, WriteStep write, void* ctx, uint16_t& leftOut,
-              uint8_t silent = 0, bool noteOffs = false);
+              uint8_t silent = 0, bool noteOffs = false, RowTracks* rowTracks = nullptr);
 uint8_t mutedRows(const Settings& s); // bit r
 
 // ---- the ready-made beats ----------------------------------------------------------------------
