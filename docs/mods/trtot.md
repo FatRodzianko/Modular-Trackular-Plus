@@ -350,7 +350,7 @@ cursor's, or the selection's first. For a row whose Track is **Auto**, it depend
 | Plays on | What it means |
 |---|---|
 | **Track 3** | The row goes on track 3. You see this with **Own tracks**, and for a row whose **Track** you set yourself |
-| **Shared from 1** | With **Fewest**: each hit goes on the first track from track 1 on that's free on that step, so a row can end up on more than one track |
+| **Shared from 1** | With **Fewest**: the row has no track of its own. It shares tracks with other rows, starting at track 1. If another drum already plays on one of its steps there, that hit goes to track 2, and so on. So it doesn't mean that the row plays on track 1: in the beat below, SN says **Shared from 1** and plays on track 2 |
 | **No hits** | The beat has nothing on this row |
 | **No instrument** | Set the row's **Instrument** |
 | **Off** | The row's Track is **Off** |
