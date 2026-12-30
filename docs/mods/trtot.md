@@ -534,9 +534,9 @@ What Fill does:
 
 ## The ready-made beats
 
-There are 59. Each one comes from a published drum-programming page; the plan lists them. All play at Speed Normal. In
-each row below, a mark is a hit, louder (X), normal (x) or a ghost (g), and a dash is no hit. Rows the kit doesn't
-have aren't loaded: add a row with that Name on the Kit page first, then pick the beat again.
+There are 59. Each one comes from a published drum-programming page; the plan lists them. All play at Speed Normal.
+[How to read the beats](#how-to-read-the-beats) says what the letters in them mean. Rows the kit doesn't have aren't
+loaded: add a row with that Name on the Kit page first, then pick the beat again.
 
 **Beats with FX:** some beats come with step FX in **Fx 2**, listed under their grid. You can change or clear them like any
 step's FX.
@@ -560,6 +560,20 @@ are all there.
 
 **Two beats of 1.0 and 1.1 are gone:** **Half-time** was Rock 1 at Speed **Half**, and the old **Rock 2** was Rock 1 with one more
 kick. A project on one of them shows **Custom** and keeps its steps. **Rock 2** is another beat now.
+
+### How to read the beats
+
+Each line is one drum, by its [Name on the Kit page](#kit-which-sound-each-row-plays), and each character is one step:
+
+| Mark | What it is | Velocity |
+|---|---|---|
+| `X` | A loud hit | 100 |
+| `x` | A normal hit | 70 |
+| `g` | A ghost note: a very quiet hit, often between the main ones | 40 |
+| `-` | No hit | |
+
+A space splits a beat of more than 16 steps into groups of 16. None of the hits is an accent; you can add accents yourself
+on the [Steps page](#steps-the-drum-machine).
 
 ### House / techno
 
