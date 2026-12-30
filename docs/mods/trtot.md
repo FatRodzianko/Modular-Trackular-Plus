@@ -285,8 +285,25 @@ Preview Sound**). A pad on Instrument or Sound plays the sound while you hold it
 accent sound showing (see [below](#accent-sounds)), you hear that one. It doesn't play on All, or while the
 pattern plays.
 
-- **Row**: the row to edit, 1 to 8, or **All**. Hold the button for the list. On All, picking an instrument sets every row to it, each
-  with the default sound for its name: the quick way to set up a whole kit.
+### Set a row's instrument
+
+A new project's rows have no instrument (**--**), and Fill writes nothing for a row without one.
+
+1. Open TR T0T and press **More** until the title shows **TR T0T: Kit**.
+2. Press **Up** or **Down** to go to the row you want, for example row 1, **KD**.
+3. Hold the button under **Instrument**, turn the jog wheel to an instrument, and let go. The row gets the
+   [default sound](#default-sounds) for its name on that instrument.
+4. To change the sound, hold the button under **Sound**, turn the jog wheel, and let go.
+5. Do the same for the other rows. Each row can have a different instrument.
+
+To use one instrument for the whole kit, such as a PERC synth, a sliced sample or a drum machine on MIDI: press
+**Up** until the cursor is on **All**, then pick it under **Instrument**. Every row gets it, and rows that
+had no instrument, or another kind, get their [default sound](#default-sounds).
+
+### The Kit page's buttons
+
+- **Row**: the row to edit, 1 to 8, or **All**. Hold the button for the list. On All, picking an instrument sets every row to it:
+  the quick way to set up a whole kit.
 
   ![The Kit page with the Row button held: a list with All at the top, then the eight rows](img/trtot-kitrows.svg)
 
@@ -325,6 +342,51 @@ pattern plays.
   Marked: the list.*
 - **Track**: **Auto** lets Layout pick. A number puts the row on that track. **Off** leaves the row out
   of the fill: to drop the toms, set their rows to Off.
+
+### Default sounds
+
+A row's sound is set to the default when you:
+
+- pick an instrument for a row that had none;
+- change to a different kind of instrument, for example from a sample to a MIDI instrument;
+- change the row's **Name**.
+
+Changing to another instrument of the same kind keeps the row's sound, on **All** too. The row changes as you turn, so
+turning past a different kind on the way can also set the default.
+
+| Kind of instrument | Default sound |
+|---|---|
+| Synth with PERC, or MIDI | by the row's name: the table below |
+| Sample in Beat Slice or Slice mode | by the row's number: row 1 plays slice 1, row 2 slice 2, up to row 8 and slice 8. If the sample has fewer slices, the rows left over play its last one |
+| Any other sample | C5, the sample's own pitch |
+| Any other synth | C5 |
+
+On PERC and MIDI the name picks the sound, whichever row it's on:
+
+| Name | PERC: sound | PERC: accent sound | MIDI: note | MIDI: drum | MIDI: note number sent |
+|---|---|---|---|---|---|
+| KD Kick | C5 Kick | C#5 | C3 | Kick | 36 |
+| SN Snare | D5 Snare | D#5 | D3 | Snare | 38 |
+| CP Clap | A#5 Perc | B5 | D#3 | Clap | 39 |
+| RS Rimshot | B5 Perc | -- | C#3 | Rimshot | 37 |
+| CH Closed hat | E5 Closed hat | F5 | F#3 | Closed hat | 42 |
+| OH Open hat | F#5 Open hat | G5 | A#3 | Open hat | 46 |
+| LT Low tom | C4 | -- | A3 | Low tom | 45 |
+| MT Mid tom | A4 | -- | B3 | Low mid tom | 47 |
+| HT High tom | C6 Tom | -- | D4 | High tom | 50 |
+| CY Crash | G#5 Cymbal | A5 | C#4 | Crash | 49 |
+| RD Ride | A5 Cymbal | -- | D#4 | Ride | 51 |
+| CB Cowbell | B5 Perc | -- | G#4 | Cowbell | 56 |
+| SH Shaker | A#5 Perc | -- | A#5 | Maracas | 70 |
+| PC Perc | A#5 Perc | B5 | D#6 | Claves | 75 |
+
+- The MIDI notes follow the General MIDI drum map. They're shown for **Config → MIDI → Middle C** at its default,
+  **C-5**. With another setting the note names move by octaves, and the number sent stays the same. If your drum machine
+  uses other notes, set each row's **Sound**.
+- PERC has no clap, rimshot, cowbell or shaker of its own, so those rows share its Perc sound.
+- MIDI, samples and other synths have no accent sound at first (**--**).
+
+A new project's kit has these rows, all on **Auto** tracks: 1 KD, 2 SN, 3 CP, 4 RS, 5 CH, 6 OH, 7 RD, 8 SH.
 
 ### Accent sounds
 
