@@ -289,12 +289,11 @@ pattern plays.
 
 A new project's rows have no instrument (**--**), and Fill writes nothing for a row without one.
 
-1. Open TR T0T and press **More** until the title shows **TR T0T: Kit**.
-2. Press **Up** or **Down** to go to the row you want, for example row 1, **KD**.
-3. Hold the button under **Instrument**, turn the jog wheel to an instrument, and let go. The row gets the
+1. Press **Up** or **Down** to go to the row you want, for example row 1, **KD**.
+2. Hold the button under **Instrument**, turn the jog wheel to an instrument, and let go. The row gets the
    [default sound](#default-sounds) for its name on that instrument.
-4. To change the sound, hold the button under **Sound**, turn the jog wheel, and let go.
-5. Do the same for the other rows. Each row can have a different instrument.
+3. To change the sound, hold the button under **Sound**, turn the jog wheel, and let go.
+4. Do the same for the other rows. Each row can have a different instrument.
 
 To use one instrument for the whole kit, such as a PERC synth, a sliced sample or a drum machine on MIDI: press
 **Up** until the cursor is on **All**, then pick it under **Instrument**. Every row gets it, and rows that
