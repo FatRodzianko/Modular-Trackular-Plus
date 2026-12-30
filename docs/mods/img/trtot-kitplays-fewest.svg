@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="480" viewBox="0 0 800 480" font-family="'Roboto Mono', 'DejaVu Sans Mono', Consolas, monospace">
-<title>TR T0T: Kit, Layout Fewest</title><desc>TR T0T's Kit page with Layout on Fewest, for a beat with hits on KD, SN, CH and OH: Plays on reads Shared from 1 for those rows, and No hits for the others</desc>
+<title>TR T0T: Kit, Layout Fewest</title><desc>TR T0T's Kit page with Layout on Fewest, on the beat House 2: Plays on reads Track 1 for KD, Track 1 for SN, Track 2 for CP, No hits for RS, Tracks 1-3 for CH, Track 2 for OH, No hits for RD, No hits for SH</desc>
 <defs><linearGradient id="shadow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0A0A0A"/><stop offset="1" stop-color="#000000"/></linearGradient><linearGradient id="barShade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000000"/><stop offset="1" stop-color="#080808"/></linearGradient></defs>
 <rect x="0" y="0" width="800" height="480" fill="#000000"/>
 <rect x="0" y="0" width="800" height="28" fill="#080808"/>
@@ -40,21 +40,21 @@
 <text class="val" x="262" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Kick C5</text>
 <text class="val" x="362" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Kick C#5</text>
 <text class="val" x="462" y="144" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
-<text class="val" x="520" y="144" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Shared from 1</text>
+<text class="val" x="520" y="144" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track 1</text>
 <text class="val" x="14" y="180" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">2</text>
 <text class="val" x="44" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">SN Snare</text>
 <text class="val" x="176" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
 <text class="val" x="262" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Snare D5</text>
 <text class="val" x="362" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Snare D#5</text>
 <text class="val" x="462" y="180" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
-<text class="val" x="520" y="180" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Shared from 1</text>
+<text class="val" x="520" y="180" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track 1</text>
 <text class="val" x="14" y="216" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">3</text>
 <text class="val" x="44" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">CP Clap</text>
 <text class="val" x="176" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
 <text class="val" x="262" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Perc A#5</text>
 <text class="val" x="362" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Perc B5</text>
 <text class="val" x="462" y="216" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
-<text class="val" x="520" y="216" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">No hits</text>
+<text class="val" x="520" y="216" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track 2</text>
 <text class="val" x="14" y="252" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">4</text>
 <text class="val" x="44" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RS Rimshot</text>
 <text class="val" x="176" y="252" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
@@ -68,14 +68,14 @@
 <text class="val" x="262" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">C.hat E5</text>
 <text class="val" x="362" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">C.hat F5</text>
 <text class="val" x="462" y="288" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
-<text class="val" x="520" y="288" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Shared from 1</text>
+<text class="val" x="520" y="288" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Tracks 1-3</text>
 <text class="val" x="14" y="324" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">6</text>
 <text class="val" x="44" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">OH Open hat</text>
 <text class="val" x="176" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>
 <text class="val" x="262" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">O.hat F#5</text>
 <text class="val" x="362" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">O.hat G5</text>
 <text class="val" x="462" y="324" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">Auto</text>
-<text class="val" x="520" y="324" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Shared from 1</text>
+<text class="val" x="520" y="324" font-size="14" font-weight="300" fill="#777777" text-anchor="start" dominant-baseline="central" xml:space="preserve">Track 2</text>
 <text class="val" x="14" y="360" font-size="14" font-weight="400" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">7</text>
 <text class="val" x="44" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">RD Ride</text>
 <text class="val" x="176" y="360" font-size="14" font-weight="300" fill="#FFFFFF" text-anchor="start" dominant-baseline="central" xml:space="preserve">S1 PERC</text>

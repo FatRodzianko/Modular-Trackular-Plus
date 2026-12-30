@@ -4,10 +4,11 @@ writes for each, for the firmware's host test (test_trtot.cpp) to match.
 
 Each vector is a run of int16 values: speed, layout, first track, Middle C, Sample accent, Humanize's seed, the 16 tracks'
 region lengths, then each of the 8 rows: name, instrument (0 none, else CE's + 1), its kind, slices, sample (0/1),
-Volume and Offset in microsteps, sound, track, length, Humanize, accent instrument, its kind, slices, sample, Volume and
+Volume (a MIDI instrument's own velocity) and Offset in microsteps, sound, track, length, Humanize, accent instrument, its kind, slices, sample, Volume and
 Offset, accent sound, the steps (length of them), the accents
 (length of 0/1), the FX count and each FX (step, then its 4 bytes). Then what the model gives: the 8 rows' Plays
-on and tracks (-1 none), the hits left out, the tracks written (a 16-bit mask, as two bytes, low first), how
+on and tracks (-1 none), the hits left out, the tracks written (a 16-bit mask, as two bytes, low first), each
+row's tracks the same way, the rows with a hit left out (a mask), how
 many steps are written and each (track, step, note, instrument, V, m, then the 4 FX bytes). The list ends with
 -32768.
 
@@ -34,7 +35,8 @@ def instruments(rng: random.Random) -> list[Instrument]:
             out.append(Instrument(kind, rng.randrange(1, 49) if kind in (BEAT_SLICE, SLICE) else 0, True,
                                   rng.choice([50, 50, 0, 1, 100, rng.randrange(0, 101)])))
         elif i < 64:
-            out.append(Instrument(MIDI, 0, False, offset=midi_offset(rng.choice([0, 0, 1, 20, rng.randrange(101)]))))
+            out.append(Instrument(MIDI, 0, False, rng.choice([127, 127, 64, 100, 1, 0, rng.randrange(128)]),
+                                  offset=midi_offset(rng.choice([0, 0, 1, 20, rng.randrange(101)]))))
         else:
             out.append(Instrument(rng.choice([PERC, PERC, NOTE]), 0, False))
     return out
@@ -100,9 +102,15 @@ def main() -> None:
             values.append(len(fx))
             for i, f in fx:
                 values += [i, *f]
-        status, track, left_out, out = fill(rows, inst, speed, layout, t0, region, middle_c, sample_accent, seed)
+        on: list[set] = [set() for _ in range(ROWS)]
+        left: set = set()
+        status, track, left_out, out = fill(rows, inst, speed, layout, t0, region, middle_c, sample_accent, seed, on, left)
         mask = sum(1 << t for t in out)
         values += status + track + [left_out, mask & 0xFF, mask >> 8]
+        for tracks in on:
+            bits = sum(1 << t for t in tracks)
+            values += [bits & 0xFF, bits >> 8]
+        values.append(sum(1 << r for r in left))
         steps = [(t, s, w) for t in sorted(out) for s, w in sorted(out[t].items())]
         values.append(len(steps))
         for t, s, w in steps:

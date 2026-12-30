@@ -195,6 +195,20 @@ int8_t micromoveFor(uint8_t want);
 // mapClamped(v, 0, 100, 0, 47): the smallest that reaches it.
 uint8_t gateFxFor(uint8_t want);
 
+// The V of a note whose rhythm Level is under 100 % on a sample, with Velocity on Inst. A sample's V is in its
+// Volume's steps (50 = 0 dB, 0.48 dB a step) and replaces it, and a note at 100 % has none, so it plays at the
+// Volume. Half a step under the Volume for each point of Level below 100, never under 1 (-24 dB), 0 only for a
+// Volume of 0: TR T0T's rule (trtot::stepVolume). Written::volume then holds the Level (volumeIsLevel).
+uint8_t sampleLevelVolume(uint8_t volume, uint8_t level);
+// The same on a MIDI instrument, whose note at 100 % plays its own velocity (0-127): Level % of that. CE plays V as
+// V * 127 / 100, so with the default 127 V is the Level. Never under 1, whose note would be a note off, but for an own
+// velocity of 0.
+uint8_t midiLevelVolume(uint8_t velocity, uint8_t level);
+inline bool volumeIsLevel(const Settings& s)
+{
+    return s.velocity == 0;
+}
+
 // The values CE gives an FX. False for one its list doesn't have (Break pattern among them). On the unit it
 // asks CE's sequencer (arpfillCe.cpp), in the host tests a copy of its figures.
 bool fxRange(uint8_t type, uint8_t& min, uint8_t& max);

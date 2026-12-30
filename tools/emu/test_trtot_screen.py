@@ -178,6 +178,40 @@ def shot_fn(u: TrUi, shots: Path):
     return shot
 
 
+PLAYS_X = 520                            # kTableX[6]
+KIT_SOUNDS = {"KD": (60, 61), "SN": (62, 63), "CP": (70, 71), "CH": (64, 65), "OH": (66, 67)}  # PERC's, and the accents
+
+
+def plays_on(f) -> list[str]:
+    """The Kit page's Plays on column, row 1 first"""
+    return [t for x, y, _, t, _ in sorted(f.texts, key=lambda t: t[1]) if x == PLAYS_X and y < LABELS_Y][-8:]
+
+
+def hit_tracks(u: TrUi) -> dict[str, set]:
+    """The tracks the pattern has each row's notes on, by the default kit's PERC sounds"""
+    notes = {n: name for name, both in KIT_SOUNDS.items() for n in both}
+    out: dict[str, set] = {name: set() for name in KIT_SOUNDS}
+    for t, hits in pattern_steps(u).items():
+        for hit in hits:
+            out[notes[hit[1]]].add(t)
+    return out
+
+
+def names_of(tracks: dict[str, set]) -> list[str]:
+    """What Plays on must say for the default kit's rows: KD SN CP RS CH OH RD SH"""
+    def one(t: set) -> str:
+        if not t:
+            return "No hits"
+        parts, at = [], sorted(t)
+        while at:
+            run = next(n for n in range(len(at), 0, -1) if at[n - 1] - at[0] == n - 1)
+            run = run if run > 2 else 1
+            parts.append(f"{at[0]}-{at[run - 1]}" if run > 1 else str(at[0]))
+            at = at[run:]
+        return ("Tracks " if len(t) > 1 else "Track ") + ", ".join(parts)
+    return [one(tracks.get(name, set())) for name in ("KD", "SN", "CP", "RS", "CH", "OH", "RD", "SH")]
+
+
 def page_check(u: TrUi, f, number: int, columns) -> None:
     texts = labels(f)
     check(u.page() == number and f" TR T0T: {TITLES[number]}" in f.strings(), f"the title reads TR T0T: {TITLES[number]}",
@@ -282,8 +316,20 @@ def main_flow(axf: Path, source: Path, shots: Path) -> None:
     check("Fewest" in labels(f), "Layout Fewest", str(labels(f)))
     u.to_page(KIT)
     f = shot("7_kit_fewest")
-    check(any(t.startswith("Shared") for t in f.strings()), "Fewest: some rows share a track", str(f.strings()))
+    said, tracks = plays_on(f), hit_tracks(u)
+    check(said == names_of(tracks) and tracks["KD"] == {1} and tracks["CP"] == {2} and tracks["OH"] == {1},
+          "Fewest, House 1: Plays on names the tracks the pattern has each row's hits on", f"{said}, the pattern {tracks}")
+    u.to_page(BEAT)                                              # House 2: its hats go wherever a track is free
+    u.select(0)
+    u.jog(1)
+    u.to_page(KIT)
+    f = shot("7b_kit_fewest_house2")
+    said, tracks = plays_on(f), hit_tracks(u)
+    check(said == names_of(tracks) and len(tracks["CH"]) > 1,
+          "Fewest, House 2: a row on more than one track names them all", f"{said}, the pattern {tracks}")
     u.to_page(BEAT)
+    u.select(0)
+    u.jog(-1)
     u.select(2)
     u.jog(-1)
     u.to_page(KIT)

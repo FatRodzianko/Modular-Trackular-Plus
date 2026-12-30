@@ -3,6 +3,7 @@
 Status (2026-11-02): step 0, step 0b (per-project mod sets, section 1.12) and chords
 (section 3.1) hardware-tested and committed. Base: Polyend Tracker CE v1.0.0 (`9b9a13b`) in the fork `FatRodzianko/Modular-Trackular-Plus`, branch `modular`.
 Background, licence and the per-mod survey: [TRACKER_CE_REVIEW.md](TRACKER_CE_REVIEW.md).
+Known problems waiting for a fix: [TO_FIX.md](TO_FIX.md).
 Line numbers below are for CE v1.0.0 and only show where to look; they move with
 every CE release.
 
@@ -2101,6 +2102,12 @@ memory and what wasn't checked are in [ARPFILL_PLAN.md](ARPFILL_PLAN.md), the us
   while stopped on Root, Notes and Instrument (`Sequencer::previewNote`), CE's own list on Instrument, CE's delete
   question ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)). Every step passed on the unit: slowest audio block 25 %, none
   over time. Against 1.2: flash 2,836 B, SDRAM 32 B, DTCM 8 B.
+- **1.4 (2026-12-30):** with Velocity on Inst, a rhythm's notes under 100 % on a sample
+  are under the sample's own Volume (60 % at 0 dB is V 30, -9.6 dB), by TR T0T's rule. Before, V was the Level itself, so
+  60 % played 4.8 dB louder than 100 %. On MIDI they're the Level's share of the instrument's own velocity, where one
+  under 127 could leave them louder than its 100 % notes. Synths, a set Velocity, the records and the Library are as in 1.3.
+  Every step passed on the unit, with TR T0T 1.3: slowest audio block 27 %, none over time. Against the same tree without
+  it: flash 280 B, nothing else.
 
 ### 3.21 trtot (TR T0T)
 
@@ -2129,6 +2136,10 @@ user's decisions, the beats and their sources, the tests, the unit's runs and wh
 - **1.2 (2026-12-28):** 59 beats, some with step FX of their own. Every step passed on the unit: slowest audio block 42 %, none
   over time. Flash 6,264 B, SDRAM 96 B. The list's order and the hats of Rock 2 to 5 changed after that run and haven't
   been on the unit.
+- **1.3 (2026-12-30, released with Arp Fill 1.4):** a MIDI hit under 100 is its share of the instrument's own velocity, so
+  it's always quieter than one at 100; and on Fewest the Kit page's Plays on names the tracks each row's hits are on
+  ("Tracks 1-3") in place of "Shared from 1". Where Fill puts the hits, and the records, are as in 1.2. Every step passed on
+  the unit, with Arp Fill 1.4. Flash 504 B, SDRAM 32 B.
 
 ## 4. Order and why
 

@@ -189,6 +189,24 @@ class Run:
         self.u.loops(4)
 
 
+def midi_velocity(run: Run, instrument: int) -> int:
+    m = run.m
+    return m.call(m.addr("_ZN9Sequencer17getInstrumentVeloEh"), m.addr("sequencer"), instrument) & 0xFF
+
+
+def midi_velocity_at(run: Run, instrument: int) -> int:
+    """Where a MIDI instrument's velocity is in mtProject: each byte holds one bit of its own place, read back through
+    CE's getter, once for each bit"""
+    m, project = run.m, run.m.sym("mtProject")
+    was = bytes(m.read(project.addr, project.size))
+    at = 0
+    for bit in range(project.size.bit_length()):
+        m.write(project.addr, bytes(i >> bit & 1 for i in range(project.size)))
+        at |= midi_velocity(run, instrument) << bit
+    m.write(project.addr, was)
+    return project.addr + at
+
+
 def instruments_of(run: Run) -> list[model.Instrument]:
     """The model's view of CE's instruments, from what the firmware read at open"""
     return [model.Instrument(kind=k, slices=n, sample=bool(s), volume=v, offset=o)
@@ -260,6 +278,8 @@ def test_samples(axf: Path, folder: Path) -> None:
     # instrument 1's Volume at +12 dB, as its Instrument page would set it; instrument 5 left at the project's
     m.write(mt + VOLUME, bytes([75]))
     volume5 = m.r8(mt + 4 * INSTRUMENT_SIZE + VOLUME)
+    # MIDI 1's own velocity at 64, as its Instrument page would set it: a hit at 100 has no V, so it plays 64
+    m.write(midi_velocity_at(run, MIDI1), bytes([64]))
     original = run.raw()
     rows = kit()
     run.put(rows, 0, model.OWN)
@@ -272,8 +292,10 @@ def test_samples(axf: Path, folder: Path) -> None:
           f"{k[SLICE_MODE]}, {slices} slices")
     check(k[0] == (model.NOTE, 0, 1), "instrument 1 is a sample", str(k[0]))
     vol = run.volumes()
-    check(vol[0] == 75 and vol[4] == volume5 and not any(vol[MIDI1:]),
-          "each sample's Volume is read (instrument 1 at +12 dB); synths and MIDI none", f"{vol[0]}, {vol[4]}, {volume5}")
+    check(vol[0] == 75 and vol[4] == volume5 and not any(vol[SYNTH1:]),
+          "each sample's Volume is read (instrument 1 at +12 dB); synths none", f"{vol[0]}, {vol[4]}, {volume5}")
+    check(vol[MIDI1] == 64 and vol[MIDI1 + 1] == midi_velocity(run, MIDI1 + 1),
+          "each MIDI instrument's own velocity is read (MIDI 1 at 64)", f"{vol[MIDI1]}, {vol[MIDI1 + 1]}")
     empty = next(i for i in range(MIDI1) if not m.r8(mt + i * INSTRUMENT_SIZE))
     check(m.r8(mt + empty * INSTRUMENT_SIZE + VOLUME) == 0 and vol[empty] == 50,
           "an empty slot counts as 0 dB, as a sample loaded into it starts", f"slot {empty + 1}: {vol[empty]}")
@@ -285,14 +307,15 @@ def test_samples(axf: Path, folder: Path) -> None:
     whole = [0x40] * 16
     compare(run, original, rows, inst, 0, model.OWN, 0, whole, 0, 2, "Normal, Own tracks, Middle C 2")
     # the kick's velocity 80 on instrument 1 at +12 dB: 75 - (100 - 80) / 2 = 65, 4.8 dB under the sample's level;
-    # its 100 writes no V, its accent (no accent sound) V 85, Sample accent's 10 over it; MIDI's 70 stays 70
+    # its 100 writes no V, its accent (no accent sound) V 85, Sample accent's 10 over it; MIDI's 70 on an own
+    # velocity of 64 is V 35, which plays 44: V 70 would play 88, louder than its 100's 64
     now = run.raw()
     got = {(k, s[2]) for t in range(16) for k, s in enumerate(run.steps(now, t, 0x40)) if s[1] == 0 and s[0] >= 0}
     want = {(k + r, v) for r in range(0, 0x40, 16) for k, v in ((0, -1), (4, 65), (12, 85))}
     check(got == want, "a sample's V follows its Volume: at +12 dB velocity 80 writes 65 and an accent 85, each time the beat repeats",
           str(sorted(got)))
     midi = {s[2] for t in range(16) for s in run.steps(now, t, 0x40) if s[1] == MIDI1 and s[0] >= 0}
-    check(midi == {-1, 70}, "MIDI's velocity 70 writes V 70", str(midi))
+    check(midi == {-1, 35}, "a MIDI hit's V follows the instrument's own velocity: at 64, velocity 70 writes 35", str(midi))
     run.cancel()
     check(not run.is_open() and run.raw() == original, "Cancel puts the pattern back byte for byte")
 

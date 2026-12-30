@@ -277,6 +277,19 @@ def gate_fx_for(length: F) -> int:
     return next(v for v in range(101) if v * 47 // 100 >= want)
 
 
+def level_volume(volume: int, level: int) -> int:
+    """The V of a Level under 100 % on a sample, with Velocity on Inst: half a step (0.24 dB) under the sample's
+    Volume (50 = 0 dB) for each point below 100, never under 1. 60 % at 0 dB is V 30, -9.6 dB."""
+    v = volume - (100 - level) // 2
+    return v if v >= 1 else (1 if volume else 0)
+
+
+def midi_level_volume(velocity: int, level: int) -> int:
+    """The same on a MIDI instrument: Level % of its own velocity (0-127), as V (CE plays V * 127 / 100)"""
+    v = (velocity * level + 63) // 127
+    return v if v >= 1 else (1 if velocity else 0)
+
+
 # ---- the fill --------------------------------------------------------------------------------------------
 REST, TIE = 0, 101
 
@@ -320,6 +333,7 @@ class Written:
     instrument: int | None = None  # the rhythm step's own, or None: the fill's
     num: int = -1           # the note as a number: -4 for OFF
     fx: tuple[int, int] | None = None   # the rhythm step's FX, in FX 2
+    level: bool = False     # v is a rhythm Level (Velocity Inst): V is level_volume() of it on a sample, midi_level_volume() on MIDI
 
 
 def in_range(n: int) -> int:
@@ -404,14 +418,14 @@ def fill(s: Settings, length: int, bar_steps: int = 16) -> dict[int, Written]:
         if step >= length:                  # Snap rounds a note in the region's last half step past its end
             continue
         if s.velocity is None:
-            v = None if r == 100 else r            # the firmware scales the instrument's own; shown as r %
+            v = None if r == 100 else r            # V on a synth; level_volume() on a sample, midi_level_volume() on MIDI
         else:
             v = (s.velocity * r + 50) // 100
-        w = Written(note_name(note), m, v, instrument=inst, num=note, fx=fx)
+        w = Written(note_name(note), m, v, instrument=inst, num=note, fx=fx, level=s.velocity is None and v is not None)
         if fx and fx[0] == FX_MICROMOVE:    # the step's own takes over, so the column stays empty
             w.m = None
         if fx and fx[0] == FX_VOLUME:
-            w.v = None
+            w.v, w.level = None, False
         out[step] = w
         next_t = slots[hits[h_i + 1]][0] if h_i + 1 < len(hits) else None
         if s.gate == TIE or (fx and fx[0] == FX_GATE):

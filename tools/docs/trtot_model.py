@@ -40,13 +40,17 @@ class Instrument:
     kind: int = NOTE
     slices: int = 0
     sample: bool = True
-    volume: int = 50         # a sample's Volume: 0-100, 50 = 0 dB, 0.48 dB a step
+    volume: int = 50         # a sample's Volume: 0-100, 50 = 0 dB, 0.48 dB a step; or a MIDI instrument's own velocity, 0-127
     offset: int = 0          # the microsteps a MIDI instrument's Offset starts its notes late
 
 
 def step_volume(kind: Instrument, velocity: int) -> int:
     """The V of a hit below 100: a sample's is half a step (0.24 dB) under its own Volume for each velocity
-    point below 100, never under 1 (-24 dB), so half the velocity at 0 dB; synths and MIDI get the velocity."""
+    point below 100, never under 1 (-24 dB), so half the velocity at 0 dB; MIDI's is its share of the
+    instrument's own velocity, never under 1 but for an own velocity of 0; synths get the velocity."""
+    if kind.kind == MIDI:
+        v = (kind.volume * velocity + 63) // 127
+        return v if v >= 1 else (1 if kind.volume else 0)
     if not kind.sample:
         return velocity
     v = kind.volume - (100 - velocity) // 2
@@ -220,9 +224,11 @@ def held(w: tuple, inst: list[Instrument]) -> bool:
 
 def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: int, region: list[int],
          middle_c: int, sample_accent: int = SAMPLE_ACCENT,
-         seed: int = 0) -> tuple[list[int], list[int], int, dict[int, dict[int, tuple]]]:
+         seed: int = 0, row_tracks: list[set] | None = None,
+         rows_left: set | None = None) -> tuple[list[int], list[int], int, dict[int, dict[int, tuple]]]:
     """Plays on, tracks, hits left out, and each written track's hits ({track: {step: written}}). Every other
-    step of the region on a written track is cleared."""
+    step of the region on a written track is cleared. row_tracks gets each row's tracks, rows_left the rows with a
+    hit left out."""
     status, track = place(rows, inst, layout, t0)
     num, den = SPEEDS[speed]
     longest = max(region)
@@ -274,8 +280,12 @@ def fill(rows: list[Row], inst: list[Instrument], speed: int, layout: int, t0: i
             if t < 0:
                 if status[r] == SHARED or used[choice[0]]:
                     left_out += 1
+                    if rows_left is not None:
+                        rows_left.add(r)
                 continue
             used[t] = True
+            if row_tracks is not None:
+                row_tracks[r].add(t)
             last[t] = to
             rolling[r] = t if status[r] == SHARED and has_roll(w) else -1
             out.setdefault(t, {})[to] = w[:3] + (micromove_for(late),) + w[4:]

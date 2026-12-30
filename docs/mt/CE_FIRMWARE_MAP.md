@@ -299,13 +299,14 @@ state: the old note's copy is a local. Recorder build on the unit, 16 tracks wit
 **Arp Fill (1.1 measured 2026-12-17, 1.2 on 2026-12-18):** 1.1 against the same tree without it: flash +37,392,
 SDRAM +26,560, DTCM gap -624. 1.2 against 1.1: flash +3,048, SDRAM +8,064 (nearly all of it Seed's list of 999 rows).
 ITCM and OCRAM 0, and nothing in the audio interrupt. Recorder build on the unit, 1.2: lowest free heap 72,576 B,
-max stack 7,121. 1.3 against 1.2 (2026-12-22): flash +2,836, SDRAM +32, DTCM gap -8. Recorder build on
-the unit, 1.3: lowest free heap 72,676 B, max stack 7,977.
+max stack 7,121. 1.3 against 1.2 (2026-12-22): flash +2,836, SDRAM +32, DTCM gap -8. 1.4 against `synths-1.2` (2026-12-29):
+flash +280. Recorder build on the unit, 1.3: lowest free heap 72,676 B, max stack 7,977.
 
 **TR T0T (1.0 measured 2026-12-18, before its last additions):** flash 30.6 KB and SDRAM 42.6 KB of its own, 11,776 more SDRAM
 for the project buffers (`kProjectBufferSize` 16,384), DTCM 174. Its popup code shared with Arp Fill's (`modular-1.5`)
-gave back SDRAM 16,704 and flash 5.6 KB. 1.1: flash +2,608, SDRAM +96. 1.2: flash +6,264, SDRAM +96. ITCM and OCRAM 0, and
-nothing in the audio interrupt. Recorder build on the unit, 1.1 and 1.2: lowest free heap 58,136 B, max stack 8,345.
+gave back SDRAM 16,704 and flash 5.6 KB. 1.1: flash +2,608, SDRAM +96. 1.2: flash +6,264, SDRAM +96. 1.3 (2026-12-29): flash +504, SDRAM +32. ITCM and OCRAM 0, and
+nothing in the audio interrupt. Recorder build on the unit, 1.1 and 1.2: lowest free heap 58,136 B, max stack 8,345;
+1.3 with Arp Fill 1.4: 57,540 B and 8,293.
 
 **The late-note fixes (2026-12-26, against `84fe543`):** flash +544, ITCM +480 (31,488 free), DTCM, OCRAM and SDRAM
 0. In the emulator the second fix adds 1.6 to 2.3 % to the sequencer's instructions. Recorder build on the unit, 18

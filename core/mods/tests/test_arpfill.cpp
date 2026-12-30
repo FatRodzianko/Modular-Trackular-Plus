@@ -36,6 +36,43 @@ void check(bool condition, const std::string& name)
     }
 }
 
+void testSampleLevel()
+{
+    check(sampleLevelVolume(50, 60) == 30 && sampleLevelVolume(50, 90) == 45 && sampleLevelVolume(50, 10) == 5,
+          "a Level on a sample at 0 dB: 60 % is V 30 (-9.6 dB), 90 % 45, 10 % 5");
+    check(sampleLevelVolume(75, 60) == 55, "on a sample at +12 dB: 60 % is the same 9.6 dB under it");
+    check(sampleLevelVolume(10, 50) == 1 && sampleLevelVolume(0, 50) == 0, "never under -24 dB; a Volume of 0 stays 0");
+    bool under = true;
+    for (int volume = 2; volume <= 100; volume++)
+    {
+        for (int level = 10; level < 100; level += 10)
+        {
+            under = under && sampleLevelVolume(volume, level) < volume &&
+                    (level == 10 || sampleLevelVolume(volume, level) >= sampleLevelVolume(volume, level - 10));
+        }
+    }
+    check(under, "every Level under 100 % is quieter than the sample's own Volume, and a higher one never quieter");
+    check(midiLevelVolume(127, 60) == 60 && midiLevelVolume(127, 10) == 10 && midiLevelVolume(127, 90) == 90,
+          "MIDI at its default velocity, 127: V is the Level");
+    check(midiLevelVolume(100, 60) == 47 && midiLevelVolume(64, 60) == 30, "MIDI at 100: 60 % is V 47; at 64, V 30");
+    check(midiLevelVolume(1, 10) == 1 && midiLevelVolume(0, 60) == 0, "never a velocity of 0 but for an own one of 0");
+    bool softer = true;
+    for (int own = 1; own <= 127; own++)
+    {
+        for (int level = 10; level < 100; level += 10)
+        {
+            const int played = midiLevelVolume(own, level) * 127 / 100; // Sequencer::sendNoteOn's mapClamped
+            softer = softer && played >= 1 && (played < own || own < 7) && played <= own &&
+                     played * 100 <= own * level + 100 && played * 100 >= own * level - 200;
+        }
+    }
+    check(softer, "MIDI: every Level plays within 2 of its share of the own velocity, and under it from 7 up");
+    Settings s;
+    check(volumeIsLevel(s), "Velocity Inst: Written::volume is a Level");
+    s.velocity = 70;
+    check(!volumeIsLevel(s), "a Velocity: Written::volume is the V to write");
+}
+
 // ---- the model's vectors -----------------------------------------------------------------------
 
 void testVectors()
@@ -1001,6 +1038,7 @@ void testNames()
 int main()
 {
     testVectors();
+    testSampleLevel();
     testFormulas();
     testTimes();
     testPresets();

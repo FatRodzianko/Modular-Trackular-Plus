@@ -147,7 +147,14 @@ void testVectors()
         p += 2;
         Sink sink;
         uint16_t leftOut = 0;
-        const uint16_t mask = fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &sink, leftOut);
+        RowTracks on;
+        memset(&on, 0xFF, sizeof(on));
+        const uint16_t mask = fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &sink, leftOut, 0, false, &on);
+        for (uint8_t r = 0; r < kRows; r++, p += 2)
+        {
+            ok = ok && on.tracks[r] == static_cast<uint16_t>(p[0] | p[1] << 8);
+        }
+        ok = ok && on.leftOut == *p++;
         ok = ok && mask == maskWant && leftOut == leftOutWant && sink.cleared == mask && sink.clearedFirst;
         // The model's are by track, then step; the fill's in time order
         std::vector<Hit> got = sink.hits;
@@ -168,9 +175,11 @@ void testVectors()
         }
         // Silent rows: the same tracks and places, a note-off for each of their hits, or nothing
         const uint8_t silent = static_cast<uint8_t>(n * 37);
+        RowTracks offsOn;
         Sink offs;
         Sink none;
-        ok = ok && fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &offs, leftOut, silent, true) == mask;
+        ok = ok && fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &offs, leftOut, silent, true, &offsOn) == mask;
+        ok = ok && memcmp(offsOn.tracks, on.tracks, sizeof(on.tracks)) == 0 && offsOn.leftOut == on.leftOut;
         ok = ok && fill(s, inst, middleC, firstTrack, region, clearTrack, writeStep, &none, leftOut, silent) == mask;
         ok = ok && offs.hits.size() == sink.hits.size() && offs.cleared == mask && none.cleared == mask;
         size_t kept = 0;
@@ -321,7 +330,7 @@ void testHumanizeFill()
     // an FX that starts with its step holds its hit; the others move with it
     const auto moves = [&](uint8_t instrument, uint8_t fx, uint8_t offset) {
         inst[0] = { kindNote, 0, true, 50, 0 };
-        inst[48] = { kindMidi, 0, false, 0, offset };
+        inst[48] = { kindMidi, 0, false, 127, offset };
         int away = 0;
         for (int seed = 1; seed < 60; seed++)
         {
@@ -357,7 +366,7 @@ void testHumanizeFill()
     bool within = true;
     for (uint8_t offset = 1; offset <= 100; offset++)
     {
-        inst[48] = { kindMidi, 0, false, 0, midiOffset(offset) };
+        inst[48] = { kindMidi, 0, false, 127, midiOffset(offset) };
         for (int seed = 1; seed < 256; seed++)
         {
             setDefaults(s);
@@ -647,7 +656,7 @@ void testKit()
     Instrument inst[kInstruments] = {};
     for (uint8_t i = 0; i < kInstruments; i++)
     {
-        inst[i] = i < 48 ? Instrument{ kindNote, 0, true, 50, 0 } : i < 64 ? Instrument{ kindMidi, 0, false, 0, 0 }
+        inst[i] = i < 48 ? Instrument{ kindNote, 0, true, 50, 0 } : i < 64 ? Instrument{ kindMidi, 0, false, 127, 0 }
                                                                          : Instrument{ kindPerc, 0, false, 0, 0 };
     }
     inst[11] = { kindBeatSlice, 6, true, 50, 0 };
@@ -788,7 +797,7 @@ void testBeatFx()
     Instrument inst[kInstruments] = {};
     inst[0] = { kindNote, 0, true, 50, 0 };
     inst[1] = { kindSlice, 8, true, 50, 0 };
-    inst[48] = { kindMidi, 0, false, 0, 0 };
+    inst[48] = { kindMidi, 0, false, 127, 0 };
     inst[64] = { kindPerc, 0, false, 0, 0 };
     uint8_t region[kTracks];
     memset(region, 128, sizeof(region));
@@ -855,7 +864,7 @@ void testAccentVolume()
     const Instrument loud = { kindNote, 0, true, 95, 0 };
     const Instrument silent = { kindNote, 0, true, 0, 0 };
     const Instrument synth = { kindPerc, 0, false, 0, 0 };
-    const Instrument midi = { kindMidi, 0, false, 0, 0 };
+    const Instrument midi = { kindMidi, 0, false, 64, 0 };
     check(accentVolume(at0dB, 10) == 60, "a sample at 0 dB: V 60 by default");
     check(accentVolume(quiet, 10) == 40, "a quieter sample: 10 over its own Volume");
     check(accentVolume(loud, 10) == 100 && accentVolume(at0dB, 50) == 100, "never over 100");
@@ -1089,6 +1098,28 @@ void testMicromove()
     check(micromoveFor(0) == -1, "no m for 0");
 }
 
+void testTrackNames()
+{
+    const auto names = [](uint16_t tracks) {
+        char text[40];
+        trackNames(tracks, text, sizeof(text));
+        return std::string(text);
+    };
+    check(names(0x0001) == "Track 1" && names(0x8000) == "Track 16", "Plays on: one track");
+    check(names(0x0003) == "Tracks 1, 2" && names(0x0005) == "Tracks 1, 3", "  two");
+    check(names(0x0007) == "Tracks 1-3" && names(0x0317) == "Tracks 1-3, 5, 9, 10" && names(0xFFFF) == "Tracks 1-16",
+          "  three or more in a row as a range");
+    size_t longest = 0;
+    for (uint32_t t = 1; t < 0x10000; t++)
+    {
+        longest = std::max(longest, names(static_cast<uint16_t>(t)).size());
+    }
+    check(longest <= 39, "  never over 39 characters, the Kit page's buffer: " + std::to_string(longest));
+    char small[8];
+    trackNames(0xFFFF, small, sizeof(small));
+    check(strlen(small) < sizeof(small), "  cut to a small buffer");
+}
+
 void testVolume()
 {
     // A sample's V is in its Volume's steps (50 = 0 dB, 0.48 dB a step): half a step under it a velocity point
@@ -1104,10 +1135,31 @@ void testVolume()
     check(stepVolume(low, 50) == 1 && stepVolume(off, 50) == 0, "never under -24 dB; a sample at -inf stays there");
     const Instrument top = { kindSlice, 4, true, 100, 0 };
     check(stepVolume(top, 1) == 51, "a sample at +24 dB");
-    check(stepVolume(Instrument{ kindMidi, 0, false, 0, 0 }, 70) == 70 &&
-              stepVolume(Instrument{ kindPerc, 0, false, 0, 0 }, 70) == 70 &&
+    // On MIDI, CE plays V * 127 / 100, and a hit at 100 (no V) the instrument's own velocity
+    bool under = true;
+    bool share = true;
+    bool full = true;
+    for (int own = 0; own <= 127; own++)
+    {
+        const Instrument midi = { kindMidi, 0, false, static_cast<uint8_t>(own), 0 };
+        for (int velocity = 1; velocity < 100; velocity++)
+        {
+            const int v = stepVolume(midi, static_cast<uint8_t>(velocity));
+            const int plays = v * 127 / 100;
+            under = under && plays <= own && (own == 0) == (v == 0);
+            share = share && (v == 1 || std::abs(plays - own * velocity / 100) <= 2);
+            full = full && (own != 127 || v == velocity);
+        }
+    }
+    check(under, "MIDI: no hit below 100 is louder than one at 100, and none is silent but for an own velocity of 0");
+    check(share, "  it plays its share of the instrument's own velocity");
+    check(full, "  at the default 127, V is the velocity, as before");
+    check(stepVolume(Instrument{ kindMidi, 0, false, 64, 0 }, 70) == 35 &&
+              stepVolume(Instrument{ kindMidi, 0, false, 100, 0 }, 60) == 47,
+          "  own velocity 64: 70 gives V 35, which plays 44");
+    check(stepVolume(Instrument{ kindPerc, 0, false, 0, 0 }, 70) == 70 &&
               stepVolume(Instrument{ kindNote, 0, false, 0, 0 }, 1) == 1,
-          "MIDI and synths: the velocity");
+          "synths: the velocity");
 }
 
 } // namespace
@@ -1121,6 +1173,7 @@ int main()
     testKeys();
     testBeatLength();
     testKit();
+    testTrackNames();
     testBeats();
     testBeatFx();
     testAccentVolume();

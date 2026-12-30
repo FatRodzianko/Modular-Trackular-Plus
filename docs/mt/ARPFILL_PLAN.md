@@ -1,10 +1,12 @@
 # Arp Fill: plan
 
-Status (2026-12-23): Arp Fill 1.0 released 2026-12-16 (`arpfill-1.0`); 1.1, an FX for each rhythm step, passed on the unit
+Status (2026-12-30): Arp Fill 1.0 released 2026-12-16 (`arpfill-1.0`); 1.1, an FX for each rhythm step, passed on the unit
 2026-12-17 and is released as `arpfill-1.1` ([ARPFILL_STEPFX_PLAN.md](ARPFILL_STEPFX_PLAN.md)); 1.2, Voicing, five more orders, Repeat
 and Seed, passed on the unit 2026-12-19 and is released as `arpfill-1.2`
 ([ARPFILL_1_2_PLAN.md](ARPFILL_1_2_PLAN.md)); 1.3, the fixes that make its screens and pads follow CE's, passed on
-the unit 2026-12-23 and are released as `arpfill-1.3` ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)). This plan describes 1.0: where 1.2's plan differs, as in Edit Chord's
+the unit 2026-12-23 and are released as `arpfill-1.3` ([ARPFILL_UI_AUDIT.md](ARPFILL_UI_AUDIT.md)); 1.4, a rhythm's quieter
+notes on samples and MIDI with Velocity on Inst (section 6's Level rule), passed on the unit
+2026-12-30 and is released as `arpfill-1.4`. This plan describes 1.0: where 1.2's plan differs, as in Edit Chord's
 Inversion, now Voicing, that one holds. The user page is
 [docs/mods/arpfill.md](../mods/arpfill.md); its pictures come from `tools/docs/mockups_arpfill.py`, which
 draws what `tools/docs/arpfill_model.py` (the rules of section 6, in Python) writes.
@@ -412,6 +414,14 @@ Slot k reads the rhythm's step k mod Length:
   L = 100% leaves `V` empty; under 100% `V` is L itself (L% of full velocity or volume). Changed from
   the first plan (L% of the instrument's own velocity): an instrument has no one velocity to read on
   every type, and the written value then doesn't change if the instrument is edited later.
+  Since 1.4 that holds for synths only, whose own velocity is always 100%. On a sample `V` replaces the sample's own Volume, and V 50 is
+  0 dB, so a 60% note (V 60) played 4.8 dB louder than a 100% one. With Inst, a sample now gets its Volume
+  less (100 - L) / 2, never under 1 (0 only for a Volume of 0), an empty slot counting as 50: TR T0T's rule
+  (`sampleLevelVolume`, written by `writeStep`, which knows the step's instrument). A Velocity of 1-100 is
+  written as before. The sample's Volume is read when Arp Fill writes; a later change moves the 100% notes only.
+  On MIDI, a 100% note plays the instrument's own velocity (0-127), so V = L was the louder of the two when that was
+  under L%. It now gets L% of it: V = own x L / 127, rounded, as CE plays V x 127 / 100; never under 1, which would be a
+  note off, but for an own velocity of 0 (`midiLevelVolume`). At the default 127 that's L, as before.
 - **Instr**: the note's instrument, or the fill's with Default (6.6).
 
 ### 6.5 Where a note ends
