@@ -375,7 +375,7 @@ HEAD = ["Row", "Name", "Instrument", "Sound", "Accent", "Track", "Plays on"]
 
 
 def kit_page(title: str, kit: list[tuple], tracks: list[str], plays: list[tuple[str, bool]], selected: int,
-             framed: int, held: str = "", warn: str = "", accent_view: bool = False) -> Screen:
+             framed: int, held: str = "", warn: str = "", accent_view: bool = False, marked: bool = True) -> Screen:
     hint = "Shift+Note: Preview Sound   Note: Switch to: " + ("Normal" if accent_view else "Accent")
     s = popup(title, "Kit, Accent" if accent_view else "Kit", "" if held or warn else hint)
     if warn:
@@ -434,7 +434,8 @@ def kit_page(title: str, kit: list[tuple], tracks: list[str], plays: list[tuple[
         rows = [f"{n} {part[i // 2]}" for i, n in enumerate(notes[:12])] + ["C6 Tom"]
         held_list(s, "Sound", rows, notes.index(kit[selected][5]))
         return s
-    mark_page(s)
+    if marked:
+        mark_page(s)
     return s
 
 
@@ -599,6 +600,16 @@ def main() -> None:
                                     [(f"Track {i + 1}", False) for i in range(8)], 4, 3),
           "TR T0T's Kit page: eight rows on Synth 1 with the PERC engine, each on its own track from track 1; "
           "row 5, CH, selected, Sound closed hat E5, accent F5")
+    # Plays on with each Layout, for the beat of the after Fill pictures (AFTER): the other rows have no hits (playsOn)
+    for file, layout, plays in (("own", "Own tracks", ["Track 1", "Track 2", "Track 3", "Track 4"]),
+                                ("fewest", "Fewest", ["Shared from 1"] * 4)):
+        going = iter(plays)
+        page = kit_page(f"{NAME}: Kit, Layout {layout}", PERC_KIT, own_tracks,
+                        [(next(going) if k[0] in AFTER else "No hits", False) for k in PERC_KIT], 0, 4, marked=False)
+        page.mark(TABLE_X[6] - 8, LIST_Y + 2, 200, LIST_H - 4)
+        write(f"trtot-kitplays-{file}.svg", page,
+              f"TR T0T's Kit page with Layout on {layout}, for a beat with hits on KD, SN, CH and OH: Plays on reads "
+              + ("Track 1, Track 2, Track 3 and Track 4" if file == "own" else "Shared from 1") + " for those rows, and No hits for the others")
     write("trtot-sound.svg", kit_page(f"{NAME}: Kit, the Sound list", PERC_KIT, own_tracks,
                                       [(f"Track {i + 1}", False) for i in range(8)], 4, 3, held="sound"),
           "TR T0T's Kit page with the Sound button held: the notes of Synth 1, each with its PERC voice")

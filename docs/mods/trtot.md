@@ -342,6 +342,38 @@ had no instrument, or another kind, get their [default sound](#default-sounds).
 - **Track**: **Auto** lets Layout pick. A number puts the row on that track. **Off** leaves the row out
   of the fill: to drop the toms, set their rows to Off.
 
+### Which track each row plays on
+
+The **Plays on** column at the right of the Kit page says where Fill will put each row. The first track is the
+cursor's, or the selection's first. For a row whose Track is **Auto**, it depends on **Layout** on the Beat page:
+
+| Plays on | What it means |
+|---|---|
+| **Track 3** | The row goes on track 3. You see this with **Own tracks**, and for a row whose **Track** you set yourself |
+| **Shared from 1** | With **Fewest**: each hit goes on the first track from track 1 on that's free on that step, so a row can end up on more than one track |
+| **No hits** | The beat has nothing on this row |
+| **No instrument** | Set the row's **Instrument** |
+| **Off** | The row's Track is **Off** |
+| **Muted** | The row is muted on the Steps page |
+| **Not filled: ...**, in yellow | Fill can't place the row: see [Tracks 9-16](#tracks-9-16), or there are no tracks left |
+
+**Own tracks**: each row that has hits gets the next track.
+
+![The Kit page with Layout on Own tracks: Plays on reads Track 1 for KD, Track 2 for SN, Track 3 for CH, Track 4 for OH, and No hits for the other rows](img/trtot-kitplays-own.svg)
+
+*A beat with hits on KD, SN, CH and OH, with the cursor on track 1. Marked: Plays on.*
+
+**Fewest**: the Kit page doesn't give the exact tracks, only the first one they can use.
+
+![The Kit page with Layout on Fewest: Plays on reads Shared from 1 for KD, SN, CH and OH, and No hits for the other rows](img/trtot-kitplays-fewest.svg)
+
+*The same beat with Layout on **Fewest**. Marked: Plays on.*
+
+To see the exact tracks, look at the pattern after Fill. This beat takes two: KD, CH and OH share track 1, and SN goes
+on track 2.
+
+![After Fill with Fewest: KD, CH and OH share track 1; SN goes to track 2](img/trtot-after-fewest.svg)
+
 ### Default sounds
 
 A row's sound is set to the default when you:
